@@ -363,7 +363,9 @@ export function submitPoliceIdentification(roundState, players, actorId, targetI
     type: 'escaped',
     timestamp: now,
   });
-  return { ok: true, correct, endsRound: false };
+  // One identification per round: a miss closes the case just like a hit does.
+  resolveRound(roundState, players, settings, { caught: false, by: 'POLICE' }, now);
+  return { ok: true, correct, endsRound: true, roundScores: roundState.roundScores };
 }
 
 /** Marks the Police turn as failed when their timer expires without an identification. */

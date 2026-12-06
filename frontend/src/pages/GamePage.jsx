@@ -271,7 +271,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     showToast(
       res.correct
         ? 'Spot on! You identified the Kallan and the round is decided.'
-        : 'That player is NOT the Kallan. The Mantri still gets a chance.',
+        : 'That player is NOT the Kallan. Your one chance is spent — the round is over.',
       res.correct ? 'success' : 'info'
     );
   }
@@ -875,7 +875,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
             <p className="text-sm text-slate-200 mt-1.5 max-w-xs mx-auto">
               {identifyFx?.correct
                 ? `The Police named ${namedTarget?.name || 'the suspect'} — that IS the Kallan!`
-                : `${namedTarget?.name || 'That player'} is NOT the Kallan. The Mantri must now decide.`}
+                : `${namedTarget?.name || 'That player'} is NOT the Kallan. The Kallan slips away this round!`}
             </p>
           </div>
         </div>

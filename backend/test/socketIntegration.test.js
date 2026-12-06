@@ -514,34 +514,25 @@ test('Custom rounds: validation, mid-game lock, auto-progression, cumulative sco
         `round ${expectedRoundNumber} POLICE_IDENTIFY`
       );
 
-      // Police names the Mantri: a wrong call that publicly clears the suspect
-      // and still hands the accusation turn to the Mantri.
-      const identifyRes = await emitAck(sockets[police.idx], 'police_identify', {
-        targetId: mantri.id,
-      });
-      assert.equal(identifyRes.ok, true);
-      assert.equal(identifyRes.correct, false);
-      assert.equal(identifyRes.endsRound, false);
-
-      await watchers[mantri.idx].waitForState(
-        (r) =>
-          r.roundState?.roundNumber === expectedRoundNumber &&
-          r.roundState?.phase === GAME_PHASES.MANTRI_GUESS,
-        10000,
-        `round ${expectedRoundNumber} MANTRI_GUESS`
-      );
-
       const scorePromise = waitForEvent(
         sockets[0],
         'update_scores',
         (d) => d.roundNumber === expectedRoundNumber,
         10000
       );
-      const guessRes = await emitAck(sockets[mantri.idx], 'submit_guess', {
+      // One identification settles the round: the Police names the actual Kallan.
+      const identifyRes = await emitAck(sockets[police.idx], 'police_identify', {
+        targetId: kallan.id,
+      });
+      assert.equal(identifyRes.ok, true);
+      assert.equal(identifyRes.correct, true);
+      assert.equal(identifyRes.endsRound, true);
+
+      // The round is closed, so the Mantri gets no accusation window.
+      const mantriLate = await emitAck(sockets[mantri.idx], 'submit_guess', {
         suspectId: kallan.id,
       });
-      assert.equal(guessRes.ok, true);
-      assert.equal(guessRes.correct, true);
+      assert.equal(mantriLate.ok, false);
       return scorePromise;
     }
 

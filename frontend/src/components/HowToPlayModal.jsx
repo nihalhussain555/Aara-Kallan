@@ -82,10 +82,10 @@ export default function HowToPlayModal({ open, onClose }) {
               <strong className="text-white">Secret Court Actions:</strong> The Mantri privately questions one player, while the Raja and every other player hold their alibis.
             </li>
             <li>
-              <strong className="text-white">Police Identification:</strong> The Police then name one suspect as the Kallan. A correct call ends the round instantly — a wrong call clears that player in public and hands the case to the Mantri.
+              <strong className="text-white">Police Identification:</strong> The Police get one chance to name the Kallan. A correct call ends the round instantly; a wrong call clears that player in public and the Kallan slips away — either way the round is over.
             </li>
             <li>
-              <strong className="text-white">Mantri’s Accusation:</strong> If the Police missed, the Mantri points out who the Kallan is before the countdown ends.
+              <strong className="text-white">Mantri’s Accusation:</strong> Only if the Police let their countdown run out without naming anyone does the Mantri get to point out the Kallan.
             </li>
             <li>
               <strong className="text-white">Grand Reveal &amp; Scoring:</strong> All cards flip open! Catch the Kallan for full royal points—if the court misses, the Kallan steals the reward!

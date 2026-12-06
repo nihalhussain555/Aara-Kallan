@@ -65,18 +65,6 @@ export function registerSocketHandlers(io, roomManager) {
     return timer;
   }
 
-  function schedulePhaseTimer(room, fn, delayMs) {
-    if (room.timers.phaseTimeout) {
-      clearTimeout(room.timers.phaseTimeout);
-      room.timers.phaseTimeout = null;
-    }
-    room.timers.phaseTimeout = setTimeout(() => {
-      room.timers.phaseTimeout = null;
-      if (!roomManager.getRoom(room.code)) return;
-      fn();
-    }, delayMs);
-  }
-
   /**
    * One watchdog per room, armed on the server-owned phaseDeadline. When the countdown
    * reaches zero the phase advances automatically for every player in the room.
@@ -293,11 +281,8 @@ export function registerSocketHandlers(io, roomManager) {
     }));
 
     if (res.endsRound) {
-      handleRoundResolved(room, { correct: true, by: 'POLICE' });
-      return res;
+      handleRoundResolved(room, { correct: res.correct, by: 'POLICE' });
     }
-
-    schedulePhaseTimer(room, () => enterMantriGuessPhase(room), 1400);
     return res;
   }
 

@@ -155,7 +155,7 @@ test('a correct Police identification ends the round and scores the court', () =
   );
 });
 
-test('a wrong Police identification clears the suspect and lets the Mantri accuse', () => {
+test('a wrong Police identification ends the round — the Police gets one chance', () => {
   const players = makePlayers(6);
   const rs = toPoliceIdentify(players);
   const praja = players.find((p) => rs.rolesByPlayerId[p.id] === ROLES.PRAJA);
@@ -163,51 +163,39 @@ test('a wrong Police identification clears the suspect and lets the Mantri accus
   const res = submitPoliceIdentification(rs, players, rs.policeId, praja.id, DEFAULT_SETTINGS);
   assert.equal(res.ok, true);
   assert.equal(res.correct, false);
-  assert.equal(res.endsRound, false);
-  assert.equal(rs.phase, GAME_PHASES.POLICE_IDENTIFY);
+  assert.equal(res.endsRound, true);
+  assert.equal(rs.phase, GAME_PHASES.REVEAL_ROLES);
+  assert.deepEqual(rs.resolution, { caught: false, by: 'POLICE', at: rs.resolution.at });
   assert.equal(rs.policeAction.publicClue.type, 'CLEARED');
   assert.deepEqual(rs.policeAction.publicClue.suspectIds, [praja.id]);
 
-  // Reveal is still gated: nobody learns the identified player's role yet.
-  const view = projectRoomForPlayer(
-    {
-      code: 'ABC123',
-      mode: 'friends',
-      hostId: players[0].id,
-      status: 'IN_GAME',
-      settings: DEFAULT_SETTINGS,
-      players,
-      scores: {},
-      roundState: rs,
-      roundHistory: [],
-    },
-    praja.id
+  // The round is closed: no second identification, and the Mantri gets no accusation.
+  assert.equal(
+    submitPoliceIdentification(rs, players, rs.policeId, rs.kallanId, DEFAULT_SETTINGS).ok,
+    false
   );
-  assert.equal(view.roundState.guess, null);
-  assert.equal(view.players.find((p) => p.id === rs.kallanId).role, null);
+  assert.equal(advanceToMantriGuess(rs, DEFAULT_SETTINGS).changed, false);
 
-  advanceToMantriGuess(rs, DEFAULT_SETTINGS);
-  // Only the Mantri can accuse.
-  assert.equal(submitMantriGuess(rs, players, rs.policeId, rs.kallanId, DEFAULT_SETTINGS).ok, false);
-  const guessRes = submitMantriGuess(rs, players, rs.mantriId, rs.kallanId, DEFAULT_SETTINGS);
-  assert.equal(guessRes.ok, true);
-  assert.equal(guessRes.correct, true);
-  assert.equal(guessRes.roundScores[rs.mantriId].totalPoints, 800);
-  assert.equal(guessRes.roundScores[rs.policeId].totalPoints, 500); // miss bonus is 0 in classic
-  assert.equal(guessRes.roundScores[rs.kallanId].totalPoints, 0);
+  const scores = rs.roundScores;
+  assert.equal(scores[rs.rajaId].totalPoints, 1000);
+  assert.equal(scores[rs.kallanId].totalPoints, 800); // escaped with the reward
+  assert.equal(scores[rs.policeId].totalPoints, 250); // policeMiss, no hit bonus
+  assert.equal(scores[rs.mantriId].totalPoints, 0); // never reached the accusation stage
+  const otherPraja = players.find(
+    (p) => rs.rolesByPlayerId[p.id] === ROLES.PRAJA && p.id !== praja.id
+  );
+  assert.equal(scores[otherPraja.id].totalPoints, 200);
 });
 
 test('Kallan steals points when the Mantri guesses wrong', () => {
   const players = makePlayers(6);
   const rs = toPoliceIdentify(players);
   const praja = players.find((p) => rs.rolesByPlayerId[p.id] === ROLES.PRAJA);
-  submitPoliceIdentification(rs, players, rs.policeId, praja.id, DEFAULT_SETTINGS);
+  // The Mantri only accuses when the Police let their window expire unused.
+  expirePoliceIdentification(rs);
   advanceToMantriGuess(rs, DEFAULT_SETTINGS);
 
-  const otherPraja = players.find(
-    (p) => rs.rolesByPlayerId[p.id] === ROLES.PRAJA && p.id !== praja.id
-  );
-  const target = otherPraja?.id ?? rs.kallanId;
+  const target = praja.id;
   const wrongRes = submitMantriGuess(rs, players, rs.mantriId, target, DEFAULT_SETTINGS);
   assert.equal(wrongRes.ok, true);
   assert.equal(wrongRes.correct, false);
