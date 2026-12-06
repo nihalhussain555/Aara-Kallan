@@ -12,6 +12,7 @@ import {
   DEFAULT_SCORING,
   MAX_ROUNDS,
   MIN_ROUNDS,
+  PHASE_TIMER_LIMITS,
   ROLE_META,
   ROUND_PRESETS,
   SCORING_PRESETS,
@@ -68,12 +69,18 @@ export function createAppServer(options = {}) {
       roles: ROLE_META,
       defaultScoring: DEFAULT_SCORING,
       scoringPresets: SCORING_PRESETS,
+      phaseTimerLimits: PHASE_TIMER_LIMITS,
       roundOptions: {
         presets: ROUND_PRESETS,
         min: MIN_ROUNDS,
         max: MAX_ROUNDS,
       },
     });
+  });
+
+  // Authoritative server clock, used by clients to correct their own clock skew.
+  app.get('/api/time', (_req, res) => {
+    res.json({ serverTime: Date.now() });
   });
 
   // Serve production Vite build if available

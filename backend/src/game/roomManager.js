@@ -105,6 +105,7 @@ export class RoomManager {
       createdAt: Date.now(),
       timers: {
         phaseTimeout: null,
+        deadlineTimeout: null,
         aiTimeouts: [],
         disconnectTimeouts: new Map(),
       },
@@ -232,6 +233,10 @@ export class RoomManager {
     if (room.timers.phaseTimeout) {
       clearTimeout(room.timers.phaseTimeout);
       room.timers.phaseTimeout = null;
+    }
+    if (room.timers.deadlineTimeout) {
+      clearTimeout(room.timers.deadlineTimeout);
+      room.timers.deadlineTimeout = null;
     }
     for (const t of room.timers.aiTimeouts) {
       clearTimeout(t);

@@ -26,7 +26,7 @@ export const ROLE_META = {
     name: 'Police',
     malayalam: 'പോലീസ്',
     title: 'The Royal Investigator',
-    description: 'Patrols the court in secret, investigates one suspect, and issues a clue to guide the Mantri.',
+    description: 'Holds the decisive identification turn — names one suspect as the Kallan before the timer runs out.',
   },
   [ROLES.KALLAN]: {
     id: ROLES.KALLAN,
@@ -49,19 +49,34 @@ export const GAME_PHASES = {
   ROLE_ASSIGNMENT: 'ROLE_ASSIGNMENT',
   RAJA_REVEAL: 'RAJA_REVEAL',
   COURT_ACTION: 'COURT_ACTION',
+  POLICE_IDENTIFY: 'POLICE_IDENTIFY',
   MANTRI_GUESS: 'MANTRI_GUESS',
   REVEAL_ROLES: 'REVEAL_ROLES',
   ROUND_RESULTS: 'ROUND_RESULTS',
   GAME_OVER: 'GAME_OVER',
 };
 
+/** Phases where a player owes the court an action and shows the countdown timer. */
+export const TIMED_ACTION_PHASES = [
+  GAME_PHASES.RAJA_REVEAL,
+  GAME_PHASES.COURT_ACTION,
+  GAME_PHASES.POLICE_IDENTIFY,
+  GAME_PHASES.MANTRI_GUESS,
+];
+
+/** Remaining seconds at which every client flags the countdown as urgent. */
+export const TIMER_WARNING_SECONDS = 10;
+
 export const DEFAULT_SCORING = {
   raja: 1000,
   mantriCatch: 800,
   mantriMiss: 0,
+  /** Mantri never got to accuse because the Police identified the Kallan first. */
+  mantriAssist: 400,
   policeCatch: 500,
   policeMiss: 250,
   policePatrolBonus: 100,
+  policeIdentifyMiss: 0,
   kallanCaught: 0,
   kallanEscape: 800,
   prajaCatch: 300,
@@ -78,9 +93,11 @@ export const SCORING_PRESETS = {
     raja: 1000,
     mantriCatch: 900,
     mantriMiss: 0,
+    mantriAssist: 450,
     policeCatch: 600,
     policeMiss: 150,
     policePatrolBonus: 150,
+    policeIdentifyMiss: 0,
     kallanCaught: 0,
     kallanEscape: 1000,
     prajaCatch: 350,
@@ -91,9 +108,11 @@ export const SCORING_PRESETS = {
     raja: 1000,
     mantriCatch: 800,
     mantriMiss: 200,
+    mantriAssist: 500,
     policeCatch: 500,
     policeMiss: 350,
     policePatrolBonus: 100,
+    policeIdentifyMiss: 100,
     kallanCaught: 100,
     kallanEscape: 700,
     prajaCatch: 400,
@@ -106,10 +125,28 @@ export const MAX_ROUNDS = 50;
 export const ROUND_PRESETS = [1, 3, 5, 10];
 export const ROUND_RESULTS_AUTO_NEXT_MS = 5000;
 
+/**
+ * Server-side phase durations. `courtActionSeconds` / `mantriGuessSeconds` keep the
+ * historical `actionTimerSeconds` / `turnTimerSeconds` names on the room settings object
+ * so existing lobbies and invites stay valid.
+ */
+export const PHASE_TIMER_LIMITS = {
+  roleAssignmentSeconds: { min: 2, max: 15, default: 4 },
+  rajaRevealSeconds: { min: 4, max: 30, default: 10 },
+  courtActionSeconds: { min: 8, max: 60, default: 15 },
+  policeIdentifySeconds: { min: 8, max: 90, default: 25 },
+  mantriGuessSeconds: { min: 10, max: 90, default: 25 },
+  revealSeconds: { min: 3, max: 20, default: 5 },
+  roundResultsSeconds: { min: 3, max: 60, default: 5 },
+};
+
 export const DEFAULT_SETTINGS = {
   totalRounds: 5,
   turnTimerSeconds: 25,
   actionTimerSeconds: 15,
+  phaseTimers: Object.fromEntries(
+    Object.entries(PHASE_TIMER_LIMITS).map(([k, v]) => [k, v.default])
+  ),
   scoring: { ...DEFAULT_SCORING },
 };
 

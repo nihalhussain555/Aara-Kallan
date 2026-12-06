@@ -14,6 +14,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import AvatarBadge from '../components/AvatarBadge';
+import PhaseTimerSelector from '../components/PhaseTimerSelector';
 import RoundSelector from '../components/RoundSelector';
 import { SCORING_PRESETS } from '../utils/constants';
 import { clearSession, emitAsync } from '../utils/socket';
@@ -243,23 +244,11 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
                 onChange={(totalRounds) => handleSettingChange({ totalRounds })}
               />
 
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Turn Countdown</label>
-                <select
-                  disabled={!isHost || !isLobby}
-                  value={room.settings.turnTimerSeconds}
-                  onChange={(e) =>
-                    handleSettingChange({ turnTimerSeconds: Number(e.target.value) })
-                  }
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white disabled:opacity-70"
-                >
-                  {[15, 25, 35, 45].map((s) => (
-                    <option key={s} value={s}>
-                      {s} seconds
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <PhaseTimerSelector
+                settings={room.settings}
+                disabled={!isHost || !isLobby}
+                onChange={handleSettingChange}
+              />
 
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Scoring Mode</label>

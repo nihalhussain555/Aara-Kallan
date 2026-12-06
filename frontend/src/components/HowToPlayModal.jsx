@@ -79,13 +79,16 @@ export default function HowToPlayModal({ open, onClose }) {
               <strong className="text-white">Raja Takes the Throne:</strong> The Raja is revealed first and summons the court.
             </li>
             <li>
-              <strong className="text-white">Secret Court Actions:</strong> Police patrols one suspect (earning a bonus if they spot the Kallan, and issuing a court clue in 5+ player games). Mantri reviews the court while other players hold their alibis.
+              <strong className="text-white">Secret Court Actions:</strong> The Mantri privately questions one player, while the Raja and every other player hold their alibis.
             </li>
             <li>
-              <strong className="text-white">Mantri’s Accusation:</strong> The Mantri points out who the Kallan is before the countdown ends.
+              <strong className="text-white">Police Identification:</strong> The Police then name one suspect as the Kallan. A correct call ends the round instantly — a wrong call clears that player in public and hands the case to the Mantri.
             </li>
             <li>
-              <strong className="text-white">Grand Reveal & Scoring:</strong> All cards flip open! Catch the Kallan for full royal points—if the Mantri misses, the Kallan steals the reward!
+              <strong className="text-white">Mantri’s Accusation:</strong> If the Police missed, the Mantri points out who the Kallan is before the countdown ends.
+            </li>
+            <li>
+              <strong className="text-white">Grand Reveal &amp; Scoring:</strong> All cards flip open! Catch the Kallan for full royal points—if the court misses, the Kallan steals the reward!
             </li>
           </ol>
         </div>

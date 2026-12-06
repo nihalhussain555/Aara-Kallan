@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 
 export default function ToastNotification({ toast, onDismiss }) {
   if (!toast) return null;
@@ -7,10 +7,16 @@ export default function ToastNotification({ toast, onDismiss }) {
   const styles = {
     error: 'bg-rose-950/95 border-rose-500/50 text-rose-100',
     success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100',
+    warning: 'bg-amber-950/95 border-amber-400/60 text-amber-100',
     info: 'bg-slate-900/95 border-amber-400/50 text-amber-100',
   };
 
-  const Icon = toast.type === 'error' ? AlertCircle : toast.type === 'success' ? CheckCircle2 : Info;
+  const iconMap = {
+    error: AlertCircle,
+    success: CheckCircle2,
+    warning: AlertTriangle,
+  };
+  const Icon = iconMap[toast.type] || Info;
 
   return (
     <div className="fixed bottom-5 right-5 z-50 max-w-sm w-full px-4 sm:px-0">

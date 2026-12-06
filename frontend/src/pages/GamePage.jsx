@@ -14,12 +14,17 @@ import {
   Sparkles,
   Loader2,
   MessageSquare,
+  Siren,
+  ShieldCheck,
+  X,
 } from 'lucide-react';
 import AvatarBadge from '../components/AvatarBadge';
 import RoleCard, { RoleIllustration } from '../components/RoleCard';
 import ScoreboardPanel from '../components/ScoreboardPanel';
-import { GAME_PHASES, ROLES, ROLE_UI } from '../utils/constants';
-import { clearSession, emitAsync } from '../utils/socket';
+import ConfirmDialog from '../components/ConfirmDialog';
+import { GAME_PHASES, PHASE_LABELS, ROLE_UI, TIMER_WARNING_SECONDS } from '../utils/constants';
+import { clearSession, emitAsync, getSocket } from '../utils/socket';
+import { formatClock, remainingSeconds, serverNow } from '../utils/serverClock';
 import { soundFx } from '../utils/sound';
 
 export default function GamePage({ room, onRoomCleared, showToast }) {
@@ -28,29 +33,56 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
   const [selectedTargetId, setSelectedTargetId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
+  const [confirmIdentify, setConfirmIdentify] = useState(false);
+  const [identifyFx, setIdentifyFx] = useState(null); // 'correct' | 'wrong'
 
   const prevPhaseRef = useRef(null);
   const prevRoundRef = useRef(null);
+  const warnedRef = useRef(null);
+  const expiredNotifiedRef = useRef(null);
+  const fxTimerRef = useRef(null);
 
   const rs = room?.roundState;
   const players = room?.players || [];
   const me = players.find((p) => p.id === room?.viewerId);
   const isHost = room?.hostId === room?.viewerId;
+  const warningSeconds = room?.timerWarningSeconds ?? TIMER_WARNING_SECONDS;
+  const caughtThisRound = Boolean(rs?.resolution?.caught ?? rs?.guess?.correct);
 
-  // Countdown timer synced to server deadline
+  // Countdown driven by the server's absolute phase deadline, corrected for the
+  // local clock offset learned from every room_state / time_sync push.
   useEffect(() => {
     if (!rs?.phaseDeadline) {
       setSecondsLeft(0);
       return undefined;
     }
-    const update = () => {
-      const diff = Math.max(0, Math.ceil((rs.phaseDeadline - Date.now()) / 1000));
-      setSecondsLeft(diff);
-    };
+    const update = () => setSecondsLeft(remainingSeconds(rs.phaseDeadline));
     update();
-    const id = setInterval(update, 250);
+    const id = setInterval(update, 200);
     return () => clearInterval(id);
   }, [rs?.phaseDeadline, rs?.phase, rs?.roundNumber]);
+
+  // One warning and one expiry notification per phase deadline, tracked by key so a
+  // phase change can never re-fire an old alert.
+  useEffect(() => {
+    if (!rs?.phaseDeadline) return;
+    const key = `${rs.roundNumber}-${rs.phase}-${rs.phaseDeadline}`;
+    if (serverNow() >= rs.phaseDeadline) {
+      if (expiredNotifiedRef.current !== key) {
+        expiredNotifiedRef.current = key;
+        showToast('Time up! The court moves to the next phase.', 'info');
+      }
+      return;
+    }
+    if (secondsLeft <= warningSeconds && warnedRef.current !== key) {
+      warnedRef.current = key;
+      soundFx.warnTick();
+      showToast(
+        secondsLeft === 1 ? '1 second left in this phase!' : `${secondsLeft} seconds left in this phase!`,
+        'warning'
+      );
+    }
+  }, [secondsLeft, rs?.phaseDeadline, rs?.phase, rs?.roundNumber, warningSeconds, showToast]);
 
   // Reset target selection on phase/round transitions + trigger audio/confetti cues
   useEffect(() => {
@@ -59,17 +91,22 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       prevRoundRef.current = rs.roundNumber;
       setCardVisible(true);
       setSelectedTargetId(null);
+      setConfirmIdentify(false);
+      setIdentifyFx(null);
       soundFx.cardFlip();
     }
 
     if (prevPhaseRef.current !== rs.phase) {
       prevPhaseRef.current = rs.phase;
       setSelectedTargetId(null);
+      setConfirmIdentify(false);
 
       if (rs.phase === GAME_PHASES.RAJA_REVEAL) {
         soundFx.rajaHorn();
-      } else if (rs.phase === GAME_PHASES.REVEAL_ROLES && rs.guess) {
-        if (rs.guess.correct) {
+      } else if (rs.phase === GAME_PHASES.POLICE_IDENTIFY) {
+        soundFx.identifyTurn();
+      } else if (rs.phase === GAME_PHASES.REVEAL_ROLES) {
+        if (caughtThisRound) {
           soundFx.caughtFanfare();
           confetti({
             particleCount: 75,
@@ -81,13 +118,32 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
         }
       }
     }
-  }, [rs?.phase, rs?.roundNumber, rs?.guess]);
+  }, [rs?.phase, rs?.roundNumber, rs?.guess, rs?.resolution]);
 
   useEffect(() => {
     if (rs?.policeClue) {
       soundFx.cluePing();
     }
   }, [rs?.policeClue?.message]);
+
+  // The server pushes police_identify to every player at the moment the
+  // identification lands, so the reveal animation stays in sync across clients.
+  useEffect(() => {
+    const socket = getSocket();
+    const onIdentify = (data) => {
+      const fx = { correct: Boolean(data?.correct), targetId: data?.targetId ?? null };
+      setIdentifyFx(fx);
+      if (fx.correct) soundFx.identifyCorrect();
+      else soundFx.identifyWrong();
+      clearTimeout(fxTimerRef.current);
+      fxTimerRef.current = setTimeout(() => setIdentifyFx(null), 2600);
+    };
+    socket.on('police_identify', onIdentify);
+    return () => {
+      socket.off('police_identify', onIdentify);
+      clearTimeout(fxTimerRef.current);
+    };
+  }, []);
 
   const phaseBanner = useMemo(() => {
     if (!rs) return { title: 'Preparing Round', subtitle: 'Shuffling the royal chits...' };
@@ -110,7 +166,20 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       case GAME_PHASES.COURT_ACTION:
         return {
           title: 'Secret Court Actions',
-          subtitle: 'Police is patrolling & Mantri is preparing. Everyone else holds their alibi!',
+          subtitle: 'The Mantri is preparing the case and everyone else holds their alibi!',
+        };
+      case GAME_PHASES.POLICE_IDENTIFY:
+        return {
+          title: rs.canPoliceIdentify
+            ? 'Your Turn, Police — Identify the Kallan!'
+            : 'Police Identification Turn...',
+          subtitle: rs.canPoliceIdentify
+            ? 'Select one suspect, confirm your call, and lock it in before the clock runs out.'
+            : rs.policeIdentification?.targetId
+            ? rs.policeIdentification.correct
+              ? 'The Police named the Kallan — the round is decided!'
+              : 'The Police named a suspect, but the Kallan is still among you.'
+            : 'Waiting for the Police to name the suspect they believe is the Kallan...',
         };
       case GAME_PHASES.MANTRI_GUESS:
         return {
@@ -123,14 +192,16 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
         };
       case GAME_PHASES.REVEAL_ROLES:
         return {
-          title: rs.guess?.correct ? 'Kallan Caught!' : 'The Kallan Escaped!',
+          title: caughtThisRound ? 'Kallan Caught!' : 'The Kallan Escaped!',
           subtitle: 'Flipping all secret royal chits across the table...',
         };
       case GAME_PHASES.ROUND_RESULTS:
         return {
           title: `Round ${rs.roundNumber} Complete`,
-          subtitle: rs.guess?.correct
-            ? 'Justice prevailed in the royal Durbar!'
+          subtitle: caughtThisRound
+            ? `Justice prevailed in the royal Durbar${
+                rs.resolution?.by === 'POLICE' ? ' — the Police made the call!' : '!'
+              }`
             : 'The phantom thief outsmarted the court this round!',
         };
       default:
@@ -153,15 +224,18 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     GAME_PHASES.GAME_OVER,
   ].includes(rs.phase);
 
+  const isPoliceTurn = rs.phase === GAME_PHASES.POLICE_IDENTIFY && rs.canPoliceIdentify;
+
   const canSelectPlayer =
-    (rs.phase === GAME_PHASES.COURT_ACTION &&
-      (rs.canPoliceAct || (rs.canMantriAct && players.length >= 5))) ||
+    (rs.phase === GAME_PHASES.COURT_ACTION && rs.canMantriAct && players.length >= 5) ||
+    isPoliceTurn ||
     (rs.phase === GAME_PHASES.MANTRI_GUESS && rs.canMantriGuess);
 
   function isPlayerSelectable(p) {
     if (!canSelectPlayer) return false;
     if (p.id === room.viewerId) return false;
     if (p.id === rs.rajaId) return false;
+    if (isPoliceTurn) return rs.policeSuspectIds?.includes(p.id);
     return true;
   }
 
@@ -172,24 +246,33 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     if (!res.ok) showToast(res.error || 'Failed to summon court.', 'error');
   }
 
-  async function handlePoliceInvestigate() {
+  function handlePoliceIdentify() {
     if (!selectedTargetId) {
-      showToast('Select a suspect on the table first.', 'info');
+      showToast('Select the suspect you want to identify first.', 'info');
       return;
     }
+    if (rs.expired || remainingSeconds(rs.phaseDeadline) <= 0) {
+      showToast("Time's up! The identification window has closed.", 'error');
+      return;
+    }
+    setConfirmIdentify(true);
+  }
+
+  async function confirmPoliceIdentify() {
     setSubmitting(true);
-    const res = await emitAsync('police_action', { targetId: selectedTargetId });
+    const res = await emitAsync('police_identify', { targetId: selectedTargetId });
     setSubmitting(false);
+    setConfirmIdentify(false);
     if (!res.ok) {
-      showToast(res.error || 'Could not complete patrol.', 'error');
+      showToast(res.error || 'Could not submit the identification.', 'error');
       return;
     }
     setSelectedTargetId(null);
     showToast(
-      res.isKallan
-        ? 'Patrol hit! That player IS the Kallan (+Bonus earned)!'
-        : 'Patrol report: That player is NOT the Kallan.',
-      res.isKallan ? 'success' : 'info'
+      res.correct
+        ? 'Spot on! You identified the Kallan and the round is decided.'
+        : 'That player is NOT the Kallan. The Mantri still gets a chance.',
+      res.correct ? 'success' : 'info'
     );
   }
 
@@ -251,6 +334,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
   const clue = rs.policeClue;
   const warrantIds = clue?.type === 'WARRANT' ? clue.suspectIds : [];
   const clearedIds = clue?.type === 'CLEARED' ? clue.suspectIds : [];
+  const identifyTarget = players.find((p) => p.id === selectedTargetId);
+  const namedTarget = players.find((p) => p.id === identifyFx?.targetId);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
@@ -276,14 +361,17 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
         <div className="flex items-center gap-3 w-full lg:w-auto justify-between lg:justify-end">
           {rs.phaseDeadline && (
             <div
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border font-display font-bold text-sm ${
+              title={`${PHASE_LABELS[rs.phase] || 'Phase'} countdown`}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border font-display font-bold text-sm tabular-nums ${
                 secondsLeft <= 5
                   ? 'bg-rose-500/20 border-rose-400/60 text-rose-200 animate-pulse'
+                  : secondsLeft <= warningSeconds
+                  ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 animate-pulse'
                   : 'bg-slate-950/80 border-amber-400/30 text-amber-300'
               }`}
             >
               <Clock className="w-4 h-4" />
-              <span>{secondsLeft}s</span>
+              <span>{formatClock(secondsLeft)}</span>
             </div>
           )}
 
@@ -334,6 +422,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                 const isMe = p.id === room.viewerId;
                 const isRaja = p.id === rs.rajaId;
                 const isAccused = rs.guess?.suspectId === p.id;
+                const isNamedByPolice = rs.policeIdentification?.targetId === p.id;
                 const selectable = isPlayerSelectable(p);
                 const selected = selectedTargetId === p.id;
                 const isWarrant = warrantIds.includes(p.id);
@@ -353,7 +442,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                         ? 'bg-amber-400/20 border-amber-400 ring-2 ring-amber-400/60 scale-[1.02] cursor-pointer'
                         : selectable
                         ? 'bg-[#101a35] border-amber-400/35 hover:border-amber-300 hover:bg-[#152244] cursor-pointer'
-                        : isAccused && isRevealedPhase
+                        : (isAccused || isNamedByPolice) && isRevealedPhase
                         ? 'bg-rose-950/40 border-rose-400/60'
                         : isRaja
                         ? 'bg-amber-500/10 border-amber-400/50'
@@ -421,7 +510,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                           </span>
                         )}
                         {!isRevealedPhase &&
-                          rs.phase === GAME_PHASES.COURT_ACTION &&
+                          (rs.phase === GAME_PHASES.COURT_ACTION ||
+                            rs.phase === GAME_PHASES.POLICE_IDENTIFY) &&
                           p.hasActed && (
                             <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold">
                               Alibi Set
@@ -430,6 +520,11 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                         {isAccused && isRevealedPhase && (
                           <span className="px-1.5 py-0.5 rounded bg-rose-500/30 border border-rose-400/50 text-rose-100 text-[10px] font-bold">
                             Accused
+                          </span>
+                        )}
+                        {isNamedByPolice && isRevealedPhase && (
+                          <span className="px-1.5 py-0.5 rounded bg-cyan-500/25 border border-cyan-400/50 text-cyan-100 text-[10px] font-bold">
+                            Named by Police
                           </span>
                         )}
                         {roundScoreEntry && isRevealedPhase && (
@@ -480,20 +575,6 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
               </div>
 
               {/* Private Intel Boxes */}
-              {rs.privatePoliceResult?.targetId && (
-                <div
-                  className={`p-3.5 rounded-xl border text-sm font-semibold ${
-                    rs.privatePoliceResult.targetIsKallan
-                      ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-200'
-                      : 'bg-cyan-500/15 border-cyan-400/40 text-cyan-100'
-                  }`}
-                >
-                  Private Patrol Result:{' '}
-                  {players.find((p) => p.id === rs.privatePoliceResult.targetId)?.name} is{' '}
-                  {rs.privatePoliceResult.targetIsKallan ? 'THE KALLAN!' : 'INNOCENT.'}
-                </div>
-              )}
-
               {rs.privateMantriResult?.inspectedId && (
                 <div className="p-3.5 rounded-xl border bg-indigo-500/15 border-indigo-400/45 text-indigo-100 text-sm font-semibold">
                   Private Interrogation:{' '}
@@ -519,22 +600,6 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
               {rs.phase === GAME_PHASES.COURT_ACTION && (
                 <div className="space-y-2.5">
-                  {rs.canPoliceAct && (
-                    <button
-                      type="button"
-                      disabled={!selectedTargetId || submitting}
-                      onClick={handlePoliceInvestigate}
-                      className="w-full py-3.5 rounded-xl bg-cyan-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-45 transition cursor-pointer"
-                    >
-                      <Search className="w-4 h-4" />
-                      {selectedTargetId
-                        ? `Investigate ${
-                            players.find((p) => p.id === selectedTargetId)?.name || 'Suspect'
-                          }`
-                        : 'Select a Suspect Above to Investigate'}
-                    </button>
-                  )}
-
                   {rs.canMantriAct && (
                     <button
                       type="button"
@@ -553,25 +618,62 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     </button>
                   )}
 
-                  {!rs.canPoliceAct &&
-                    !rs.canMantriAct &&
-                    rs.rajaId !== room.viewerId &&
-                    !me?.hasActed && (
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={handleDeclareAlibi}
-                        className="w-full py-3 rounded-xl bg-white/10 border border-amber-400/35 text-amber-200 font-bold text-sm flex items-center justify-center gap-2 hover:bg-white/15 transition cursor-pointer"
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                        Hold Poker Face / Declare Alibi
-                      </button>
-                    )}
+                  {!rs.canMantriAct && rs.rajaId !== room.viewerId && !me?.hasActed && (
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={handleDeclareAlibi}
+                      className="w-full py-3 rounded-xl bg-white/10 border border-amber-400/35 text-amber-200 font-bold text-sm flex items-center justify-center gap-2 hover:bg-white/15 transition cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      Hold Poker Face / Declare Alibi
+                    </button>
+                  )}
 
-                  {me?.hasActed && !rs.canPoliceAct && !rs.canMantriAct && (
+                  {me?.hasActed && !rs.canMantriAct && (
                     <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-xs font-semibold text-center">
                       Action locked in! Waiting for the rest of the court...
                     </div>
+                  )}
+                </div>
+              )}
+
+              {rs.phase === GAME_PHASES.POLICE_IDENTIFY && (
+                <div className="space-y-2.5">
+                  {rs.canPoliceIdentify ? (
+                    <button
+                      type="button"
+                      disabled={!selectedTargetId || submitting || rs.expired}
+                      onClick={handlePoliceIdentify}
+                      className="w-full py-4 rounded-xl bg-gradient-to-r from-cyan-400 via-teal-400 to-cyan-300 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-45 transition shadow-lg shadow-cyan-500/20 cursor-pointer"
+                    >
+                      <Siren className="w-4 h-4" />
+                      {selectedTargetId
+                        ? `Identify ${
+                            players.find((p) => p.id === selectedTargetId)?.name || 'Suspect'
+                          } as the Kallan!`
+                        : 'Select a Suspect Above to Identify'}
+                    </button>
+                  ) : (
+                    <div className="p-3.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 text-xs text-center">
+                      {rs.policeIdentification?.targetId
+                        ? `${
+                            players.find((p) => p.id === rs.policeIdentification.targetId)?.name ||
+                            'A suspect'
+                          } has been named${
+                            rs.policeIdentification.correct ? '' : ' — the search continues.'
+                          }`
+                        : rs.expired
+                        ? "Time's up! No identification was made this round."
+                        : 'Hold steady! The Police is naming the suspect they believe is the Kallan...'}
+                    </div>
+                  )}
+
+                  {rs.canPoliceIdentify && (
+                    <p className="text-[11px] text-slate-400 text-center">
+                      Your identification is final for this round and is announced to the whole
+                      Durbar.
+                    </p>
                   )}
                 </div>
               )}
@@ -604,13 +706,15 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                 <div className="space-y-3 pt-2 border-t border-white/10">
                   <div
                     className={`p-3.5 rounded-xl border text-sm font-bold ${
-                      rs.guess?.correct
+                      caughtThisRound
                         ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-200'
                         : 'bg-rose-500/15 border-rose-400/45 text-rose-200'
                     }`}
                   >
-                    {rs.guess?.correct
-                      ? `Round ${rs.roundNumber}: The Mantri caught the Kallan!`
+                    {caughtThisRound
+                      ? `Round ${rs.roundNumber}: The ${
+                          rs.resolution?.by === 'POLICE' ? 'Police' : 'Mantri'
+                        } caught the Kallan!`
                       : `Round ${rs.roundNumber}: The Kallan escaped and stole the reward!`}
                   </div>
 
@@ -717,6 +821,65 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmIdentify}
+        tone="cyan"
+        busy={submitting}
+        title="Identify this suspect?"
+        description="The whole Durbar sees your call, and it cannot be changed this round."
+        confirmLabel="Name as Kallan"
+        cancelLabel="Not yet"
+        onConfirm={confirmPoliceIdentify}
+        onCancel={() => setConfirmIdentify(false)}
+      >
+        {identifyTarget && (
+          <div className="flex items-center gap-3 p-3 rounded-xl bg-cyan-500/10 border border-cyan-400/40">
+            <AvatarBadge avatar={identifyTarget.avatar} size="md" isBot={identifyTarget.isBot} />
+            <div className="min-w-0">
+              <p className="font-bold text-white text-sm truncate">{identifyTarget.name}</p>
+              <p className="text-[11px] text-slate-400">
+                {identifyTarget.id === room.viewerId ? 'You' : 'Royal court member'}
+              </p>
+            </div>
+          </div>
+        )}
+      </ConfirmDialog>
+
+      {identifyFx && (
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center px-4">
+          <div
+            className={`absolute inset-0 animate-fx-fade ${
+              identifyFx?.correct ? 'bg-emerald-500/15' : 'bg-rose-500/15'
+            }`}
+          />
+          <div
+            className={`relative rounded-3xl border-2 px-8 py-6 text-center backdrop-blur-md shadow-2xl animate-identify-pop ${
+              identifyFx?.correct
+                ? 'bg-emerald-950/90 border-emerald-400/70'
+                : 'bg-rose-950/90 border-rose-400/70'
+            }`}
+          >
+            {identifyFx?.correct ? (
+              <ShieldCheck className="w-11 h-11 mx-auto mb-3 text-emerald-300" />
+            ) : (
+              <X className="w-11 h-11 mx-auto mb-3 text-rose-300" />
+            )}
+            <p
+              className={`font-display text-xl sm:text-2xl font-black tracking-wide ${
+                identifyFx?.correct ? 'text-emerald-200' : 'text-rose-200'
+              }`}
+            >
+              {identifyFx?.correct ? 'CORRECT IDENTIFICATION!' : 'WRONG CALL!'}
+            </p>
+            <p className="text-sm text-slate-200 mt-1.5 max-w-xs mx-auto">
+              {identifyFx?.correct
+                ? `The Police named ${namedTarget?.name || 'the suspect'} — that IS the Kallan!`
+                : `${namedTarget?.name || 'That player'} is NOT the Kallan. The Mantri must now decide.`}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

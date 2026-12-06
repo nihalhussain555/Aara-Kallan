@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { AI_BOT_PROFILES } from './constants.js';
+import { AI_BOT_PROFILES, ROLES } from './constants.js';
 import { getValidSuspectIds } from './gameEngine.js';
 
 function pickRandom(items) {
@@ -37,8 +37,9 @@ export function getBotQuip(bot, contextKey) {
 }
 
 /**
- * Police AI selects a hidden player to investigate.
- * Uses only legal public information (never reads other players' roles).
+ * Police AI names the player it believes is the Kallan during the identification turn.
+ * Uses only legal public information (revealed roles from past rounds, court clues) —
+ * never reads another player's hidden role.
  */
 export function choosePoliceTarget(room, botPlayer) {
   const rs = room.roundState;
@@ -52,29 +53,45 @@ export function choosePoliceTarget(room, botPlayer) {
     return pickRandom(candidates).id;
   }
 
-  // Medium & Hard: slightly prioritize players who have escaped as Kallan in earlier rounds
+  // Public history: roles were revealed at the end of every finished round.
+  const history = room.roundHistory || [];
+  const recentRoles = {};
+  for (const hist of history.slice(-3)) {
+    for (const [id, role] of Object.entries(hist.roles || {})) {
+      (recentRoles[id] ||= []).push(role);
+    }
+  }
   const escapeCounts = {};
-  for (const hist of room.roundHistory || []) {
+  for (const hist of history) {
     if (!hist.caught && hist.kallanId) {
       escapeCounts[hist.kallanId] = (escapeCounts[hist.kallanId] || 0) + 1;
     }
   }
 
   if (difficulty === 'hard') {
-    // Weighted pick favoring top scorers / previous escapees
+    // Weighted pick: favour repeat escapees and high scorers, discount players who
+    // were publicly the Kallan in the most recent round (roles rotate each deal).
     const weighted = [];
     for (const c of candidates) {
-      const weight = 2 + (escapeCounts[c.id] || 0) * 2 + ((room.scores[c.id] || 0) > 1500 ? 1 : 0);
+      let weight = 2 + (escapeCounts[c.id] || 0) * 2;
+      if ((room.scores[c.id] || 0) > 1500) weight += 1;
+      const lastRole = recentRoles[c.id]?.[recentRoles[c.id].length - 1];
+      if (lastRole === ROLES.KALLAN || lastRole === ROLES.RAJA) weight = Math.max(1, weight - 1);
       for (let i = 0; i < weight; i += 1) weighted.push(c.id);
     }
     return pickRandom(weighted);
   }
 
+  // Medium: basic clue use — history tells which players escaped suspicion before.
+  const escapeWeighted = candidates.filter((c) => (escapeCounts[c.id] || 0) > 0);
+  if (escapeWeighted.length > 0 && crypto.randomInt(0, 100) < 55) {
+    return pickRandom(escapeWeighted).id;
+  }
   return pickRandom(candidates).id;
 }
 
 /**
- * Mantri AI selects a player to question during COURT_ACTION (for 5+ players).
+ * Mantri AI uses the Police identification clue during COURT_ACTION (for 5+ players).
  */
 export function chooseMantriInspectTarget(room, botPlayer) {
   const rs = room.roundState;

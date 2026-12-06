@@ -1,23 +1,24 @@
 import {
   GAME_PHASES,
-  ROLES,
   ROLE_META,
-  ROUND_RESULTS_AUTO_NEXT_MS,
 } from '../game/constants.js';
 import {
   acknowledgeRaja,
   advanceToMantriGuess,
+  advanceToPoliceIdentify,
   advanceToRajaReveal,
   advanceToRoundResults,
-  canAdvanceToMantriGuess,
+  canAdvanceToPoliceIdentify,
   createNewRound,
+  expirePoliceIdentification,
+  getPoliceSuspectIds,
   getValidSuspectIds,
   performMantriAction,
-  performPoliceAction,
   projectRoomForPlayer,
   sanitizeSettings,
   submitAlibi,
   submitMantriGuess,
+  submitPoliceIdentification,
   validateRoundCount,
 } from '../game/gameEngine.js';
 import {
@@ -45,12 +46,21 @@ export function registerSocketHandlers(io, roomManager) {
     }
   }
 
-  function scheduleAiTimer(room, fn, delayMs) {
+  /**
+   * AI actions are scheduled inside the same server-owned phase deadline as human
+   * actions, so bots can never act after the clock has run out.
+   */
+  function scheduleAiAction(room, fn, delayMs) {
+    const deadline = room.roundState?.phaseDeadline;
+    let clamped = delayMs;
+    if (deadline) {
+      clamped = Math.max(250, Math.min(delayMs, deadline - Date.now() - 400));
+    }
     const timer = setTimeout(() => {
       room.timers.aiTimeouts = room.timers.aiTimeouts.filter((t) => t !== timer);
       if (!roomManager.getRoom(room.code)) return;
       fn();
-    }, delayMs);
+    }, clamped);
     room.timers.aiTimeouts.push(timer);
     return timer;
   }
@@ -67,6 +77,97 @@ export function registerSocketHandlers(io, roomManager) {
     }, delayMs);
   }
 
+  /**
+   * One watchdog per room, armed on the server-owned phaseDeadline. When the countdown
+   * reaches zero the phase advances automatically for every player in the room.
+   */
+  function armPhaseWatchdog(room) {
+    if (room.timers.deadlineTimeout) {
+      clearTimeout(room.timers.deadlineTimeout);
+      room.timers.deadlineTimeout = null;
+    }
+    const rs = room.roundState;
+    if (!rs || !rs.phaseDeadline) return;
+    const delay = Math.max(0, rs.phaseDeadline - Date.now());
+    room.timers.deadlineTimeout = setTimeout(() => {
+      room.timers.deadlineTimeout = null;
+      if (!roomManager.getRoom(room.code)) return;
+      handlePhaseDeadline(room);
+    }, delay);
+  }
+
+  function pushEvent(room, text, type) {
+    room.roundState?.events.push({
+      id: `evt-${Date.now()}-${type}-${room.roundState.events.length}`,
+      text,
+      type,
+      timestamp: Date.now(),
+    });
+  }
+
+  function handlePhaseDeadline(room) {
+    const rs = room.roundState;
+    if (!rs || room.status !== 'IN_GAME') return;
+    if (rs.phaseDeadline && Date.now() < rs.phaseDeadline - 50) {
+      // Stale watchdog from a previous phase; the current one is already armed.
+      return;
+    }
+
+    switch (rs.phase) {
+      case GAME_PHASES.ROLE_ASSIGNMENT:
+        advanceToRajaReveal(rs, room.settings);
+        emitRoomState(room);
+        armPhaseWatchdog(room);
+        scheduleBotRajaAck(room);
+        break;
+
+      case GAME_PHASES.RAJA_REVEAL:
+        if (!rs.rajaAcknowledged) enterCourtActionPhase(room);
+        break;
+
+      case GAME_PHASES.COURT_ACTION:
+        if (!rs.mantriAction.done) {
+          performMantriAction(rs, room.players, rs.mantriId, null, { force: true });
+        }
+        enterPoliceIdentifyPhase(room);
+        break;
+
+      case GAME_PHASES.POLICE_IDENTIFY:
+        if (!rs.policeAction.done) expirePoliceIdentification(rs);
+        enterMantriGuessPhase(room);
+        break;
+
+      case GAME_PHASES.MANTRI_GUESS:
+        if (!rs.guess) {
+          const validIds = getValidSuspectIds(rs, room.players);
+          if (validIds.length === 0) return;
+          const fallbackId = validIds[crypto.randomInt(0, validIds.length)];
+          pushEvent(room, 'Time ran out! The royal court forced an accusation.', 'system');
+          const res = submitMantriGuess(rs, room.players, rs.mantriId, fallbackId, room.settings, {
+            force: true,
+          });
+          if (res.ok) {
+            handleRoundResolved(room, { correct: res.correct, by: 'MANTRI' });
+          } else {
+            // Never leave a round stranded at an expired deadline.
+            armPhaseWatchdog(room);
+          }
+        }
+        break;
+
+      case GAME_PHASES.REVEAL_ROLES:
+        finalizeRoundRevealToResults(room);
+        break;
+
+      case GAME_PHASES.ROUND_RESULTS:
+        advanceAfterResults(room);
+        break;
+
+      default:
+        break;
+    }
+  }
+
   function finalizeRoundRevealToResults(room) {
     const rs = room.roundState;
     if (!rs || rs.phase !== GAME_PHASES.REVEAL_ROLES) return;
@@ -79,65 +180,62 @@ export function registerSocketHandlers(io, roomManager) {
       return;
     }
 
-    const autoNextDelayMs = ROUND_RESULTS_AUTO_NEXT_MS;
-    advanceToRoundResults(rs, autoNextDelayMs);
+    advanceToRoundResults(rs, room.settings);
     emitRoomState(room);
-
-    const nextRoundNumber = rs.roundNumber + 1;
-    schedulePhaseTimer(
-      room,
-      () => {
-        if (
-          room.status !== 'IN_GAME' ||
-          room.roundState?.phase !== GAME_PHASES.ROUND_RESULTS ||
-          room.roundState.roundNumber !== rs.roundNumber
-        ) {
-          return;
-        }
-        startRound(room, nextRoundNumber);
-      },
-      autoNextDelayMs
-    );
+    armPhaseWatchdog(room);
   }
 
-  function handleGuessCompleted(room, result) {
+  function advanceAfterResults(room) {
     const rs = room.roundState;
+    if (!rs || rs.phase !== GAME_PHASES.ROUND_RESULTS) return;
+    const nextRoundNumber = rs.roundNumber + 1;
+    if (nextRoundNumber > room.settings.totalRounds) {
+      room.status = 'GAME_OVER';
+      rs.phase = GAME_PHASES.GAME_OVER;
+      rs.phaseDeadline = null;
+      emitRoomState(room);
+      return;
+    }
+    startRound(room, nextRoundNumber);
+  }
+
+  function handleRoundResolved(room, { correct, by }) {
+    const rs = room.roundState;
+    if (!rs?.roundScores) return;
     roomManager.clearRoomTimers(room);
 
-    // Apply round scores to cumulative room scores
-    for (const [playerId, scoreObj] of Object.entries(result.roundScores)) {
+    for (const [playerId, scoreObj] of Object.entries(rs.roundScores)) {
       room.scores[playerId] = (room.scores[playerId] || 0) + scoreObj.totalPoints;
     }
 
     const kallanPlayer = room.players.find((p) => p.id === rs.kallanId);
-    const mantriPlayer = room.players.find((p) => p.id === rs.mantriId);
-    const botQuipPlayer =
-      (mantriPlayer?.isBot && mantriPlayer) ||
-      (kallanPlayer?.isBot && kallanPlayer) ||
+    const speakerPlayer =
+      (rs.policeId && by === 'POLICE' && room.players.find((p) => p.id === rs.policeId)?.isBot
+        ? room.players.find((p) => p.id === rs.policeId)
+        : null) ||
+      (room.players.find((p) => p.id === rs.mantriId)?.isBot
+        ? room.players.find((p) => p.id === rs.mantriId)
+        : null) ||
+      (kallanPlayer?.isBot ? kallanPlayer : null) ||
       room.players.find((p) => p.isBot);
 
-    if (botQuipPlayer) {
-      const quip = getBotQuip(botQuipPlayer, result.correct ? 'caught' : 'escaped');
-      if (quip) {
-        rs.events.push({
-          id: `evt-${Date.now()}-quip`,
-          text: `${botQuipPlayer.name}: "${quip}"`,
-          type: 'quip',
-          timestamp: Date.now(),
-        });
-      }
+    if (speakerPlayer) {
+      const quip = getBotQuip(speakerPlayer, correct ? 'caught' : 'escaped');
+      if (quip) pushEvent(room, `${speakerPlayer.name}: "${quip}"`, 'quip');
     }
 
+    const accusedId = by === 'POLICE' ? rs.identification?.targetId : rs.guess?.suspectId;
     const historyEntry = {
       roundNumber: rs.roundNumber,
       rajaId: rs.rajaId,
       mantriId: rs.mantriId,
       policeId: rs.policeId,
       kallanId: rs.kallanId,
-      accusedId: rs.guess.suspectId,
-      caught: result.correct,
+      accusedId: accusedId ?? rs.guess?.suspectId ?? null,
+      caught: Boolean(rs.resolution?.caught ?? correct),
+      caughtBy: by,
       roles: { ...rs.rolesByPlayerId },
-      scores: result.roundScores,
+      scores: rs.roundScores,
     };
     room.roundHistory.push(historyEntry);
 
@@ -145,57 +243,94 @@ export function registerSocketHandlers(io, roomManager) {
       roundNumber: rs.roundNumber,
       rolesByPlayerId: rs.rolesByPlayerId,
       guess: rs.guess,
-      caught: result.correct,
+      identification: rs.identification,
+      caught: historyEntry.caught,
+      caughtBy: by,
       kallanId: rs.kallanId,
       mantriId: rs.mantriId,
+      policeId: rs.policeId,
     }));
 
     emitRoomState(room, 'update_scores', () => ({
       roundNumber: rs.roundNumber,
-      roundScores: result.roundScores,
+      roundScores: rs.roundScores,
       totalScores: { ...room.scores },
       roundHistory: room.roundHistory,
     }));
 
-    schedulePhaseTimer(room, () => finalizeRoundRevealToResults(room), 4200);
+    armPhaseWatchdog(room);
+  }
+
+  function enterPoliceIdentifyPhase(room) {
+    const rs = room.roundState;
+    if (!rs || rs.phase !== GAME_PHASES.COURT_ACTION) return;
+
+    const moved = advanceToPoliceIdentify(rs, room.settings);
+    if (!moved.changed) return;
+
+    emitRoomState(room);
+    armPhaseWatchdog(room);
+    scheduleBotPoliceIdentify(room);
+  }
+
+  function resolvePoliceIdentification(room, policePlayer, targetId) {
+    const rs = room.roundState;
+    const res = submitPoliceIdentification(rs, room.players, policePlayer.id, targetId, room.settings);
+    if (!res.ok) {
+      emitRoomState(room);
+      return res;
+    }
+
+    submitAlibi(rs, policePlayer.id);
+
+    emitRoomState(room, 'police_identify', () => ({
+      roundNumber: rs.roundNumber,
+      targetId: rs.identification.targetId,
+      correct: rs.identification.correct,
+      policeId: rs.policeId,
+      policeName: policePlayer.name,
+      endsRound: res.endsRound,
+    }));
+
+    if (res.endsRound) {
+      handleRoundResolved(room, { correct: true, by: 'POLICE' });
+      return res;
+    }
+
+    schedulePhaseTimer(room, () => enterMantriGuessPhase(room), 1400);
+    return res;
   }
 
   function enterMantriGuessPhase(room) {
     const rs = room.roundState;
-    if (!rs || rs.phase !== GAME_PHASES.COURT_ACTION) return;
-
-    // Auto-complete any missing actions if timer forced transition
-    if (!rs.policeAction.done) {
-      const candidates = room.players.filter(
-        (p) => p.id !== rs.rajaId && p.id !== rs.policeId
-      );
-      if (candidates.length > 0) {
-        const pick = candidates[crypto.randomInt(0, candidates.length)];
-        performPoliceAction(rs, room.players, rs.policeId, pick.id);
+    if (!rs) return;
+    if (rs.phase === GAME_PHASES.COURT_ACTION) {
+      // Defensive: COURT_ACTION should already have routed through POLICE_IDENTIFY.
+      if (!rs.mantriAction.done) {
+        performMantriAction(rs, room.players, rs.mantriId, null, { force: true });
       }
+      const moved = advanceToPoliceIdentify(rs, room.settings);
+      if (!moved.changed) return;
+      emitRoomState(room);
+      armPhaseWatchdog(room);
+      scheduleBotPoliceIdentify(room);
+      return;
     }
-    if (!rs.mantriAction.done) {
-      performMantriAction(rs, room.players, rs.mantriId, null);
-    }
+    if (rs.phase !== GAME_PHASES.POLICE_IDENTIFY) return;
 
     advanceToMantriGuess(rs, room.settings);
     emitRoomState(room);
+    armPhaseWatchdog(room);
 
     const mantriPlayer = room.players.find((p) => p.id === rs.mantriId);
     if (mantriPlayer?.isBot) {
       const quip = getBotQuip(mantriPlayer, 'mantri');
-      if (quip) {
-        rs.events.push({
-          id: `evt-${Date.now()}-mantri-quip`,
-          text: `${mantriPlayer.name}: "${quip}"`,
-          type: 'quip',
-          timestamp: Date.now(),
-        });
-      }
-      scheduleAiTimer(
+      if (quip) pushEvent(room, `${mantriPlayer.name}: "${quip}"`, 'quip');
+
+      scheduleAiAction(
         room,
         () => {
-          if (room.roundState?.phase !== GAME_PHASES.MANTRI_GUESS) return;
+          if (room.roundState?.phase !== GAME_PHASES.MANTRI_GUESS || room.roundState.guess) return;
           const suspectId = chooseMantriGuess(room, mantriPlayer);
           if (!suspectId) return;
           const res = submitMantriGuess(
@@ -205,39 +340,40 @@ export function registerSocketHandlers(io, roomManager) {
             suspectId,
             room.settings
           );
-          if (res.ok) handleGuessCompleted(room, res);
+          if (res.ok) handleRoundResolved(room, { correct: res.correct, by: 'MANTRI' });
         },
         getBotDelayMs(room.difficulty, 1400, 2600)
       );
     }
+  }
 
-    const turnMs = (room.settings.turnTimerSeconds || 25) * 1000;
-    schedulePhaseTimer(
+  function scheduleBotPoliceIdentify(room) {
+    const rs = room.roundState;
+    const policePlayer = room.players.find((p) => p.id === rs.policeId);
+    if (!policePlayer?.isBot) return;
+    scheduleAiAction(
       room,
       () => {
-        if (room.roundState?.phase !== GAME_PHASES.MANTRI_GUESS || room.roundState.guess) return;
-        const validIds = getValidSuspectIds(room.roundState, room.players);
-        if (validIds.length === 0) return;
-        const fallbackId = validIds[crypto.randomInt(0, validIds.length)];
-        const res = submitMantriGuess(
-          room.roundState,
-          room.players,
-          room.roundState.mantriId,
-          fallbackId,
-          room.settings
-        );
-        if (res.ok) {
-          room.roundState.events.push({
-            id: `evt-${Date.now()}-timeout`,
-            text: 'Time ran out! The royal court forced an accusation.',
-            type: 'system',
-            timestamp: Date.now(),
-          });
-          handleGuessCompleted(room, res);
+        if (
+          room.roundState?.phase !== GAME_PHASES.POLICE_IDENTIFY ||
+          room.roundState.policeAction.done
+        ) {
+          return;
         }
+        const targetId = choosePoliceTarget(room, policePlayer);
+        if (!targetId) return;
+        resolvePoliceIdentification(room, policePlayer, targetId);
       },
-      turnMs + 250
+      getBotDelayMs(room.difficulty, 1200, 3000)
     );
+  }
+
+  function scheduleBotRajaAck(room) {
+    const rs = room.roundState;
+    if (!rs) return;
+    const rajaPlayer = room.players.find((p) => p.id === rs.rajaId);
+    if (!rajaPlayer?.isBot) return;
+    scheduleAiAction(room, () => enterCourtActionPhase(room), getBotDelayMs(room.difficulty, 1200, 2000));
   }
 
   function enterCourtActionPhase(room) {
@@ -248,54 +384,36 @@ export function registerSocketHandlers(io, roomManager) {
     if (!ack.ok) return;
 
     emitRoomState(room);
+    armPhaseWatchdog(room);
 
-    const policePlayer = room.players.find((p) => p.id === rs.policeId);
     const mantriPlayer = room.players.find((p) => p.id === rs.mantriId);
 
-    // Schedule AI Police action
-    if (policePlayer?.isBot) {
-      scheduleAiTimer(
-        room,
-        () => {
-          if (room.roundState?.phase !== GAME_PHASES.COURT_ACTION || room.roundState.policeAction.done) {
-            return;
-          }
-          const targetId = choosePoliceTarget(room, policePlayer);
-          if (targetId) {
-            performPoliceAction(room.roundState, room.players, policePlayer.id, targetId);
-            emitRoomState(room);
-            if (canAdvanceToMantriGuess(room.roundState)) {
-              scheduleAiTimer(room, () => enterMantriGuessPhase(room), 900);
-            }
-          }
-        },
-        getBotDelayMs(room.difficulty, 800, 1500)
-      );
-    }
-
-    // Schedule AI Mantri action (slightly after Police so Hard AI can use Police's clue)
+    // Schedule AI Mantri action during the court window
     if (mantriPlayer?.isBot) {
-      scheduleAiTimer(
+      scheduleAiAction(
         room,
         () => {
-          if (room.roundState?.phase !== GAME_PHASES.COURT_ACTION || room.roundState.mantriAction.done) {
+          if (
+            room.roundState?.phase !== GAME_PHASES.COURT_ACTION ||
+            room.roundState.mantriAction.done
+          ) {
             return;
           }
           const targetId = chooseMantriInspectTarget(room, mantriPlayer);
-          performMantriAction(room.roundState, room.players, mantriPlayer.id, targetId);
+          const res = performMantriAction(room.roundState, room.players, mantriPlayer.id, targetId);
           emitRoomState(room);
-          if (canAdvanceToMantriGuess(room.roundState)) {
-            scheduleAiTimer(room, () => enterMantriGuessPhase(room), 900);
+          if (res.ok && canAdvanceToPoliceIdentify(room.roundState)) {
+            scheduleAiAction(room, () => enterPoliceIdentifyPhase(room), 900);
           }
         },
-        getBotDelayMs(room.difficulty, 1800, 2600)
+        getBotDelayMs(room.difficulty, 1500, 2600)
       );
     }
 
-    // Schedule decoy alibi clicks from Kallan/Praja bots
+    // Decoy alibi clicks from Kallan/Praja bots
     for (const p of room.players) {
       if (p.isBot && p.id !== rs.rajaId) {
-        scheduleAiTimer(
+        scheduleAiAction(
           room,
           () => {
             if (room.roundState?.phase !== GAME_PHASES.COURT_ACTION) return;
@@ -306,9 +424,6 @@ export function registerSocketHandlers(io, roomManager) {
         );
       }
     }
-
-    const actionMs = (room.settings.actionTimerSeconds || 15) * 1000;
-    schedulePhaseTimer(room, () => enterMantriGuessPhase(room), actionMs + 250);
   }
 
   function startRound(room, roundNumber) {
@@ -323,36 +438,29 @@ export function registerSocketHandlers(io, roomManager) {
         role,
         roleMeta: ROLE_META[role],
         phaseDeadline: room.roundState.phaseDeadline,
+        serverTime: Date.now(),
       };
     });
 
-    // Transition ROLE_ASSIGNMENT -> RAJA_REVEAL
-    schedulePhaseTimer(
-      room,
-      () => {
-        const rs = room.roundState;
-        if (!rs || rs.phase !== GAME_PHASES.ROLE_ASSIGNMENT) return;
-        advanceToRajaReveal(rs);
-        emitRoomState(room);
-
-        const rajaPlayer = room.players.find((p) => p.id === rs.rajaId);
-        if (rajaPlayer?.isBot) {
-          scheduleAiTimer(
-            room,
-            () => enterCourtActionPhase(room),
-            getBotDelayMs(room.difficulty, 1200, 2000)
-          );
-        }
-
-        // Auto-advance if Raja doesn't click within 7.5s
-        schedulePhaseTimer(room, () => enterCourtActionPhase(room), 7500);
-      },
-      2800
-    );
+    armPhaseWatchdog(room);
   }
 
-  io.on('connection', (socket) => {
-    socket.on('create_room', (payload = {}, ack) => {
+  // Heartbeat: keeps every client's countdown aligned to the server clock
+  // even during phases where nothing else is emitted.
+  const timeSyncInterval = setInterval(() => {
+    for (const room of roomManager.rooms.values()) {
+      if (room.status !== 'IN_GAME' || !room.roundState?.phaseDeadline) continue;
+      io.to(room.code).emit('time_sync', {
+        serverTime: Date.now(),
+        phase: room.roundState.phase,
+        phaseDeadline: room.roundState.phaseDeadline,
+        roundNumber: room.roundState.roundNumber,
+      });
+    }
+  }, 2000);
+  if (typeof timeSyncInterval.unref === 'function') timeSyncInterval.unref();
+
+  io.on('connection', (socket) => {    socket.on('create_room', (payload = {}, ack) => {
       const result = roomManager.createRoom({
         playerName: payload.playerName,
         avatar: payload.avatar,
@@ -501,10 +609,19 @@ export function registerSocketHandlers(io, roomManager) {
           return;
         }
       }
-      room.settings = sanitizeSettings({
-        ...room.settings,
-        ...(incoming || {}),
-      });
+      const merged = { ...room.settings, ...incoming };
+      // Phase timers merge key-by-key so a partial update never resets the others.
+      merged.phaseTimers = {
+        ...(room.settings.phaseTimers || {}),
+        ...(incoming?.phaseTimers || {}),
+      };
+      if (incoming?.turnTimerSeconds !== undefined) {
+        merged.phaseTimers.mantriGuessSeconds = incoming.turnTimerSeconds;
+      }
+      if (incoming?.actionTimerSeconds !== undefined) {
+        merged.phaseTimers.courtActionSeconds = incoming.actionTimerSeconds;
+      }
+      room.settings = sanitizeSettings(merged);
       emitRoomState(room);
       if (typeof ack === 'function') ack({ ok: true, settings: room.settings });
     });
@@ -545,7 +662,11 @@ export function registerSocketHandlers(io, roomManager) {
       if (typeof ack === 'function') ack({ ok: true });
     });
 
-    socket.on('police_action', (payload = {}, ack) => {
+    /**
+     * Police identification. Accepted only from the player holding the Police role,
+     * only during the Police turn, only once, and only before the server deadline.
+     */
+    function handlePoliceIdentify(payload, socket, ack) {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx) {
         if (typeof ack === 'function') ack({ ok: false, error: 'Not in a room.' });
@@ -558,20 +679,36 @@ export function registerSocketHandlers(io, roomManager) {
         return;
       }
 
-      const res = performPoliceAction(rs, room.players, player.id, payload.targetId);
-      if (!res.ok) {
-        if (typeof ack === 'function') ack({ ok: false, error: res.error });
+      // The Police acts on their own timed turn, never during the general court window.
+      if (rs.phase !== GAME_PHASES.POLICE_IDENTIFY) {
+        if (typeof ack === 'function') {
+          ack({ ok: false, error: 'Wait for the Police identification turn.' });
+        }
         return;
       }
 
-      submitAlibi(rs, player.id);
-      emitRoomState(room);
-      if (typeof ack === 'function') ack({ ok: true, isKallan: res.isKallan });
-
-      if (canAdvanceToMantriGuess(rs)) {
-        scheduleAiTimer(room, () => enterMantriGuessPhase(room), 900);
+      const suspectIds = getPoliceSuspectIds(rs, room.players);
+      if (!suspectIds.includes(payload?.targetId)) {
+        if (typeof ack === 'function') {
+          ack({ ok: false, error: 'You cannot identify that player as the Kallan.' });
+        }
+        return;
       }
-    });
+
+      const res = resolvePoliceIdentification(room, player, payload.targetId);
+      if (typeof ack === 'function') {
+        ack({
+          ok: res.ok,
+          error: res.error,
+          expired: res.expired,
+          correct: res.correct,
+          endsRound: res.endsRound,
+        });
+      }
+    }
+
+    socket.on('police_identify', (payload = {}, ack) => handlePoliceIdentify(payload, socket, ack));
+    socket.on('police_action', (payload = {}, ack) => handlePoliceIdentify(payload, socket, ack));
 
     socket.on('mantri_action', (payload = {}, ack) => {
       const ctx = roomManager.getBySocket(socket.id);
@@ -598,8 +735,8 @@ export function registerSocketHandlers(io, roomManager) {
         ack({ ok: true, inspectedRoleCategory: res.inspectedRoleCategory });
       }
 
-      if (canAdvanceToMantriGuess(rs)) {
-        scheduleAiTimer(room, () => enterMantriGuessPhase(room), 900);
+      if (canAdvanceToPoliceIdentify(rs)) {
+        scheduleAiAction(room, () => enterPoliceIdentifyPhase(room), 900);
       }
     });
 
@@ -643,7 +780,7 @@ export function registerSocketHandlers(io, roomManager) {
         return;
       }
 
-      handleGuessCompleted(room, res);
+      handleRoundResolved(room, { correct: res.correct, by: 'MANTRI' });
       if (typeof ack === 'function') ack({ ok: true, correct: res.correct });
     });
 

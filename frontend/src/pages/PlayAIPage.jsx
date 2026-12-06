@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bot, Play, Shield, Cpu, Zap, Loader2 } from 'lucide-react';
 import AvatarBadge from '../components/AvatarBadge';
+import PhaseTimerSelector from '../components/PhaseTimerSelector';
 import RoundSelector from '../components/RoundSelector';
-import { AVATAR_OPTIONS, SCORING_PRESETS } from '../utils/constants';
+import { AVATAR_OPTIONS, DEFAULT_PHASE_TIMERS, SCORING_PRESETS } from '../utils/constants';
 import { emitAsync, saveSession } from '../utils/socket';
 
 const DIFFICULTIES = [
@@ -19,7 +20,7 @@ const DIFFICULTIES = [
     label: 'Medium',
     badge: 'Balanced',
     icon: Cpu,
-    desc: 'Sharp AI bots that remember cleared citizens and act on Police patrol tips.',
+    desc: 'Sharp AI bots that remember cleared citizens and act on Police identifications.',
   },
   {
     id: 'hard',
@@ -41,6 +42,7 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
   const [roundsValid, setRoundsValid] = useState(true);
   const [roundsError, setRoundsError] = useState('');
   const [presetKey, setPresetKey] = useState('classic');
+  const [phaseTimers, setPhaseTimers] = useState(DEFAULT_PHASE_TIMERS);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -67,8 +69,7 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
       },
       settings: {
         totalRounds,
-        turnTimerSeconds: 25,
-        actionTimerSeconds: 15,
+        phaseTimers,
         scoring: SCORING_PRESETS[presetKey].scoring,
       },
     });
@@ -252,6 +253,14 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
               ))}
             </select>
           </div>
+        </div>
+
+        {/* Phase Countdowns */}
+        <div className="pt-2 border-t border-white/10">
+          <PhaseTimerSelector
+            settings={{ phaseTimers }}
+            onChange={(patch) => setPhaseTimers(patch.phaseTimers)}
+          />
         </div>
 
         {errorMsg && (

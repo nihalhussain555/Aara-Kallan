@@ -17,6 +17,7 @@ import LobbyPage from './pages/LobbyPage';
 import GamePage from './pages/GamePage';
 import ResultsPage from './pages/ResultsPage';
 import { clearSession, emitAsync, getSocket, loadSession } from './utils/socket';
+import { syncServerTime } from './utils/serverClock';
 import { soundFx } from './utils/sound';
 
 function AppShell() {
@@ -73,6 +74,7 @@ function AppShell() {
       const res = await emitAsync('reconnect', saved);
       setReconnecting(false);
       if (res.ok && res.room) {
+        syncServerTime(res.room.serverTime);
         setRoom(res.room);
       } else {
         clearSession();
@@ -80,7 +82,24 @@ function AppShell() {
     };
 
     const handleRoomState = (nextRoom) => {
+      if (nextRoom?.serverTime) syncServerTime(nextRoom.serverTime);
       setRoom(nextRoom);
+    };
+
+    const handleTimeSync = (payload) => {
+      syncServerTime(payload?.serverTime);
+      setRoom((current) => {
+        // The heartbeat only corrects the clock. Phase changes always arrive with
+        // an authoritative room_state, so a lagging heartbeat is ignored.
+        if (!current?.roundState || !payload?.phaseDeadline) return current;
+        if (payload.phase !== current.roundState.phase) return current;
+        if (payload.roundNumber !== current.roundState.roundNumber) return current;
+        return {
+          ...current,
+          serverTime: payload.serverTime,
+          roundState: { ...current.roundState, phaseDeadline: payload.phaseDeadline },
+        };
+      });
     };
 
     const handleRoleAssignment = (data) => {
@@ -91,6 +110,7 @@ function AppShell() {
 
     socket.on('connect', attemptReconnect);
     socket.on('room_state', handleRoomState);
+    socket.on('time_sync', handleTimeSync);
     socket.on('role_assignment', handleRoleAssignment);
 
     if (socket.connected) {
@@ -100,6 +120,7 @@ function AppShell() {
     return () => {
       socket.off('connect', attemptReconnect);
       socket.off('room_state', handleRoomState);
+      socket.off('time_sync', handleTimeSync);
       socket.off('role_assignment', handleRoleAssignment);
     };
   }, [showToast]);

@@ -9,6 +9,7 @@ import {
 import {
   acknowledgeRaja,
   advanceToMantriGuess,
+  advanceToPoliceIdentify,
   advanceToRajaReveal,
   createNewRound,
   performMantriAction,
@@ -44,12 +45,6 @@ test('AI strategies always pick legal targets across difficulties', () => {
         roundHistory: [],
       };
 
-      const policeTarget = choosePoliceTarget(room, players[0]);
-      assert.ok(policeTarget);
-      assert.notEqual(policeTarget, rs.rajaId);
-      assert.notEqual(policeTarget, rs.policeId);
-      performPoliceAction(rs, players, rs.policeId, policeTarget);
-
       const mantriTarget = chooseMantriInspectTarget(room, players[0]);
       if (count >= 5) {
         assert.ok(mantriTarget);
@@ -57,6 +52,13 @@ test('AI strategies always pick legal targets across difficulties', () => {
         assert.notEqual(mantriTarget, rs.mantriId);
       }
       performMantriAction(rs, players, rs.mantriId, mantriTarget);
+
+      advanceToPoliceIdentify(rs, DEFAULT_SETTINGS);
+      const policeTarget = choosePoliceTarget(room, players[0]);
+      assert.ok(policeTarget);
+      assert.notEqual(policeTarget, rs.rajaId);
+      assert.notEqual(policeTarget, rs.policeId);
+      performPoliceAction(rs, players, rs.policeId, policeTarget);
 
       advanceToMantriGuess(rs, DEFAULT_SETTINGS);
       const guess = chooseMantriGuess(room, players[0]);
@@ -71,21 +73,32 @@ test('Hard AI Mantri deduces Kallan deterministically when Police Warrant + Insp
   const human = { id: 'human-1', name: 'Human', avatar: 'crown', isBot: false, ready: true };
   const bots = createBotPlayers(5, 'hard', ['Human'], ['crown']);
   const players = [human, ...bots];
-  const rs = createNewRound(players, 1, DEFAULT_SETTINGS);
-  advanceToRajaReveal(rs);
-  acknowledgeRaja(rs, rs.rajaId, 'Raja', DEFAULT_SETTINGS);
 
-  // Police hits Kallan -> generates 2-suspect WARRANT [kallanId, decoyPraja]
-  performPoliceAction(rs, players, rs.policeId, rs.kallanId);
-  const warrant = rs.policeAction.publicClue;
-  assert.equal(warrant.type, 'WARRANT');
+  let intersections = 0;
 
-  // If Mantri inspects the non-Kallan warrant suspect (who is PRAJA), Hard AI must deduce the Kallan!
-  const nonKallanWarrant = warrant.suspectIds.find((id) => id !== rs.kallanId);
-  if (rs.rolesByPlayerId[nonKallanWarrant] === ROLES.PRAJA) {
-    performMantriAction(rs, players, rs.mantriId, nonKallanWarrant);
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    const rs = createNewRound(players, 1, DEFAULT_SETTINGS);
+    advanceToRajaReveal(rs);
+    acknowledgeRaja(rs, rs.rajaId, 'Raja', DEFAULT_SETTINGS);
+
+    // Court action first: the Mantri questions one citizen and learns they are innocent.
+    const praja = players.find((p) => rs.rolesByPlayerId[p.id] === ROLES.PRAJA);
+    if (!praja) continue;
+    assert.equal(performMantriAction(rs, players, rs.mantriId, praja.id).ok, true);
+
+    // Police identification names the Kallan -> 2-suspect WARRANT [kallanId, random decoy]
+    advanceToPoliceIdentify(rs, DEFAULT_SETTINGS);
+    performPoliceAction(rs, players, rs.policeId, rs.kallanId);
+    const warrant = rs.policeAction.publicClue;
+    assert.equal(warrant.type, 'WARRANT');
+
+    // The deduction is only certain when the warrant re-names the cleared citizen:
+    // that name cannot be the Police (never flags self), so the other must be the Kallan.
+    const decoy = warrant.suspectIds.find((id) => id !== rs.kallanId);
+    if (decoy !== praja.id) continue;
+    intersections += 1;
+
     advanceToMantriGuess(rs, DEFAULT_SETTINGS);
-
     const room = {
       difficulty: 'hard',
       players,
@@ -93,7 +106,8 @@ test('Hard AI Mantri deduces Kallan deterministically when Police Warrant + Insp
       roundState: rs,
       roundHistory: [],
     };
-    const guess = chooseMantriGuess(room, players[0]);
-    assert.equal(guess, rs.kallanId);
+    assert.equal(chooseMantriGuess(room, players[0]), rs.kallanId);
   }
+
+  assert.ok(intersections > 0, 'warrant should overlap the inspected citizen sometimes');
 });

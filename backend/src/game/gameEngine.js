@@ -5,6 +5,8 @@ import {
   GAME_PHASES,
   DEFAULT_SCORING,
   DEFAULT_SETTINGS,
+  PHASE_TIMER_LIMITS,
+  TIMER_WARNING_SECONDS,
   MIN_PLAYERS,
   MAX_PLAYERS,
   MIN_ROUNDS,
@@ -60,25 +62,83 @@ export function validateRoundCount(value) {
   return { ok: true, value: num };
 }
 
+export function sanitizePhaseTimers(input = {}) {
+  const sanitized = {};
+  for (const [key, limits] of Object.entries(PHASE_TIMER_LIMITS)) {
+    const candidate = Number(input[key]);
+    sanitized[key] = Number.isFinite(candidate)
+      ? Math.round(Math.min(limits.max, Math.max(limits.min, candidate)))
+      : limits.default;
+  }
+  return sanitized;
+}
+
+const LEGACY_TIMER_KEYS = {
+  courtActionSeconds: 'actionTimerSeconds',
+  mantriGuessSeconds: 'turnTimerSeconds',
+};
+
 export function sanitizeSettings(input = {}) {
   const totalRounds = Number(input.totalRounds);
-  const turnTimerSeconds = Number(input.turnTimerSeconds);
-  const actionTimerSeconds = Number(input.actionTimerSeconds);
+  const rawTimers = { ...(input.phaseTimers || {}) };
+  for (const [phaseKey, legacyKey] of Object.entries(LEGACY_TIMER_KEYS)) {
+    if (rawTimers[phaseKey] === undefined && input[legacyKey] !== undefined) {
+      rawTimers[phaseKey] = input[legacyKey];
+    }
+  }
+  const phaseTimers = sanitizePhaseTimers(rawTimers);
+
   return {
     totalRounds:
       Number.isInteger(totalRounds) && totalRounds >= MIN_ROUNDS && totalRounds <= MAX_ROUNDS
         ? totalRounds
         : DEFAULT_SETTINGS.totalRounds,
-    turnTimerSeconds:
-      Number.isFinite(turnTimerSeconds) && turnTimerSeconds >= 10 && turnTimerSeconds <= 90
-        ? Math.round(turnTimerSeconds)
-        : DEFAULT_SETTINGS.turnTimerSeconds,
-    actionTimerSeconds:
-      Number.isFinite(actionTimerSeconds) && actionTimerSeconds >= 8 && actionTimerSeconds <= 60
-        ? Math.round(actionTimerSeconds)
-        : DEFAULT_SETTINGS.actionTimerSeconds,
+    // Legacy aliases kept in sync with phaseTimers for older clients.
+    turnTimerSeconds: phaseTimers.mantriGuessSeconds,
+    actionTimerSeconds: phaseTimers.courtActionSeconds,
+    phaseTimers,
     scoring: sanitizeScoring(input.scoring || {}),
   };
+}
+
+/** Absolute server deadline helper — the single source of truth for every countdown. */
+export function phaseTimerMs(settings, phase) {
+  const timers = settings?.phaseTimers || {};
+  const key = {
+    [GAME_PHASES.ROLE_ASSIGNMENT]: 'roleAssignmentSeconds',
+    [GAME_PHASES.RAJA_REVEAL]: 'rajaRevealSeconds',
+    [GAME_PHASES.COURT_ACTION]: 'courtActionSeconds',
+    [GAME_PHASES.POLICE_IDENTIFY]: 'policeIdentifySeconds',
+    [GAME_PHASES.MANTRI_GUESS]: 'mantriGuessSeconds',
+    [GAME_PHASES.REVEAL_ROLES]: 'revealSeconds',
+    [GAME_PHASES.ROUND_RESULTS]: 'roundResultsSeconds',
+  }[phase];
+  if (key && Number.isFinite(timers[key])) return timers[key] * 1000;
+  if (phase === GAME_PHASES.COURT_ACTION) {
+    return (settings?.actionTimerSeconds || DEFAULT_SETTINGS.actionTimerSeconds) * 1000;
+  }
+  if (phase === GAME_PHASES.MANTRI_GUESS) {
+    return (settings?.turnTimerSeconds || DEFAULT_SETTINGS.turnTimerSeconds) * 1000;
+  }
+  if (phase === GAME_PHASES.ROLE_ASSIGNMENT) return 3000;
+  if (phase === GAME_PHASES.RAJA_REVEAL) return 8000;
+  if (phase === GAME_PHASES.REVEAL_ROLES) return 4500;
+  return ROUND_RESULTS_AUTO_NEXT_MS;
+}
+
+export function isPhaseExpired(roundState, now = Date.now()) {
+  return Boolean(roundState?.phaseDeadline) && now >= roundState.phaseDeadline;
+}
+
+function setPhase(roundState, phase, settings, now = Date.now()) {
+  roundState.phase = phase;
+  roundState.phaseStartedAt = now;
+  roundState.phaseDeadline = phase === GAME_PHASES.GAME_OVER ? null : now + phaseTimerMs(settings, phase);
+  return roundState.phaseDeadline - now;
+}
+
+function pushEvent(roundState, text, type, now = Date.now()) {
+  roundState.events.push({ id: `evt-${now}-${type}-${roundState.events.length}`, text, type, timestamp: now });
 }
 
 export function createNewRound(players, roundNumber, settings) {
@@ -103,7 +163,7 @@ export function createNewRound(players, roundNumber, settings) {
   });
 
   const now = Date.now();
-  return {
+  const roundState = {
     roundNumber,
     phase: GAME_PHASES.ROLE_ASSIGNMENT,
     rolesByPlayerId,
@@ -123,11 +183,14 @@ export function createNewRound(players, roundNumber, settings) {
       inspectedId: null,
       inspectedRoleCategory: null, // 'PRAJA' | 'COURT_MEMBER'
     },
+    // The Police's decisive "who is the Kallan" identification for this round.
+    identification: null, // { policeId, targetId, correct, submittedAt }
     alibisSubmitted: [],
     guess: null,
     roundScores: null,
+    resolution: null, // { caught: boolean, by: 'POLICE' | 'MANTRI' | 'TIMEOUT' }
     phaseStartedAt: now,
-    phaseDeadline: now + 3000, // 3s role card reveal transition into RAJA_REVEAL
+    phaseDeadline: now + phaseTimerMs(settings, GAME_PHASES.ROLE_ASSIGNMENT),
     events: [
       {
         id: `evt-${now}-deal`,
@@ -137,16 +200,14 @@ export function createNewRound(players, roundNumber, settings) {
       },
     ],
   };
+  return roundState;
 }
 
-export function advanceToRajaReveal(roundState) {
+export function advanceToRajaReveal(roundState, settings) {
   if (roundState.phase !== GAME_PHASES.ROLE_ASSIGNMENT) {
     return { changed: false, error: 'Not in role assignment phase.' };
   }
-  const now = Date.now();
-  roundState.phase = GAME_PHASES.RAJA_REVEAL;
-  roundState.phaseStartedAt = now;
-  roundState.phaseDeadline = now + 8000;
+  setPhase(roundState, GAME_PHASES.RAJA_REVEAL, settings);
   return { changed: true };
 }
 
@@ -163,9 +224,7 @@ export function acknowledgeRaja(roundState, actorId, rajaName, settings) {
 
   const now = Date.now();
   roundState.rajaAcknowledged = true;
-  roundState.phase = GAME_PHASES.COURT_ACTION;
-  roundState.phaseStartedAt = now;
-  roundState.phaseDeadline = now + (settings?.actionTimerSeconds || DEFAULT_SETTINGS.actionTimerSeconds) * 1000;
+  setPhase(roundState, GAME_PHASES.COURT_ACTION, settings, now);
   roundState.events.push({
     id: `evt-${now}-raja`,
     text: `${rajaName} revealed as Raja! "Mantri & Police, step forth and find the Kallan!"`,
@@ -176,23 +235,33 @@ export function acknowledgeRaja(roundState, actorId, rajaName, settings) {
   return { ok: true };
 }
 
+/**
+ * Records the Police's suspect selection and publishes the resulting court clue.
+ * Legal only during the POLICE_IDENTIFY phase.
+ */
 export function performPoliceAction(roundState, players, actorId, targetId) {
-  if (roundState.phase !== GAME_PHASES.COURT_ACTION) {
-    return { ok: false, error: 'Court actions are not active right now.' };
+  if (roundState.phase !== GAME_PHASES.POLICE_IDENTIFY) {
+    return { ok: false, error: 'Police identification is not active right now.' };
   }
   if (actorId !== roundState.policeId) {
-    return { ok: false, error: 'Only the Police can perform patrol investigation.' };
+    return { ok: false, error: 'Only the Police can identify a suspect.' };
   }
   if (roundState.policeAction.done) {
-    return { ok: false, error: 'Police has already completed patrol investigation.' };
+    return { ok: false, error: 'Police has already identified a suspect this round.' };
+  }
+  if (isPhaseExpired(roundState)) {
+    return { ok: false, expired: true, error: "Time's up! The identification window has closed." };
   }
 
   const target = players.find((p) => p.id === targetId);
   if (!target) {
     return { ok: false, error: 'Selected suspect not found.' };
   }
-  if (targetId === roundState.policeId || targetId === roundState.rajaId) {
-    return { ok: false, error: 'Police cannot investigate the Raja or themselves.' };
+  if (targetId === roundState.policeId) {
+    return { ok: false, error: 'Police cannot identify themselves.' };
+  }
+  if (targetId === roundState.rajaId) {
+    return { ok: false, error: 'The Raja is above suspicion.' };
   }
 
   const isKallan = roundState.rolesByPlayerId[targetId] === ROLES.KALLAN;
@@ -237,7 +306,92 @@ export function performPoliceAction(roundState, players, actorId, targetId) {
   return { ok: true, isKallan };
 }
 
-export function performMantriAction(roundState, players, actorId, targetId = null) {
+/**
+ * The Police's decisive turn: name the player they believe is the Kallan.
+ * Server-authoritative — validates role, room membership, duplicate and deadline.
+ */
+export function submitPoliceIdentification(roundState, players, actorId, targetId, settings) {
+  if (roundState.phase !== GAME_PHASES.POLICE_IDENTIFY) {
+    return { ok: false, error: 'It is not the Police identification phase.' };
+  }
+  if (actorId !== roundState.policeId) {
+    return { ok: false, error: 'Only the Police can identify the Kallan.' };
+  }
+  if (roundState.identification || roundState.policeAction.done) {
+    return { ok: false, error: 'The Police has already made an identification this round.' };
+  }
+  if (isPhaseExpired(roundState)) {
+    return { ok: false, expired: true, error: "Time's up! The identification window has closed." };
+  }
+
+  const res = performPoliceAction(roundState, players, actorId, targetId);
+  if (!res.ok) return res;
+
+  const now = Date.now();
+  const correct = targetId === roundState.kallanId;
+  const suspect = players.find((p) => p.id === targetId);
+  const police = players.find((p) => p.id === roundState.policeId);
+
+  roundState.identification = {
+    policeId: roundState.policeId,
+    targetId,
+    correct,
+    submittedAt: now,
+  };
+
+  // Every identification publishes a court-visible clue, even below 5 players.
+  roundState.policeAction.publicClue = correct
+    ? {
+        type: 'WARRANT',
+        suspectIds: [targetId],
+        message: `Police identification: ${police?.name} names ${suspect?.name} as the Kallan!`,
+      }
+    : {
+        type: 'CLEARED',
+        suspectIds: [targetId],
+        message: `Police identification: ${suspect?.name} is NOT the Kallan.`,
+      };
+
+  if (correct) {
+    resolveRound(roundState, players, settings, { caught: true, by: 'POLICE' }, now);
+    return { ok: true, correct, endsRound: true, roundScores: roundState.roundScores };
+  }
+
+  roundState.events.push({
+    id: `evt-${now}-identify-miss`,
+    text: `${police?.name} (Police) identified ${suspect?.name} — but they are NOT the Kallan!`,
+    type: 'escaped',
+    timestamp: now,
+  });
+  return { ok: true, correct, endsRound: false };
+}
+
+/** Marks the Police turn as failed when their timer expires without an identification. */
+export function expirePoliceIdentification(roundState) {
+  const now = Date.now();
+  roundState.identification = {
+    policeId: roundState.policeId,
+    targetId: null,
+    correct: false,
+    expired: true,
+    submittedAt: now,
+  };
+  pushEvent(
+    roundState,
+    'Time ran out! The Police could not identify the Kallan this round.',
+    'system',
+    now
+  );
+  return { ok: true };
+}
+
+export function performMantriAction(
+  roundState,
+  players,
+  actorId,
+  targetId = null,
+  { force = false } = {}
+) {
   if (roundState.phase !== GAME_PHASES.COURT_ACTION) {
     return { ok: false, error: 'Court actions are not active right now.' };
   }
@@ -246,6 +400,9 @@ export function performMantriAction(roundState, players, actorId, targetId = nul
   }
   if (roundState.mantriAction.done) {
     return { ok: false, error: 'Mantri has already completed consultation.' };
+  }
+  if (!force && isPhaseExpired(roundState)) {
+    return { ok: false, expired: true, error: "Time's up! The court action window has closed." };
   }
 
   let inspectedId = null;
@@ -282,8 +439,14 @@ export function performMantriAction(roundState, players, actorId, targetId = nul
 }
 
 export function submitAlibi(roundState, actorId) {
-  if (roundState.phase !== GAME_PHASES.COURT_ACTION) {
+  if (
+    roundState.phase !== GAME_PHASES.COURT_ACTION &&
+    roundState.phase !== GAME_PHASES.POLICE_IDENTIFY
+  ) {
     return { ok: false, error: 'Alibis can only be declared during court actions.' };
+  }
+  if (isPhaseExpired(roundState)) {
+    return { ok: false, expired: true, error: "Time's up! The court action window has closed." };
   }
   if (actorId === roundState.rajaId) {
     return { ok: false, error: 'The Raja does not need an alibi.' };
@@ -294,23 +457,35 @@ export function submitAlibi(roundState, actorId) {
   return { ok: true };
 }
 
-export function canAdvanceToMantriGuess(roundState) {
-  return (
-    roundState.phase === GAME_PHASES.COURT_ACTION &&
-    roundState.policeAction.done &&
-    roundState.mantriAction.done
+/** COURT_ACTION is complete once the Mantri has consulted the court. */
+export function canAdvanceToPoliceIdentify(roundState) {
+  return roundState.phase === GAME_PHASES.COURT_ACTION && roundState.mantriAction.done;
+}
+
+export function advanceToPoliceIdentify(roundState, settings) {
+  if (roundState.phase !== GAME_PHASES.COURT_ACTION) {
+    return { changed: false, error: 'Not in court action phase.' };
+  }
+  const now = Date.now();
+  setPhase(roundState, GAME_PHASES.POLICE_IDENTIFY, settings, now);
+  pushEvent(
+    roundState,
+    'All eyes on the Police! Name the player you believe is the Kallan.',
+    'turn',
+    now
   );
+  return { changed: true };
 }
 
 export function advanceToMantriGuess(roundState, settings) {
-  if (roundState.phase !== GAME_PHASES.COURT_ACTION) {
+  if (
+    roundState.phase !== GAME_PHASES.COURT_ACTION &&
+    roundState.phase !== GAME_PHASES.POLICE_IDENTIFY
+  ) {
     return { changed: false };
   }
   const now = Date.now();
-  roundState.phase = GAME_PHASES.MANTRI_GUESS;
-  roundState.phaseStartedAt = now;
-  roundState.phaseDeadline =
-    now + (settings?.turnTimerSeconds || DEFAULT_SETTINGS.turnTimerSeconds) * 1000;
+  setPhase(roundState, GAME_PHASES.MANTRI_GUESS, settings, now);
   roundState.events.push({
     id: `evt-${now}-guess-turn`,
     text: 'All eyes on the Mantri! Who is the Kallan?',
@@ -326,7 +501,42 @@ export function getValidSuspectIds(roundState, players) {
     .map((p) => p.id);
 }
 
-export function submitMantriGuess(roundState, players, actorId, suspectId, settings) {
+/** Eligible targets for the Police identification: anyone but the Raja and the Police. */
+export function getPoliceSuspectIds(roundState, players) {
+  return players
+    .filter((p) => p.id !== roundState.rajaId && p.id !== roundState.policeId)
+    .map((p) => p.id);
+}
+
+/**
+ * Single settlement path for a round: scores every player and opens the reveal.
+ * `by` is POLICE when the Police's identification caught the Kallan directly.
+ */
+export function resolveRound(roundState, players, settings, { caught, by }, now = Date.now()) {
+  roundState.resolution = { caught, by, at: now };
+  roundState.roundScores = calculateRoundScores(roundState, players, settings?.scoring);
+  setPhase(roundState, GAME_PHASES.REVEAL_ROLES, settings, now);
+
+  const policePlayer = players.find((p) => p.id === roundState.policeId);
+  roundState.events.push({
+    id: `evt-${now}-resolve-${roundState.events.length}`,
+    text: caught
+      ? by === 'POLICE'
+        ? `${policePlayer?.name} (Police) identified the Kallan — KALLAN CAUGHT!`
+        : 'KALLAN CAUGHT! The court secures the treasury.'
+      : 'The Kallan escaped and stole the reward!',
+    type: caught ? 'caught' : 'escaped',
+    timestamp: now,
+  });
+
+  return roundState.roundScores;
+}
+
+/**
+ * Records the Mantri's accusation. `force` is reserved for the server's own deadline
+ * fallback, which runs at (or after) the deadline and must still settle the round.
+ */
+export function submitMantriGuess(roundState, players, actorId, suspectId, settings, { force = false } = {}) {
   if (roundState.phase !== GAME_PHASES.MANTRI_GUESS) {
     return { ok: false, error: 'It is not the Mantri guessing phase.' };
   }
@@ -335,6 +545,9 @@ export function submitMantriGuess(roundState, players, actorId, suspectId, setti
   }
   if (roundState.guess) {
     return { ok: false, error: 'Accusation has already been locked in.' };
+  }
+  if (!force && isPhaseExpired(roundState)) {
+    return { ok: false, expired: true, error: "Time's up! The accusation window has closed." };
   }
 
   const validSuspects = getValidSuspectIds(roundState, players);
@@ -354,11 +567,6 @@ export function submitMantriGuess(roundState, players, actorId, suspectId, setti
     submittedAt: now,
   };
 
-  roundState.roundScores = calculateRoundScores(roundState, players, settings?.scoring);
-  roundState.phase = GAME_PHASES.REVEAL_ROLES;
-  roundState.phaseStartedAt = now;
-  roundState.phaseDeadline = now + 4500;
-
   roundState.events.push({
     id: `evt-${now}-accuse`,
     text: correct
@@ -368,13 +576,19 @@ export function submitMantriGuess(roundState, players, actorId, suspectId, setti
     timestamp: now,
   });
 
+  resolveRound(roundState, players, settings, { caught: correct, by: 'MANTRI' }, now);
+
   return { ok: true, correct, roundScores: roundState.roundScores };
 }
 
 export function calculateRoundScores(roundState, players, customScoring = DEFAULT_SCORING) {
   const scoring = sanitizeScoring(customScoring);
-  const caught = Boolean(roundState.guess?.correct);
-  const policeFoundKallan = Boolean(roundState.policeAction?.targetIsKallan);
+  const caught = Boolean(roundState.resolution?.caught ?? roundState.guess?.correct);
+  const policeIdentified = Boolean(roundState.identification);
+  const policeHitKallan = Boolean(roundState.identification?.correct);
+  const policeMissedIdentification =
+    policeIdentified && !roundState.identification?.expired && !policeHitKallan;
+  const mantriGotTurn = Boolean(roundState.guess);
   const scores = {};
 
   for (const player of players) {
@@ -389,16 +603,26 @@ export function calculateRoundScores(roundState, players, customScoring = DEFAUL
         reason = 'Sovereign Raja of the court';
         break;
       case ROLES.MANTRI:
-        basePoints = caught ? scoring.mantriCatch : scoring.mantriMiss;
-        reason = caught ? 'Successfully identified the Kallan!' : 'Accused the wrong suspect';
+        if (!mantriGotTurn) {
+          basePoints = caught ? scoring.mantriAssist : scoring.mantriMiss;
+          reason = caught
+            ? 'Kallan named by the Police before the Mantri had to accuse!'
+            : 'Never reached the accusation stage';
+        } else {
+          basePoints = caught ? scoring.mantriCatch : scoring.mantriMiss;
+          reason = caught ? 'Successfully identified the Kallan!' : 'Accused the wrong suspect';
+        }
         break;
       case ROLES.POLICE:
         basePoints = caught ? scoring.policeCatch : scoring.policeMiss;
-        if (policeFoundKallan) {
+        if (policeHitKallan) {
           bonusPoints = scoring.policePatrolBonus;
           reason = caught
-            ? 'Kallan caught + Sharp Patrol Bonus!'
-            : 'Earned Sharp Patrol Bonus despite Mantri miss';
+            ? 'Kallan identified + Sharp Eye Bonus!'
+            : 'Earned Sharp Eye Bonus despite the court miss';
+        } else if (policeMissedIdentification) {
+          bonusPoints = scoring.policeIdentifyMiss;
+          reason = 'Identified the wrong player — the Kallan slipped away';
         } else {
           reason = caught ? 'Assisted the court in catching the Kallan' : 'Kallan evaded capture';
         }
@@ -427,7 +651,7 @@ export function calculateRoundScores(roundState, players, customScoring = DEFAUL
   return scores;
 }
 
-export function advanceToRoundResults(roundState, nextRoundDelayMs = ROUND_RESULTS_AUTO_NEXT_MS) {
+export function advanceToRoundResults(roundState, settings, nextRoundDelayMs = null) {
   if (roundState.phase !== GAME_PHASES.REVEAL_ROLES) {
     return { changed: false };
   }
@@ -435,7 +659,9 @@ export function advanceToRoundResults(roundState, nextRoundDelayMs = ROUND_RESUL
   roundState.phase = GAME_PHASES.ROUND_RESULTS;
   roundState.phaseStartedAt = now;
   roundState.phaseDeadline =
-    typeof nextRoundDelayMs === 'number' && nextRoundDelayMs > 0 ? now + nextRoundDelayMs : null;
+    typeof nextRoundDelayMs === 'number' && nextRoundDelayMs > 0
+      ? now + nextRoundDelayMs
+      : now + phaseTimerMs(settings, GAME_PHASES.ROUND_RESULTS);
   return { changed: true };
 }
 
@@ -535,6 +761,7 @@ export function projectRoomForPlayer(room, viewerPlayerId) {
   if (rs) {
     const viewerIsPolice = viewerPlayerId === rs.policeId;
     const viewerIsMantri = viewerPlayerId === rs.mantriId;
+    const expired = isPhaseExpired(rs);
 
     sanitizedRound = {
       roundNumber: rs.roundNumber,
@@ -546,11 +773,16 @@ export function projectRoomForPlayer(room, viewerPlayerId) {
       policeDone: rs.policeAction.done,
       mantriDone: rs.mantriAction.done,
       policeClue: rs.policeAction.publicClue,
-      privatePoliceResult:
-        viewerIsPolice || isRevealedPhase
+      // Result of the Police's decisive identification turn; correctness is public
+      // only once the Police has actually submitted, and the role itself stays hidden
+      // until REVEAL_ROLES.
+      policeIdentification:
+        viewerIsPolice || isRevealedPhase || rs.identification
           ? {
-              targetId: rs.policeAction.targetId,
-              targetIsKallan: rs.policeAction.targetIsKallan,
+              targetId: rs.identification?.targetId ?? null,
+              correct: rs.identification ? Boolean(rs.identification.correct) : null,
+              expired: Boolean(rs.identification?.expired),
+              submittedAt: rs.identification?.submittedAt ?? null,
             }
           : null,
       privateMantriResult:
@@ -560,16 +792,21 @@ export function projectRoomForPlayer(room, viewerPlayerId) {
               inspectedRoleCategory: rs.mantriAction.inspectedRoleCategory,
             }
           : null,
-      canMantriGuess: rs.phase === GAME_PHASES.MANTRI_GUESS && viewerIsMantri && !rs.guess,
-      canPoliceAct:
-        rs.phase === GAME_PHASES.COURT_ACTION && viewerIsPolice && !rs.policeAction.done,
+      canMantriGuess:
+        rs.phase === GAME_PHASES.MANTRI_GUESS && viewerIsMantri && !rs.guess && !expired,
+      canPoliceIdentify:
+        rs.phase === GAME_PHASES.POLICE_IDENTIFY && viewerIsPolice && !rs.policeAction.done && !expired,
       canMantriAct:
-        rs.phase === GAME_PHASES.COURT_ACTION && viewerIsMantri && !rs.mantriAction.done,
+        rs.phase === GAME_PHASES.COURT_ACTION && viewerIsMantri && !rs.mantriAction.done && !expired,
+      policeSuspectIds:
+        rs.phase === GAME_PHASES.POLICE_IDENTIFY ? getPoliceSuspectIds(rs, room.players) : [],
       guess: rs.guess,
+      resolution: rs.resolution,
       roundScores: isRevealedPhase ? rs.roundScores : null,
       revealedRoles: isRevealedPhase ? rs.rolesByPlayerId : null,
       phaseStartedAt: rs.phaseStartedAt,
       phaseDeadline: rs.phaseDeadline,
+      expired,
       events: rs.events.slice(-12),
     };
   }
@@ -581,6 +818,10 @@ export function projectRoomForPlayer(room, viewerPlayerId) {
     hostId: room.hostId,
     settings: room.settings,
     status: room.status,
+    // Server wall-clock lets every client derive its own offset, so all players
+    // count down against the identical authoritative deadline.
+    serverTime: Date.now(),
+    timerWarningSeconds: TIMER_WARNING_SECONDS,
     players,
     roundState: sanitizedRound,
     roundHistory: room.roundHistory,

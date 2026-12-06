@@ -113,6 +113,42 @@
   animation: revealPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* Police identification result flash */
+@keyframes identifyPop {
+  0% {
+    transform: scale(0.7) translateY(14px);
+    opacity: 0;
+  }
+  45% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes fxFade {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-identify-pop {
+  animation: identifyPop 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-fx-fade {
+  animation: fxFade 2.6s ease-out forwards;
+}
+
 /* Custom sleek scrollbar */
 ::-webkit-scrollbar {
   width: 7px;

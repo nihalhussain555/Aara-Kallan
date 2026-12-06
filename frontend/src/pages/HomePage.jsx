@@ -144,8 +144,8 @@ export default function HomePage() {
             {
               step: '02',
               icon: Search,
-              title: 'Police Patrols',
-              desc: 'Working in secret, the Police inspects one suspect—earning a bonus if they spot the Kallan and leaving clues in larger games.',
+              title: 'Police Identify',
+              desc: 'On their own countdown, the Police name one suspect as the Kallan — a correct call closes the case instantly.',
             },
             {
               step: '03',
@@ -195,7 +195,7 @@ export default function HomePage() {
                 With 4 players, every round deals one <strong>Raja</strong>, one{' '}
                 <strong>Mantri</strong>, one <strong>Police</strong>, and one{' '}
                 <strong>Kallan</strong>. Larger rooms (5–10 players) introduce{' '}
-                <strong>Praja</strong> (citizens) alongside Police patrol clues and Mantri
+                <strong>Praja</strong> (citizens) alongside Police identification clues and Mantri
                 interrogations so deduction stays sharp and fair.
               </p>
               <div className="p-4 rounded-2xl bg-amber-400/5 border border-amber-400/20 text-xs text-amber-200/90 space-y-1.5">

@@ -2,7 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { io as ioc } from 'socket.io-client';
 import { createAppServer } from '../src/index.js';
-import { GAME_PHASES, ROLES } from '../src/game/constants.js';
+import { GAME_PHASES, ROLES, DEFAULT_SCORING } from '../src/game/constants.js';
+
+/** Short but valid server-side phase durations so rounds resolve quickly. */
+const FAST_PHASE_TIMERS = {
+  roleAssignmentSeconds: 2,
+  rajaRevealSeconds: 4,
+  courtActionSeconds: 20,
+  policeIdentifySeconds: 8,
+  mantriGuessSeconds: 10,
+  revealSeconds: 3,
+  roundResultsSeconds: 3,
+};
 
 function emitAck(socket, event, payload = {}) {
   return new Promise((resolve) => {
@@ -28,6 +39,46 @@ function waitForEvent(socket, eventName, predicate = () => true, timeoutMs = 600
   });
 }
 
+/**
+ * Buffers every `room_state` a socket receives. Server handlers often emit state before
+ * resolving the ack, so tests must be able to read states that already arrived.
+ */
+function watchRoomStates(socket) {
+  const states = [];
+  socket.on('room_state', (room) => states.push(room));
+  const findFrom = (predicate, fromIndex) => {
+    for (let i = Math.max(0, fromIndex); i < states.length; i += 1) {
+      if (predicate(states[i])) return states[i];
+    }
+    return null;
+  };
+  return {
+    /** Index to pass as `fromIndex` so a recurring state is not matched historically. */
+    cursor: () => states.length,
+    waitForState(predicate, timeoutMs = 12000, description = 'room_state', fromIndex = 0) {
+      return new Promise((resolve, reject) => {
+        const already = findFrom(predicate, fromIndex);
+        if (already) {
+          resolve(already);
+          return;
+        }
+        const poll = setInterval(() => {
+          const hit = findFrom(predicate, fromIndex);
+          if (hit) {
+            clearTimeout(timer);
+            clearInterval(poll);
+            resolve(hit);
+          }
+        }, 25);
+        const timer = setTimeout(() => {
+          clearInterval(poll);
+          reject(new Error(`Timed out waiting for ${description}`));
+        }, timeoutMs);
+      });
+    },
+  };
+}
+
 test('Full 4-player Socket.IO multiplayer lifecycle & reconnection', async () => {
   const { server, roomManager } = createAppServer();
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -37,6 +88,7 @@ test('Full 4-player Socket.IO multiplayer lifecycle & reconnection', async () =>
   const sockets = Array.from({ length: 4 }, () =>
     ioc(url, { transports: ['websocket'], forceNew: true })
   );
+  const watchers = sockets.map((s) => watchRoomStates(s));
 
   try {
     await Promise.all(sockets.map((s) => waitForEvent(s, 'connect')));
@@ -46,7 +98,7 @@ test('Full 4-player Socket.IO multiplayer lifecycle & reconnection', async () =>
       playerName: 'Arjun',
       avatar: 'crown',
       mode: 'friends',
-      settings: { totalRounds: 2, turnTimerSeconds: 15, actionTimerSeconds: 10 },
+      settings: { totalRounds: 2, phaseTimers: FAST_PHASE_TIMERS },
     });
     assert.equal(createRes.ok, true);
     assert.match(createRes.roomCode, /^[A-Z0-9]{6}$/);
@@ -104,11 +156,7 @@ test('Full 4-player Socket.IO multiplayer lifecycle & reconnection', async () =>
     ];
 
     // 7. Wait for RAJA_REVEAL
-    await waitForEvent(
-      sockets[0],
-      'room_state',
-      (r) => r.roundState?.phase === GAME_PHASES.RAJA_REVEAL
-    );
+    await watchers[0].waitForState((r) => r.roundState?.phase === GAME_PHASES.RAJA_REVEAL);
 
     const rajaSession = playerSessions.find((p) => p.role === ROLES.RAJA);
     const policeSession = playerSessions.find((p) => p.role === ROLES.POLICE);
@@ -119,9 +167,28 @@ test('Full 4-player Socket.IO multiplayer lifecycle & reconnection', async () =>
     const ackRes = await emitAck(sockets[rajaSession.idx], 'raja_ack', {});
     assert.equal(ackRes.ok, true);
 
-    // 9. Test disconnect + reconnect mid-game for Kallan
+    // 9. Every client receives the identical server-side deadline for the phase
+    const courtStates = await Promise.all(
+      watchers.map((w) =>
+        w.waitForState(
+          (r) => r.roundState?.phase === GAME_PHASES.COURT_ACTION,
+          12000,
+          'COURT_ACTION state'
+        )
+      )
+    );
+    const courtDeadline = courtStates[0].roundState.phaseDeadline;
+    assert.ok(courtDeadline > Date.now());
+    for (const state of courtStates) {
+      assert.equal(state.roundState.phaseDeadline, courtDeadline);
+      assert.ok(Math.abs(state.serverTime - Date.now()) < 5000);
+    }
+    assert.equal(courtStates[0].timerWarningSeconds > 0, true);
+
+    // 10. Test disconnect + reconnect mid-game for Kallan (timer must NOT restart)
     sockets[kallanSession.idx].disconnect();
     const reconnectedSocket = ioc(url, { transports: ['websocket'], forceNew: true });
+    watchers[kallanSession.idx] = watchRoomStates(reconnectedSocket);
     await waitForEvent(reconnectedSocket, 'connect');
     const reconRes = await emitAck(reconnectedSocket, 'reconnect', {
       roomCode: code,
@@ -130,41 +197,82 @@ test('Full 4-player Socket.IO multiplayer lifecycle & reconnection', async () =>
     });
     assert.equal(reconRes.ok, true);
     assert.equal(reconRes.room.roundState.myRole, ROLES.KALLAN);
+    assert.equal(reconRes.room.roundState.phase, GAME_PHASES.COURT_ACTION);
+    assert.equal(reconRes.room.roundState.phaseDeadline, courtDeadline);
     sockets[kallanSession.idx] = reconnectedSocket;
 
-    // 10. Police investigates Kallan, Mantri consults
-    const polRes = await emitAck(sockets[policeSession.idx], 'police_action', {
+    // 11. Police cannot identify before their own phase starts
+    const earlyIdentify = await emitAck(sockets[policeSession.idx], 'police_identify', {
       targetId: kallanSession.id,
     });
-    assert.equal(polRes.ok, true);
-    assert.equal(polRes.isKallan, true);
+    assert.equal(earlyIdentify.ok, false);
 
+    // 12. Mantri completes the court action -> POLICE_IDENTIFY
     const manActRes = await emitAck(sockets[mantriSession.idx], 'mantri_action', {});
     assert.equal(manActRes.ok, true);
 
-    // 11. Wait for MANTRI_GUESS, then submit guess
-    await waitForEvent(
-      sockets[mantriSession.idx],
-      'room_state',
-      (r) => r.roundState?.phase === GAME_PHASES.MANTRI_GUESS
+    const identifyState = await watchers[policeSession.idx].waitForState(
+      (r) => r.roundState?.phase === GAME_PHASES.POLICE_IDENTIFY,
+      12000,
+      'POLICE_IDENTIFY state'
     );
+    assert.equal(identifyState.roundState.canPoliceIdentify, true);
+    assert.deepEqual(
+      [...identifyState.roundState.policeSuspectIds].sort(),
+      [mantriSession.id, kallanSession.id].sort()
+    );
+    // Hidden roles stay hidden during the identification turn
+    assert.equal(identifyState.roundState.revealedRoles, null);
 
+    // 13. Only the Police acts, and not on themselves or the Raja
+    const wrongActor = await emitAck(sockets[mantriSession.idx], 'police_identify', {
+      targetId: kallanSession.id,
+    });
+    assert.equal(wrongActor.ok, false);
+    const selfIdentify = await emitAck(sockets[policeSession.idx], 'police_identify', {
+      targetId: policeSession.id,
+    });
+    assert.equal(selfIdentify.ok, false);
+    const rajaIdentify = await emitAck(sockets[policeSession.idx], 'police_identify', {
+      targetId: rajaSession.id,
+    });
+    assert.equal(rajaIdentify.ok, false);
+
+    // 14. Police names the Kallan -> round ends immediately with the reveal
     const revealPromise = waitForEvent(sockets[0], 'reveal_roles');
     const scorePromise = waitForEvent(sockets[0], 'update_scores');
-    const guessRes = await emitAck(sockets[mantriSession.idx], 'submit_guess', {
+    const identifyRes = await emitAck(sockets[policeSession.idx], 'police_identify', {
+      targetId: kallanSession.id,
+    });
+    assert.equal(identifyRes.ok, true);
+    assert.equal(identifyRes.correct, true);
+    assert.equal(identifyRes.endsRound, true);
+
+    // 15. Repeat submissions after the round already resolved are rejected
+    const duplicate = await emitAck(sockets[policeSession.idx], 'police_identify', {
+      targetId: kallanSession.id,
+    });
+    assert.equal(duplicate.ok, false);
+
+    const lateGuess = await emitAck(sockets[mantriSession.idx], 'submit_guess', {
       suspectId: kallanSession.id,
     });
-    assert.equal(guessRes.ok, true);
-    assert.equal(guessRes.correct, true);
+    assert.equal(lateGuess.ok, false);
 
     const [revealData, scoreData] = await Promise.all([revealPromise, scorePromise]);
     assert.equal(revealData.caught, true);
-    assert.equal(scoreData.totalScores[rajaSession.id], 1000);
-    assert.equal(scoreData.totalScores[mantriSession.id], 800);
-    assert.equal(scoreData.totalScores[policeSession.id], 600);
-    assert.equal(scoreData.totalScores[kallanSession.id], 0);
+    assert.equal(revealData.caughtBy, ROLES.POLICE);
+    assert.equal(revealData.identification.correct, true);
+    assert.equal(revealData.rolesByPlayerId[kallanSession.id], ROLES.KALLAN);
+    assert.equal(scoreData.totalScores[rajaSession.id], DEFAULT_SCORING.raja);
+    assert.equal(scoreData.totalScores[mantriSession.id], DEFAULT_SCORING.mantriAssist);
+    assert.equal(
+      scoreData.totalScores[policeSession.id],
+      DEFAULT_SCORING.policeCatch + DEFAULT_SCORING.policePatrolBonus
+    );
+    assert.equal(scoreData.totalScores[kallanSession.id], DEFAULT_SCORING.kallanCaught);
 
-    // 12. Joining a started room must fail
+    // 16. Joining a started room must fail
     const extraSocket = ioc(url, { transports: ['websocket'], forceNew: true });
     await waitForEvent(extraSocket, 'connect');
     const lateJoin = await emitAck(extraSocket, 'join_room', {
@@ -188,6 +296,7 @@ test('AI mode 6-player match completes a full round cleanly', async () => {
   const { port } = server.address();
   const url = `http://127.0.0.1:${port}`;
   const client = ioc(url, { transports: ['websocket'], forceNew: true });
+  const watcher = watchRoomStates(client);
 
   try {
     await waitForEvent(client, 'connect');
@@ -196,60 +305,80 @@ test('AI mode 6-player match completes a full round cleanly', async () => {
       avatar: 'tiger',
       mode: 'ai',
       aiConfig: { playerCount: 6, difficulty: 'hard' },
-      settings: { totalRounds: 2, turnTimerSeconds: 12, actionTimerSeconds: 8 },
+      settings: { totalRounds: 2, phaseTimers: FAST_PHASE_TIMERS },
     });
     assert.equal(createRes.ok, true);
     assert.equal(createRes.room.players.length, 6);
 
     const rolePromise = waitForEvent(client, 'role_assignment');
+    const revealPromise = waitForEvent(client, 'reveal_roles', () => true, 40000);
     const startRes = await emitAck(client, 'start_game', {});
     assert.equal(startRes.ok, true);
     const assigned = await rolePromise;
 
-    // Wait for RAJA_REVEAL
-    const rajaState = await waitForEvent(
-      client,
-      'room_state',
+    // AI-controlled seats act on their own schedule, so read buffered states.
+    const rajaState = await watcher.waitForState(
       (r) => r.roundState?.phase === GAME_PHASES.RAJA_REVEAL,
-      6000
+      8000,
+      'RAJA_REVEAL state'
     );
     if (rajaState.roundState.rajaId === createRes.playerId) {
       await emitAck(client, 'raja_ack', {});
     }
 
-    // Wait for COURT_ACTION
-    const courtState = await waitForEvent(
-      client,
-      'room_state',
+    // COURT_ACTION: the Mantri inspects a suspect (human here, otherwise a bot).
+    const courtState = await watcher.waitForState(
       (r) => r.roundState?.phase === GAME_PHASES.COURT_ACTION,
-      6000
+      8000,
+      'COURT_ACTION state'
     );
-    const otherTarget = courtState.players.find(
-      (p) => p.id !== createRes.playerId && p.id !== courtState.roundState.rajaId
-    );
-    if (assigned.role === ROLES.POLICE) {
-      await emitAck(client, 'police_action', { targetId: otherTarget.id });
-    } else if (assigned.role === ROLES.MANTRI) {
+    if (assigned.role === ROLES.MANTRI) {
+      const otherTarget = courtState.players.find(
+        (p) => p.id !== createRes.playerId && p.id !== courtState.roundState.rajaId
+      );
       await emitAck(client, 'mantri_action', { targetId: otherTarget.id });
     }
 
-    // Wait for MANTRI_GUESS (if human is Mantri, submit guess; otherwise AI Mantri guesses automatically)
-    const guessState = await waitForEvent(
-      client,
-      'room_state',
-      (r) => r.roundState?.phase === GAME_PHASES.MANTRI_GUESS,
-      10000
+    // POLICE_IDENTIFY follows the court action; the AI Police acts on its own timer.
+    const identifyState = await watcher.waitForState(
+      (r) => r.roundState?.phase === GAME_PHASES.POLICE_IDENTIFY,
+      15000,
+      'POLICE_IDENTIFY state'
     );
-    if (guessState.roundState.canMantriGuess) {
-      const suspect = guessState.players.find(
-        (p) => p.id !== createRes.playerId && p.id !== guessState.roundState.rajaId
-      );
-      await emitAck(client, 'submit_guess', { suspectId: suspect.id });
+    if (identifyState.roundState.canPoliceIdentify) {
+      const res = await emitAck(client, 'police_identify', {
+        targetId: identifyState.roundState.policeSuspectIds[0],
+      });
+      assert.equal(res.ok, true);
     }
 
-    const reveal = await waitForEvent(client, 'reveal_roles', () => true, 8000);
+    // A correct Police identification ends the round outright; otherwise the
+    // Mantri (human or AI) still gets the accusation turn.
+    const postIdentifyPhases = [
+      GAME_PHASES.MANTRI_GUESS,
+      GAME_PHASES.REVEAL_ROLES,
+      GAME_PHASES.ROUND_RESULTS,
+    ];
+    const nextState = await watcher.waitForState(
+      (r) => postIdentifyPhases.includes(r.roundState?.phase),
+      15000,
+      'post-identification state'
+    );
+    if (
+      nextState.roundState.phase === GAME_PHASES.MANTRI_GUESS &&
+      nextState.roundState.canMantriGuess
+    ) {
+      const suspect = nextState.players.find(
+        (p) => p.id !== createRes.playerId && p.id !== nextState.roundState.rajaId
+      );
+      const guessRes = await emitAck(client, 'submit_guess', { suspectId: suspect.id });
+      assert.equal(guessRes.ok, true);
+    }
+
+    const reveal = await revealPromise;
     assert.equal(reveal.roundNumber, 1);
     assert.equal(Object.keys(reveal.rolesByPlayerId).length, 6);
+    assert.ok([ROLES.POLICE, ROLES.MANTRI].includes(reveal.caughtBy) || reveal.caughtBy === null);
   } finally {
     client.disconnect();
     for (const code of [...roomManager.rooms.keys()]) {
@@ -268,6 +397,7 @@ test('Custom rounds: validation, mid-game lock, auto-progression, cumulative sco
   const sockets = Array.from({ length: 4 }, () =>
     ioc(url, { transports: ['websocket'], forceNew: true })
   );
+  const watchers = sockets.map((s) => watchRoomStates(s));
 
   try {
     await Promise.all(sockets.map((s) => waitForEvent(s, 'connect')));
@@ -286,10 +416,11 @@ test('Custom rounds: validation, mid-game lock, auto-progression, cumulative sco
       playerName: 'Host',
       avatar: 'crown',
       mode: 'friends',
-      settings: { totalRounds: 25, turnTimerSeconds: 15, actionTimerSeconds: 10 },
+      settings: { totalRounds: 25, phaseTimers: FAST_PHASE_TIMERS },
     });
     assert.equal(createRes.ok, true);
     assert.equal(createRes.room.settings.totalRounds, 25);
+    assert.equal(createRes.room.settings.phaseTimers.policeIdentifySeconds, 8);
 
     const code = createRes.roomCode;
     const playerIds = [createRes.playerId];
@@ -330,6 +461,14 @@ test('Custom rounds: validation, mid-game lock, auto-progression, cumulative sco
     const syncedGuestRoom = await guestSyncPromise;
     assert.equal(syncedGuestRoom.settings.totalRounds, 2);
 
+    // A partial phase-timer update keeps the other timers configured
+    const timerUpdate = await emitAck(sockets[0], 'update_settings', {
+      settings: { phaseTimers: { courtActionSeconds: 12 } },
+    });
+    assert.equal(timerUpdate.ok, true);
+    assert.equal(timerUpdate.settings.phaseTimers.courtActionSeconds, 12);
+    assert.equal(timerUpdate.settings.phaseTimers.mantriGuessSeconds, 10);
+
     // Helper to play a full round and return round scores
     async function playRound(expectedRoundNumber) {
       const rolePromises = sockets.map((s) =>
@@ -347,13 +486,12 @@ test('Custom rounds: validation, mid-game lock, auto-progression, cumulative sco
       });
       assert.equal(midGameUpdate.ok, false);
 
-      await waitForEvent(
-        sockets[0],
-        'room_state',
+      await watchers[0].waitForState(
         (r) =>
           r.roundState?.roundNumber === expectedRoundNumber &&
           r.roundState?.phase === GAME_PHASES.RAJA_REVEAL,
-        8000
+        10000,
+        `round ${expectedRoundNumber} RAJA_REVEAL`
       );
 
       const byRole = (role) => {
@@ -366,37 +504,52 @@ test('Custom rounds: validation, mid-game lock, auto-progression, cumulative sco
       const kallan = byRole(ROLES.KALLAN);
 
       await emitAck(sockets[raja.idx], 'raja_ack', {});
-      await emitAck(sockets[police.idx], 'police_action', { targetId: kallan.id });
       await emitAck(sockets[mantri.idx], 'mantri_action', {});
 
-      await waitForEvent(
-        sockets[mantri.idx],
-        'room_state',
+      await watchers[police.idx].waitForState(
+        (r) =>
+          r.roundState?.roundNumber === expectedRoundNumber &&
+          r.roundState?.phase === GAME_PHASES.POLICE_IDENTIFY,
+        10000,
+        `round ${expectedRoundNumber} POLICE_IDENTIFY`
+      );
+
+      // Police names the Mantri: a wrong call that publicly clears the suspect
+      // and still hands the accusation turn to the Mantri.
+      const identifyRes = await emitAck(sockets[police.idx], 'police_identify', {
+        targetId: mantri.id,
+      });
+      assert.equal(identifyRes.ok, true);
+      assert.equal(identifyRes.correct, false);
+      assert.equal(identifyRes.endsRound, false);
+
+      await watchers[mantri.idx].waitForState(
         (r) =>
           r.roundState?.roundNumber === expectedRoundNumber &&
           r.roundState?.phase === GAME_PHASES.MANTRI_GUESS,
-        8000
+        10000,
+        `round ${expectedRoundNumber} MANTRI_GUESS`
       );
 
       const scorePromise = waitForEvent(
         sockets[0],
         'update_scores',
         (d) => d.roundNumber === expectedRoundNumber,
-        8000
+        10000
       );
       const guessRes = await emitAck(sockets[mantri.idx], 'submit_guess', {
         suspectId: kallan.id,
       });
       assert.equal(guessRes.ok, true);
+      assert.equal(guessRes.correct, true);
       return scorePromise;
     }
 
     // Round 1 plays -> enters ROUND_RESULTS -> automatically starts Round 2!
-    const roundResultsPromise = waitForEvent(
-      sockets[0],
-      'room_state',
+    const roundResultsPromise = watchers[0].waitForState(
       (r) => r.roundState?.roundNumber === 1 && r.roundState?.phase === GAME_PHASES.ROUND_RESULTS,
-      8000
+      10000,
+      'round 1 ROUND_RESULTS'
     );
     const round1Scores = await playRound(1);
     const round1TotalSum = Object.values(round1Scores.totalScores).reduce((a, b) => a + b, 0);
@@ -405,11 +558,10 @@ test('Custom rounds: validation, mid-game lock, auto-progression, cumulative sco
     assert.ok(roundResultsState.roundState.phaseDeadline > Date.now());
 
     // Wait for Round 2 to auto-start and finish
-    const gameOverPromise = waitForEvent(
-      sockets[0],
-      'room_state',
+    const gameOverPromise = watchers[0].waitForState(
       (r) => r.status === 'GAME_OVER' && r.standings?.length === 4,
-      25000
+      30000,
+      'GAME_OVER'
     );
     const round2Scores = await playRound(2);
     const round2TotalSum = Object.values(round2Scores.totalScores).reduce((a, b) => a + b, 0);
@@ -421,17 +573,120 @@ test('Custom rounds: validation, mid-game lock, auto-progression, cumulative sco
     assert.ok(gameOverRoom.standings[0].totalScore >= gameOverRoom.standings[1].totalScore);
 
     // Play Again preserves settings (totalRounds === 2) and resets scores
-    const lobbyAgainPromise = waitForEvent(
-      sockets[0],
-      'room_state',
-      (r) => r.status === 'LOBBY',
-      8000
-    );
+    const lobbyStartIndex = watchers[0].cursor();
     const playAgainRes = await emitAck(sockets[0], 'play_again', {});
     assert.equal(playAgainRes.ok, true);
-    const lobbyAgain = await lobbyAgainPromise;
+    const lobbyAgain = await watchers[0].waitForState(
+      (r) => r.status === 'LOBBY',
+      10000,
+      'LOBBY after play again',
+      lobbyStartIndex
+    );
     assert.equal(lobbyAgain.settings.totalRounds, 2);
     assert.ok(lobbyAgain.players.every((p) => p.score === 0));
+  } finally {
+    sockets.forEach((s) => s.disconnect());
+    for (const code of [...roomManager.rooms.keys()]) {
+      roomManager.destroyRoom(code);
+    }
+    server.close();
+  }
+});
+
+test('Expired Police and Mantri turns are settled by the server watchdog, not stranded', async () => {
+  const { server, roomManager } = createAppServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const url = `http://127.0.0.1:${port}`;
+
+  const sockets = Array.from({ length: 4 }, () =>
+    ioc(url, { transports: ['websocket'], forceNew: true })
+  );
+  const watchers = sockets.map((s) => watchRoomStates(s));
+
+  try {
+    await Promise.all(sockets.map((s) => waitForEvent(s, 'connect')));
+    const createRes = await emitAck(sockets[0], 'create_room', {
+      playerName: 'Host',
+      avatar: 'crown',
+      mode: 'friends',
+      settings: {
+        totalRounds: 1,
+        phaseTimers: {
+          courtActionSeconds: 8,
+          policeIdentifySeconds: 8,
+          mantriGuessSeconds: 10,
+          revealSeconds: 3,
+          roundResultsSeconds: 3,
+        },
+      },
+    });
+    assert.equal(createRes.ok, true);
+    const code = createRes.roomCode;
+    const playerIds = [createRes.playerId];
+    for (let i = 1; i < 4; i += 1) {
+      const jr = await emitAck(sockets[i], 'join_room', {
+        roomCode: code,
+        playerName: `Idle${i}`,
+        avatar: 'lotus',
+      });
+      assert.equal(jr.ok, true);
+      playerIds.push(jr.playerId);
+      await emitAck(sockets[i], 'player_ready', { ready: true });
+    }
+
+    const rolePromises = sockets.map((s) => waitForEvent(s, 'role_assignment'));
+    assert.equal((await emitAck(sockets[0], 'start_game', {})).ok, true);
+    const assigned = await Promise.all(rolePromises);
+    const idxOf = (role) => assigned.findIndex((a) => a.role === role);
+    const rajaIdx = idxOf(ROLES.RAJA);
+    const mantriIdx = idxOf(ROLES.MANTRI);
+    const policeIdx = idxOf(ROLES.POLICE);
+    const kallanId = playerIds[idxOf(ROLES.KALLAN)];
+
+    await watchers[0].waitForState((r) => r.roundState?.phase === GAME_PHASES.RAJA_REVEAL);
+    await emitAck(sockets[rajaIdx], 'raja_ack', {});
+    await watchers[mantriIdx].waitForState(
+      (r) => r.roundState?.phase === GAME_PHASES.COURT_ACTION
+    );
+    await emitAck(sockets[mantriIdx], 'mantri_action', {});
+
+    // The Police never submits: the deadline must expire the identification cleanly.
+    const guessState = await watchers[policeIdx].waitForState(
+      (r) => r.roundState?.phase === GAME_PHASES.MANTRI_GUESS,
+      20000,
+      'MANTRI_GUESS after the Police timer'
+    );
+    assert.equal(guessState.roundState.policeIdentification.expired, true);
+    assert.equal(guessState.roundState.canPoliceIdentify, false);
+
+    const mantriTurnState = await watchers[mantriIdx].waitForState(
+      (r) => r.roundState?.phase === GAME_PHASES.MANTRI_GUESS && r.roundState.canMantriGuess,
+      20000,
+      'Mantri accusation turn opened'
+    );
+    assert.equal(mantriTurnState.roundState.canMantriGuess, true);
+
+    // The Mantri never submits either: the round must still resolve and finish.
+    const revealPromise = waitForEvent(sockets[0], 'reveal_roles', () => true, 20000);
+    const gameOverPromise = watchers[0].waitForState(
+      (r) => r.status === 'GAME_OVER' && r.standings?.length === 4,
+      25000,
+      'GAME_OVER after forced accusation'
+    );
+
+    const reveal = await revealPromise;
+    assert.equal(reveal.guess.mantriId, playerIds[mantriIdx]);
+    assert.equal(reveal.caughtBy, ROLES.MANTRI);
+    assert.equal(typeof reveal.caught, 'boolean');
+
+    // Once the court has forced the accusation, the Mantri can no longer act.
+    const lateGuess = await emitAck(sockets[mantriIdx], 'submit_guess', { suspectId: kallanId });
+    assert.equal(lateGuess.ok, false);
+
+    const gameOverRoom = await gameOverPromise;
+    assert.equal(gameOverRoom.roundHistory.length, 1);
+    assert.equal(gameOverRoom.roundHistory[0].caughtBy, ROLES.MANTRI);
   } finally {
     sockets.forEach((s) => s.disconnect());
     for (const code of [...roomManager.rooms.keys()]) {

@@ -76,6 +76,28 @@ class SoundEffects {
     this.playTone(349.23, 0.18, 'sawtooth', 0.05, 0.15);
     this.playTone(293.66, 0.35, 'sawtooth', 0.06, 0.3);
   }
+
+  warnTick() {
+    this.playTone(880, 0.09, 'square', 0.05, 0);
+    this.playTone(880, 0.09, 'square', 0.05, 0.18);
+  }
+
+  identifyTurn() {
+    this.playTone(523.25, 0.12, 'triangle', 0.08, 0);
+    this.playTone(659.25, 0.12, 'triangle', 0.08, 0.1);
+    this.playTone(880, 0.24, 'triangle', 0.09, 0.2);
+  }
+
+  identifyCorrect() {
+    this.playTone(659.25, 0.11, 'triangle', 0.09, 0);
+    this.playTone(880, 0.13, 'triangle', 0.1, 0.09);
+    this.playTone(1174.7, 0.3, 'triangle', 0.1, 0.2);
+  }
+
+  identifyWrong() {
+    this.playTone(415.3, 0.16, 'sawtooth', 0.05, 0);
+    this.playTone(311.13, 0.3, 'sawtooth', 0.06, 0.14);
+  }
 }
 
 export const soundFx = new SoundEffects();

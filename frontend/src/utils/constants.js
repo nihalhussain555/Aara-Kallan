@@ -15,10 +15,42 @@ export const GAME_PHASES = {
   ROLE_ASSIGNMENT: 'ROLE_ASSIGNMENT',
   RAJA_REVEAL: 'RAJA_REVEAL',
   COURT_ACTION: 'COURT_ACTION',
+  POLICE_IDENTIFY: 'POLICE_IDENTIFY',
   MANTRI_GUESS: 'MANTRI_GUESS',
   REVEAL_ROLES: 'REVEAL_ROLES',
   ROUND_RESULTS: 'ROUND_RESULTS',
   GAME_OVER: 'GAME_OVER',
+};
+
+/** Seconds of the phase countdown at which the UI switches to its urgent style. */
+export const TIMER_WARNING_SECONDS = 10;
+
+export const PHASE_TIMER_LIMITS = {
+  roleAssignmentSeconds: { min: 2, max: 15, default: 4, label: 'Role Deal' },
+  rajaRevealSeconds: { min: 4, max: 30, default: 10, label: 'Raja Summon' },
+  courtActionSeconds: { min: 8, max: 60, default: 15, label: 'Court Actions' },
+  policeIdentifySeconds: { min: 8, max: 90, default: 25, label: 'Police Identify' },
+  mantriGuessSeconds: { min: 10, max: 90, default: 25, label: 'Mantri Accuse' },
+  revealSeconds: { min: 3, max: 20, default: 5, label: 'Card Reveal' },
+  roundResultsSeconds: { min: 3, max: 60, default: 5, label: 'Round Results' },
+};
+
+/** Host-facing presets for the two timers that gate a player's decision. */
+export const TIMER_CHOICES = [15, 25, 35, 45, 60];
+
+export const DEFAULT_PHASE_TIMERS = Object.fromEntries(
+  Object.entries(PHASE_TIMER_LIMITS).map(([k, v]) => [k, v.default])
+);
+
+export const PHASE_LABELS = {
+  ROLE_ASSIGNMENT: 'Secret Chits Dealt',
+  RAJA_REVEAL: 'Raja Revealed',
+  COURT_ACTION: 'Secret Court Actions',
+  POLICE_IDENTIFY: 'Police Identification',
+  MANTRI_GUESS: 'Mantri’s Accusation',
+  REVEAL_ROLES: 'Role Reveal',
+  ROUND_RESULTS: 'Round Results',
+  GAME_OVER: 'Match Complete',
 };
 
 export const ROLE_UI = {
@@ -55,8 +87,8 @@ export const ROLE_UI = {
     border: 'border-cyan-400/60',
     badge: 'bg-cyan-400/20 text-cyan-300 border-cyan-400/40',
     accent: '#22d3ee',
-    pointsLabel: '500 pts + patrol bonus',
-    description: 'Secretly investigates one suspect and sends a clue to guide the Mantri.',
+    pointsLabel: '500 pts + identify bonus',
+    description: 'Owns the Police identification turn — name the Kallan before the timer runs out.',
   },
   KALLAN: {
     id: 'KALLAN',
@@ -106,9 +138,11 @@ export const SCORING_PRESETS = {
       raja: 1000,
       mantriCatch: 800,
       mantriMiss: 0,
+      mantriAssist: 400,
       policeCatch: 500,
       policeMiss: 250,
       policePatrolBonus: 100,
+      policeIdentifyMiss: 0,
       kallanCaught: 0,
       kallanEscape: 800,
       prajaCatch: 300,
@@ -123,9 +157,11 @@ export const SCORING_PRESETS = {
       raja: 1000,
       mantriCatch: 900,
       mantriMiss: 0,
+      mantriAssist: 450,
       policeCatch: 600,
       policeMiss: 150,
       policePatrolBonus: 150,
+      policeIdentifyMiss: 0,
       kallanCaught: 0,
       kallanEscape: 1000,
       prajaCatch: 350,
@@ -140,9 +176,11 @@ export const SCORING_PRESETS = {
       raja: 1000,
       mantriCatch: 800,
       mantriMiss: 200,
+      mantriAssist: 500,
       policeCatch: 500,
       policeMiss: 350,
       policePatrolBonus: 100,
+      policeIdentifyMiss: 100,
       kallanCaught: 100,
       kallanEscape: 700,
       prajaCatch: 400,
