@@ -1,0 +1,16 @@
+{
+  "name": "aara-kallan",
+  "version": "1.0.0",
+  "description": "Aara Kallan - Catch the thief if you can! Real-time multiplayer & AI Malayalam Kallan Police browser game.",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -n SERVER,CLIENT -c yellow,cyan \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server run start",
+    "test": "npm --prefix server test",
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

@@ -1,0 +1,35 @@
+import React from 'react';
+import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+
+export default function ToastNotification({ toast, onDismiss }) {
+  if (!toast) return null;
+
+  const styles = {
+    error: 'bg-rose-950/95 border-rose-500/50 text-rose-100',
+    success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100',
+    info: 'bg-slate-900/95 border-amber-400/50 text-amber-100',
+  };
+
+  const Icon = toast.type === 'error' ? AlertCircle : toast.type === 'success' ? CheckCircle2 : Info;
+
+  return (
+    <div className="fixed bottom-5 right-5 z-50 max-w-sm w-full px-4 sm:px-0">
+      <div
+        className={`flex items-start gap-3 p-3.5 rounded-xl border shadow-2xl backdrop-blur-md animate-reveal-pop ${
+          styles[toast.type] || styles.info
+        }`}
+      >
+        <Icon className="w-5 h-5 shrink-0 mt-0.5" />
+        <p className="text-sm font-medium flex-1">{toast.message}</p>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="text-white/60 hover:text-white cursor-pointer"
+          aria-label="Dismiss notification"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,242 @@
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  Users,
+  Bot,
+  Crown,
+  Sparkles,
+  ShieldCheck,
+  Search,
+  EyeOff,
+  Coins,
+  ArrowRight,
+  ChevronRight,
+} from 'lucide-react';
+import RoleCard from '../components/RoleCard';
+import { ROLES, ROLE_UI } from '../utils/constants';
+
+export default function HomePage() {
+  const [previewRole, setPreviewRole] = useState(ROLES.KALLAN);
+  const [cardFlipped, setCardFlipped] = useState(true);
+
+  const roleKeys = [ROLES.RAJA, ROLES.MANTRI, ROLES.POLICE, ROLES.KALLAN, ROLES.PRAJA];
+
+  return (
+    <div className="pb-20">
+      {/* Hero Section */}
+      <section className="relative overflow-hidden pt-10 pb-16 sm:pt-16 sm:pb-24">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          <div className="lg:col-span-7 space-y-6">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-xs font-semibold tracking-wide">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Traditional Malayalam Kallan Police • Online Multiplayer & AI</span>
+            </div>
+
+            <div className="space-y-3">
+              <h1 className="font-display text-4xl sm:text-6xl font-extrabold tracking-tight text-white leading-[1.08]">
+                AARA{' '}
+                <span className="bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 bg-clip-text text-transparent">
+                  KALLAN
+                </span>
+              </h1>
+              <p className="font-ml text-xl sm:text-2xl font-bold text-amber-300/95">
+                ആരാ കള്ളൻ? പിടിക്കാമോ നിനക്ക്!
+              </p>
+              <p className="text-lg sm:text-xl text-slate-300 font-medium max-w-xl">
+                Catch the thief if you can! Step into the royal Durbar, guard your secret chit,
+                read every clue, and unmask the phantom Kallan before they slip away with the gold.
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-4 pt-2">
+              <Link
+                to="/friends"
+                className="inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-2xl bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 text-slate-950 font-extrabold text-base shadow-xl shadow-amber-500/20 hover:brightness-110 active:scale-[0.99] transition"
+              >
+                <Users className="w-5 h-5" />
+                Play with Friends
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+
+              <Link
+                to="/ai"
+                className="inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-2xl bg-[#0e172e] border border-amber-400/40 text-amber-200 font-bold text-base hover:bg-amber-400/10 hover:border-amber-300 transition"
+              >
+                <Bot className="w-5 h-5 text-amber-300" />
+                Play with AI
+                <ChevronRight className="w-4 h-4" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-3 gap-4 pt-4 max-w-lg border-t border-white/10">
+              <div>
+                <p className="font-display text-xl font-bold text-amber-300">4–10</p>
+                <p className="text-xs text-slate-400">Players per room</p>
+              </div>
+              <div>
+                <p className="font-display text-xl font-bold text-amber-300">Real-Time</p>
+                <p className="text-xs text-slate-400">6-char private codes</p>
+              </div>
+              <div>
+                <p className="font-display text-xl font-bold text-amber-300">Zero Login</p>
+                <p className="text-xs text-slate-400">Instant guest play</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Interactive Royal Card Showcase */}
+          <div className="lg:col-span-5 flex flex-col items-center">
+            <div className="relative">
+              <div className="absolute -inset-6 bg-amber-500/15 blur-3xl rounded-full pointer-events-none" />
+              <RoleCard
+                role={previewRole}
+                revealed={cardFlipped}
+                peekHint="Click card to flip"
+                onTogglePeek={() => setCardFlipped((v) => !v)}
+              />
+            </div>
+
+            <div className="flex flex-wrap justify-center gap-2 mt-5">
+              {roleKeys.map((rk) => (
+                <button
+                  key={rk}
+                  type="button"
+                  onClick={() => {
+                    setPreviewRole(rk);
+                    setCardFlipped(true);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    previewRole === rk
+                      ? 'bg-amber-400/20 border-amber-400 text-amber-200'
+                      : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {ROLE_UI[rk].name}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* How to Play Section */}
+      <section id="how-to-play" className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
+        <div className="text-center max-w-2xl mx-auto mb-10">
+          <span className="font-ml text-xs font-bold px-3 py-1 rounded-full bg-amber-400/10 text-amber-300 border border-amber-400/25">
+            എങ്ങനെ കളിക്കാം?
+          </span>
+          <h2 className="font-display text-3xl sm:text-4xl font-bold text-white mt-3">
+            How the Royal Hunt Unfolds
+          </h2>
+          <p className="text-slate-400 text-sm sm:text-base mt-2">
+            Every round brings fresh secret roles, quick deduction, and high-stakes bluffs.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {[
+            {
+              step: '01',
+              icon: Crown,
+              title: 'Deal & Reveal Raja',
+              desc: 'Secret chits are dealt privately. The Raja steps onto the throne first and summons the court.',
+            },
+            {
+              step: '02',
+              icon: Search,
+              title: 'Police Patrols',
+              desc: 'Working in secret, the Police inspects one suspect—earning a bonus if they spot the Kallan and leaving clues in larger games.',
+            },
+            {
+              step: '03',
+              icon: ShieldCheck,
+              title: 'Mantri Accuses',
+              desc: 'The Mantri weighs the court clues and names the player they believe is the Kallan before time runs out.',
+            },
+            {
+              step: '04',
+              icon: Coins,
+              title: 'Reveal & Score',
+              desc: 'All cards flip open! Catch the Kallan to claim royal points—or watch the Kallan steal the reward if innocent blood is accused.',
+            },
+          ].map((item) => (
+            <div
+              key={item.step}
+              className="rounded-2xl bg-[#0a1124]/90 kasavu-border p-6 flex flex-col gap-3 hover:-translate-y-1 transition-transform"
+            >
+              <div className="flex items-center justify-between">
+                <div className="w-11 h-11 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-300">
+                  <item.icon className="w-5 h-5" />
+                </div>
+                <span className="font-display text-2xl font-extrabold text-amber-400/30">
+                  {item.step}
+                </span>
+              </div>
+              <h3 className="font-display text-lg font-bold text-white">{item.title}</h3>
+              <p className="text-sm text-slate-400 leading-relaxed">{item.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Game Rules & Scoring */}
+      <section id="rules" className="max-w-7xl mx-auto px-4 sm:px-6 pt-8">
+        <div className="rounded-3xl bg-gradient-to-br from-[#0d152b] via-[#090f20] to-[#060914] kasavu-border p-6 sm:p-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-5 space-y-4">
+              <div className="inline-flex items-center gap-2 text-amber-300 text-xs font-bold uppercase tracking-widest">
+                <EyeOff className="w-4 h-4" />
+                <span>Official Court Rules</span>
+              </div>
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                Balanced for 4 to 10 Players
+              </h2>
+              <p className="text-sm text-slate-300 leading-relaxed">
+                With 4 players, every round deals one <strong>Raja</strong>, one{' '}
+                <strong>Mantri</strong>, one <strong>Police</strong>, and one{' '}
+                <strong>Kallan</strong>. Larger rooms (5–10 players) introduce{' '}
+                <strong>Praja</strong> (citizens) alongside Police patrol clues and Mantri
+                interrogations so deduction stays sharp and fair.
+              </p>
+              <div className="p-4 rounded-2xl bg-amber-400/5 border border-amber-400/20 text-xs text-amber-200/90 space-y-1.5">
+                <p className="font-bold text-amber-300">Fair Play Guarantee</p>
+                <p>
+                  All role shuffling, secret clues, turn timers, and score calculations happen
+                  strictly on the server. Players only ever receive their own secret role until
+                  the reveal phase.
+                </p>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {roleKeys.map((rk) => {
+                const ui = ROLE_UI[rk];
+                return (
+                  <div
+                    key={rk}
+                    className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col justify-between gap-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="font-display font-bold text-white text-base">
+                          {ui.name}
+                        </span>
+                        <span className="ml-2 font-ml text-xs text-amber-300/90">
+                          {ui.malayalam}
+                        </span>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${ui.badge}`}>
+                        {ui.pointsLabel}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 leading-relaxed">{ui.description}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

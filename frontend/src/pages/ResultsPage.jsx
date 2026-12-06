@@ -1,0 +1,235 @@
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import confetti from 'canvas-confetti';
+import { Trophy, RotateCcw, Home, Crown, Sparkles, Loader2 } from 'lucide-react';
+import AvatarBadge from '../components/AvatarBadge';
+import { ROLE_UI } from '../utils/constants';
+import { clearSession, emitAsync } from '../utils/socket';
+
+export default function ResultsPage({ room, onRoomCleared, showToast }) {
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (room?.standings?.length) {
+      confetti({
+        particleCount: 110,
+        spread: 80,
+        origin: { y: 0.55 },
+      });
+    }
+  }, [room?.code]);
+
+  if (!room) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
+        <Loader2 className="w-8 h-8 animate-spin text-amber-400 mx-auto" />
+        <p className="text-slate-300 text-sm">Loading final match standings...</p>
+      </div>
+    );
+  }
+
+  const standings = room.standings || [];
+  const winner = standings[0];
+  const isHost = room.hostId === room.viewerId;
+  const lastRound = room.roundHistory?.[room.roundHistory.length - 1];
+
+  async function handlePlayAgain() {
+    setBusy(true);
+    const res = await emitAsync('play_again', {});
+    setBusy(false);
+    if (!res.ok) {
+      showToast(res.error || 'Could not restart match.', 'error');
+    }
+  }
+
+  async function handleReturnHome() {
+    await emitAsync('leave_room', {});
+    clearSession();
+    onRoomCleared();
+    navigate('/');
+  }
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+      {/* Winner Hero */}
+      <div className="rounded-3xl bg-gradient-to-br from-amber-500/20 via-[#0e162e] to-[#070b18] kasavu-border p-8 text-center space-y-4">
+        <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-200 text-xs font-bold">
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>Match Complete • {room.settings.totalRounds} Rounds Played</span>
+        </div>
+
+        {winner && (
+          <div className="flex flex-col items-center gap-3 pt-2">
+            <div className="relative">
+              <AvatarBadge avatar={winner.avatar} size="xl" isBot={winner.isBot} />
+              <div className="absolute -top-3 -right-3 w-9 h-9 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shadow-lg">
+                <Crown className="w-5 h-5" />
+              </div>
+            </div>
+            <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white">
+              {winner.name} Wins!
+            </h1>
+            <p className="font-ml text-lg text-amber-300 font-bold">
+              രാജസഭയിലെ വിജയി • {winner.totalScore} Total Points
+            </p>
+          </div>
+        )}
+
+        <div className="flex flex-col sm:flex-row justify-center gap-3 pt-4">
+          {isHost ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handlePlayAgain}
+              className="px-7 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 hover:brightness-110 transition cursor-pointer"
+            >
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
+              Play Again
+            </button>
+          ) : (
+            <div className="px-5 py-3 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300 flex items-center justify-center">
+              Waiting for host to start a rematch...
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleReturnHome}
+            className="px-7 py-3.5 rounded-xl bg-white/5 border border-white/15 text-slate-200 font-bold text-sm flex items-center justify-center gap-2 hover:bg-white/10 transition cursor-pointer"
+          >
+            <Home className="w-4 h-4" />
+            Return to Home
+          </button>
+        </div>
+      </div>
+
+      {/* Full Leaderboard + Individual Round Scores */}
+      <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-xl font-bold text-white flex items-center gap-2">
+            <Trophy className="w-5 h-5 text-amber-400" />
+            Final Standings & Role Summary
+          </h2>
+        </div>
+
+        <div className="space-y-3">
+          {standings.map((entry, idx) => {
+            const lastRole = lastRound?.roles?.[entry.playerId];
+            const lastRoundScore = lastRound?.scores?.[entry.playerId]?.totalPoints ?? 0;
+            const roleUi = lastRole ? ROLE_UI[lastRole] : null;
+            const isMe = entry.playerId === room.viewerId;
+
+            return (
+              <div
+                key={entry.playerId}
+                className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                  idx === 0
+                    ? 'bg-amber-400/10 border-amber-400/50'
+                    : isMe
+                    ? 'bg-indigo-500/10 border-indigo-400/40'
+                    : 'bg-white/[0.03] border-white/10'
+                }`}
+              >
+                <div className="flex items-center gap-3.5">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center font-display font-extrabold text-sm ${
+                      idx === 0
+                        ? 'bg-amber-400 text-slate-950'
+                        : idx === 1
+                        ? 'bg-slate-300 text-slate-950'
+                        : idx === 2
+                        ? 'bg-amber-700 text-amber-100'
+                        : 'bg-white/10 text-slate-300'
+                    }`}
+                  >
+                    #{idx + 1}
+                  </div>
+                  <AvatarBadge avatar={entry.avatar} size="md" isBot={entry.isBot} />
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-white text-base">{entry.name}</span>
+                      {isMe && (
+                        <span className="text-[10px] px-2 py-0.5 rounded bg-amber-400/20 text-amber-200 font-bold">
+                          You
+                        </span>
+                      )}
+                      {roleUi && (
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${roleUi.badge}`}>
+                          Final Role: {roleUi.name}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-3 text-xs text-slate-400 mt-1">
+                      <span>Raja: {entry.stats?.timesRaja || 0}</span>
+                      <span>Mantri Catches: {entry.stats?.mantriCatches || 0}</span>
+                      <span>Police Hits: {entry.stats?.policeHits || 0}</span>
+                      <span>Kallan Escapes: {entry.stats?.kallanEscapes || 0}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1">
+                  <div className="font-display text-2xl font-extrabold text-amber-300">
+                    {entry.totalScore} pts
+                  </div>
+                  <div className="text-xs text-emerald-300 font-semibold">
+                    Final Round: +{lastRoundScore}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Round-by-Round Table */}
+      {room.roundHistory?.length > 0 && (
+        <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-6 space-y-4 overflow-x-auto">
+          <h3 className="font-display text-lg font-bold text-white">Round-by-Round Breakdown</h3>
+          <table className="w-full text-left text-xs sm:text-sm border-collapse min-w-[560px]">
+            <thead>
+              <tr className="border-b border-white/10 text-slate-400">
+                <th className="py-2.5 pr-4">Round</th>
+                <th className="py-2.5 pr-4">Outcome</th>
+                {standings.map((s) => (
+                  <th key={s.playerId} className="py-2.5 px-2 text-center text-white">
+                    {s.name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {room.roundHistory.map((r) => (
+                <tr key={r.roundNumber} className="border-b border-white/5">
+                  <td className="py-3 pr-4 font-bold text-amber-300">R{r.roundNumber}</td>
+                  <td className="py-3 pr-4">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                        r.caught
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-rose-500/20 text-rose-300'
+                      }`}
+                    >
+                      {r.caught ? 'Caught' : 'Escaped'}
+                    </span>
+                  </td>
+                  {standings.map((s) => {
+                    const sc = r.scores?.[s.playerId];
+                    const rUi = sc?.role ? ROLE_UI[sc.role] : null;
+                    return (
+                      <td key={s.playerId} className="py-3 px-2 text-center">
+                        <div className="font-bold text-white">+{sc?.totalPoints ?? 0}</div>
+                        <div className="text-[10px] text-slate-400">{rUi?.name || ''}</div>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,348 @@
+import crypto from 'node:crypto';
+import {
+  AVATARS,
+  AI_DIFFICULTIES,
+  AI_PLAYER_COUNTS,
+  DEFAULT_SETTINGS,
+  GAME_PHASES,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+} from './constants.js';
+import { sanitizeSettings } from './gameEngine.js';
+import { createBotPlayers } from './aiEngine.js';
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export class RoomManager {
+  constructor() {
+    this.rooms = new Map();
+    this.socketIndex = new Map(); // socketId -> { roomCode, playerId }
+  }
+
+  generateRoomCode() {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      let code = '';
+      for (let i = 0; i < 6; i += 1) {
+        code += CODE_ALPHABET[crypto.randomInt(0, CODE_ALPHABET.length)];
+      }
+      if (!this.rooms.has(code)) return code;
+    }
+    throw new Error('Could not generate unique room code.');
+  }
+
+  sanitizePlayerName(name) {
+    if (typeof name !== 'string') return '';
+    return name.trim().replace(/\s+/g, ' ').slice(0, 20);
+  }
+
+  pickAvatar(preferred, usedAvatars = []) {
+    if (preferred && AVATARS.includes(preferred) && !usedAvatars.includes(preferred)) {
+      return preferred;
+    }
+    const free = AVATARS.find((a) => !usedAvatars.includes(a));
+    return free || AVATARS[crypto.randomInt(0, AVATARS.length)];
+  }
+
+  createRoom({ playerName, avatar, settings, mode = 'friends', aiConfig = null, socketId }) {
+    const cleanName = this.sanitizePlayerName(playerName);
+    if (cleanName.length < 2) {
+      return { ok: false, error: 'Please enter a player name (at least 2 characters).' };
+    }
+
+    const code = this.generateRoomCode();
+    const playerId = `p-${crypto.randomUUID().slice(0, 12)}`;
+    const reconnectToken = crypto.randomBytes(16).toString('hex');
+    const chosenAvatar = this.pickAvatar(avatar);
+
+    const hostPlayer = {
+      id: playerId,
+      name: cleanName,
+      avatar: chosenAvatar,
+      isBot: false,
+      ready: true,
+      connected: true,
+      socketId,
+      reconnectToken,
+    };
+
+    const players = [hostPlayer];
+    let difficulty = null;
+
+    if (mode === 'ai') {
+      const targetCount = AI_PLAYER_COUNTS.includes(Number(aiConfig?.playerCount))
+        ? Number(aiConfig.playerCount)
+        : 4;
+      difficulty = AI_DIFFICULTIES.includes(aiConfig?.difficulty)
+        ? aiConfig.difficulty
+        : 'medium';
+      const bots = createBotPlayers(targetCount - 1, difficulty, [cleanName], [chosenAvatar]);
+      players.push(...bots);
+    }
+
+    const scores = {};
+    for (const p of players) {
+      scores[p.id] = 0;
+    }
+
+    const room = {
+      code,
+      mode: mode === 'ai' ? 'ai' : 'friends',
+      difficulty,
+      hostId: playerId,
+      status: 'LOBBY', // LOBBY | IN_GAME | GAME_OVER
+      settings: sanitizeSettings(settings),
+      players,
+      scores,
+      roundState: null,
+      roundHistory: [],
+      createdAt: Date.now(),
+      timers: {
+        phaseTimeout: null,
+        aiTimeouts: [],
+        disconnectTimeouts: new Map(),
+      },
+    };
+
+    this.rooms.set(code, room);
+    if (socketId) {
+      this.socketIndex.set(socketId, { roomCode: code, playerId });
+    }
+
+    return { ok: true, room, player: hostPlayer };
+  }
+
+  joinRoom({ roomCode, playerName, avatar, socketId }) {
+    const code = typeof roomCode === 'string' ? roomCode.trim().toUpperCase() : '';
+    if (!/^[A-Z0-9]{6}$/.test(code)) {
+      return { ok: false, error: 'Invalid room code format. Enter a 6-character code.' };
+    }
+
+    const room = this.rooms.get(code);
+    if (!room) {
+      return { ok: false, error: 'Room not found. Double-check the 6-character code.' };
+    }
+    if (room.mode === 'ai') {
+      return { ok: false, error: 'Cannot join a solo AI game room.' };
+    }
+    if (room.status !== 'LOBBY') {
+      return { ok: false, error: 'This game has already started. You cannot join mid-game.' };
+    }
+    if (room.players.length >= MAX_PLAYERS) {
+      return { ok: false, error: `Room is full (maximum ${MAX_PLAYERS} players).` };
+    }
+
+    const cleanName = this.sanitizePlayerName(playerName);
+    if (cleanName.length < 2) {
+      return { ok: false, error: 'Please enter a player name (at least 2 characters).' };
+    }
+
+    const duplicate = room.players.some(
+      (p) => p.name.toLowerCase() === cleanName.toLowerCase()
+    );
+    if (duplicate) {
+      return { ok: false, error: 'That name is already taken in this room. Choose another.' };
+    }
+
+    const playerId = `p-${crypto.randomUUID().slice(0, 12)}`;
+    const reconnectToken = crypto.randomBytes(16).toString('hex');
+    const usedAvatars = room.players.map((p) => p.avatar);
+    const chosenAvatar = this.pickAvatar(avatar, usedAvatars);
+
+    const player = {
+      id: playerId,
+      name: cleanName,
+      avatar: chosenAvatar,
+      isBot: false,
+      ready: false,
+      connected: true,
+      socketId,
+      reconnectToken,
+    };
+
+    room.players.push(player);
+    room.scores[player.id] = 0;
+
+    if (socketId) {
+      this.socketIndex.set(socketId, { roomCode: code, playerId });
+    }
+
+    return { ok: true, room, player };
+  }
+
+  reconnectPlayer({ roomCode, playerId, reconnectToken, socketId }) {
+    const code = typeof roomCode === 'string' ? roomCode.trim().toUpperCase() : '';
+    const room = this.rooms.get(code);
+    if (!room) {
+      return { ok: false, error: 'Session expired or room no longer exists.' };
+    }
+
+    const player = room.players.find((p) => p.id === playerId && !p.isBot);
+    if (!player || player.reconnectToken !== reconnectToken) {
+      return { ok: false, error: 'Invalid reconnection credentials.' };
+    }
+
+    const graceTimer = room.timers.disconnectTimeouts.get(playerId);
+    if (graceTimer) {
+      clearTimeout(graceTimer);
+      room.timers.disconnectTimeouts.delete(playerId);
+    }
+
+    if (player.socketId && player.socketId !== socketId) {
+      this.socketIndex.delete(player.socketId);
+    }
+
+    player.connected = true;
+    player.socketId = socketId;
+    if (socketId) {
+      this.socketIndex.set(socketId, { roomCode: code, playerId });
+    }
+
+    return { ok: true, room, player };
+  }
+
+  getRoom(code) {
+    if (!code) return null;
+    return this.rooms.get(String(code).trim().toUpperCase()) || null;
+  }
+
+  getBySocket(socketId) {
+    const mapping = this.socketIndex.get(socketId);
+    if (!mapping) return null;
+    const room = this.rooms.get(mapping.roomCode);
+    if (!room) {
+      this.socketIndex.delete(socketId);
+      return null;
+    }
+    const player = room.players.find((p) => p.id === mapping.playerId);
+    if (!player) {
+      this.socketIndex.delete(socketId);
+      return null;
+    }
+    return { room, player };
+  }
+
+  clearRoomTimers(room) {
+    if (room.timers.phaseTimeout) {
+      clearTimeout(room.timers.phaseTimeout);
+      room.timers.phaseTimeout = null;
+    }
+    for (const t of room.timers.aiTimeouts) {
+      clearTimeout(t);
+    }
+    room.timers.aiTimeouts = [];
+  }
+
+  destroyRoom(code) {
+    const room = this.rooms.get(code);
+    if (!room) return;
+    this.clearRoomTimers(room);
+    for (const t of room.timers.disconnectTimeouts.values()) {
+      clearTimeout(t);
+    }
+    room.timers.disconnectTimeouts.clear();
+    for (const p of room.players) {
+      if (p.socketId) this.socketIndex.delete(p.socketId);
+    }
+    this.rooms.delete(code);
+  }
+
+  removePlayer(room, playerId) {
+    const idx = room.players.findIndex((p) => p.id === playerId);
+    if (idx === -1) return { removed: false };
+
+    const [removed] = room.players.splice(idx, 1);
+    if (removed.socketId) {
+      this.socketIndex.delete(removed.socketId);
+    }
+    delete room.scores[playerId];
+
+    const graceTimer = room.timers.disconnectTimeouts.get(playerId);
+    if (graceTimer) {
+      clearTimeout(graceTimer);
+      room.timers.disconnectTimeouts.delete(playerId);
+    }
+
+    const humanPlayers = room.players.filter((p) => !p.isBot);
+    if (humanPlayers.length === 0) {
+      this.destroyRoom(room.code);
+      return { removed: true, roomDestroyed: true };
+    }
+
+    if (room.hostId === playerId) {
+      const nextHost = humanPlayers.find((p) => p.connected) || humanPlayers[0];
+      room.hostId = nextHost.id;
+      nextHost.ready = true;
+    }
+
+    return { removed: true, roomDestroyed: false, removedPlayer: removed };
+  }
+
+  markDisconnected(socketId, onGraceExpired) {
+    const ctx = this.getBySocket(socketId);
+    if (!ctx) return null;
+
+    const { room, player } = ctx;
+    this.socketIndex.delete(socketId);
+    player.connected = false;
+    player.socketId = null;
+
+    // Transfer host immediately if host disconnected mid-game so game doesn't stall
+    if (room.hostId === player.id && room.status !== 'LOBBY') {
+      const nextHost = room.players.find((p) => !p.isBot && p.connected && p.id !== player.id);
+      if (nextHost) {
+        room.hostId = nextHost.id;
+      }
+    }
+
+    const graceMs = room.status === 'LOBBY' ? 45000 : 180000;
+    const timer = setTimeout(() => {
+      room.timers.disconnectTimeouts.delete(player.id);
+      if (!player.connected) {
+        if (room.status === 'LOBBY') {
+          const res = this.removePlayer(room, player.id);
+          if (onGraceExpired) onGraceExpired(room, player, res);
+        } else {
+          // If all humans have been disconnected for the full grace period, clean up room
+          const anyConnectedHuman = room.players.some((p) => !p.isBot && p.connected);
+          if (!anyConnectedHuman) {
+            this.destroyRoom(room.code);
+          }
+        }
+      }
+    }, graceMs);
+
+    room.timers.disconnectTimeouts.set(player.id, timer);
+    return { room, player };
+  }
+
+  canStartGame(room, requesterId) {
+    if (room.hostId !== requesterId) {
+      return { ok: false, error: 'Only the host can start the game.' };
+    }
+    if (room.status !== 'LOBBY') {
+      return { ok: false, error: 'Game has already started.' };
+    }
+    if (room.players.length < MIN_PLAYERS) {
+      return { ok: false, error: `Need at least ${MIN_PLAYERS} players to start.` };
+    }
+    const unready = room.players.filter((p) => !p.isBot && p.id !== room.hostId && !p.ready);
+    if (unready.length > 0) {
+      return {
+        ok: false,
+        error: `Waiting for ${unready.map((p) => p.name).join(', ')} to mark ready.`,
+      };
+    }
+    return { ok: true };
+  }
+
+  resetForPlayAgain(room) {
+    this.clearRoomTimers(room);
+    room.status = 'LOBBY';
+    room.roundState = null;
+    room.roundHistory = [];
+    for (const p of room.players) {
+      room.scores[p.id] = 0;
+      p.ready = p.isBot || p.id === room.hostId;
+    }
+  }
+}
