@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bot, Play, Shield, Cpu, Zap, Loader2 } from 'lucide-react';
 import AvatarBadge from '../components/AvatarBadge';
+import RoundSelector from '../components/RoundSelector';
 import { AVATAR_OPTIONS, SCORING_PRESETS } from '../utils/constants';
 import { emitAsync, saveSession } from '../utils/socket';
 
@@ -37,6 +38,8 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
   const [playerCount, setPlayerCount] = useState(4);
   const [difficulty, setDifficulty] = useState('medium');
   const [totalRounds, setTotalRounds] = useState(5);
+  const [roundsValid, setRoundsValid] = useState(true);
+  const [roundsError, setRoundsError] = useState('');
   const [presetKey, setPresetKey] = useState('classic');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -46,6 +49,10 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
     setErrorMsg('');
     if (playerName.trim().length < 2) {
       setErrorMsg('Please enter your player name (at least 2 characters).');
+      return;
+    }
+    if (!roundsValid) {
+      setErrorMsg(roundsError || 'Enter a valid round count between 1 and 50.');
       return;
     }
 
@@ -219,20 +226,15 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
         {/* Match Options */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-white/10">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-              Number of Rounds
-            </label>
-            <select
+            <RoundSelector
+              label="Number of Rounds"
               value={totalRounds}
-              onChange={(e) => setTotalRounds(Number(e.target.value))}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
-            >
-              {[3, 5, 7, 10].map((r) => (
-                <option key={r} value={r}>
-                  {r} Rounds
-                </option>
-              ))}
-            </select>
+              onChange={setTotalRounds}
+              onValidityChange={(valid, msg) => {
+                setRoundsValid(valid);
+                setRoundsError(msg);
+              }}
+            />
           </div>
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">

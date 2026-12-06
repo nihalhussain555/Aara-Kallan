@@ -30,7 +30,10 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
   }
 
   const standings = room.standings || [];
-  const winner = standings[0];
+  const topScore = standings[0]?.totalScore ?? 0;
+  const winners = standings.filter((entry) => entry.totalScore === topScore);
+  const winner = winners[0];
+  const isTie = winners.length > 1;
   const isHost = room.hostId === room.viewerId;
   const lastRound = room.roundHistory?.[room.roundHistory.length - 1];
 
@@ -56,7 +59,10 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
       <div className="rounded-3xl bg-gradient-to-br from-amber-500/20 via-[#0e162e] to-[#070b18] kasavu-border p-8 text-center space-y-4">
         <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-200 text-xs font-bold">
           <Sparkles className="w-3.5 h-3.5" />
-          <span>Match Complete • {room.settings.totalRounds} Rounds Played</span>
+          <span>
+            Match Complete • {room.settings.totalRounds}{' '}
+            {room.settings.totalRounds === 1 ? 'Round' : 'Rounds'} Played
+          </span>
         </div>
 
         {winner && (
@@ -68,7 +74,9 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
               </div>
             </div>
             <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white">
-              {winner.name} Wins!
+              {isTie
+                ? `Co-Winners: ${winners.map((w) => w.name).join(' & ')}!`
+                : `${winner.name} Wins!`}
             </h1>
             <p className="font-ml text-lg text-amber-300 font-bold">
               രാജസഭയിലെ വിജയി • {winner.totalScore} Total Points
@@ -85,11 +93,13 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
               className="px-7 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 hover:brightness-110 transition cursor-pointer"
             >
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
-              Play Again
+              Play Again ({room.settings.totalRounds}{' '}
+              {room.settings.totalRounds === 1 ? 'Round' : 'Rounds'})
             </button>
           ) : (
             <div className="px-5 py-3 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300 flex items-center justify-center">
-              Waiting for host to start a rematch...
+              Waiting for host to start a rematch ({room.settings.totalRounds}{' '}
+              {room.settings.totalRounds === 1 ? 'Round' : 'Rounds'})...
             </div>
           )}
 
@@ -185,9 +195,10 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
 
       {/* Round-by-Round Table */}
       {room.roundHistory?.length > 0 && (
-        <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-6 space-y-4 overflow-x-auto">
+        <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-6 space-y-4">
           <h3 className="font-display text-lg font-bold text-white">Round-by-Round Breakdown</h3>
-          <table className="w-full text-left text-xs sm:text-sm border-collapse min-w-[560px]">
+          <div className="overflow-auto max-h-96">
+            <table className="w-full text-left text-xs sm:text-sm border-collapse min-w-[560px]">
             <thead>
               <tr className="border-b border-white/10 text-slate-400">
                 <th className="py-2.5 pr-4">Round</th>
@@ -227,7 +238,8 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+            </table>
+          </div>
         </div>
       )}
     </div>

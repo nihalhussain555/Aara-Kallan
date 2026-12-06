@@ -9,8 +9,8 @@ Aara Kallan is a real-time multiplayer and AI-powered browser adaptation of the 
 ## Features
 
 - **Two Game Modes (Shared Core Engine):**
-  - **Play with Friends:** Create private rooms with unique 6-character codes, copy/share invite links, customize rounds/timers/scoring, mark ready in a real-time waiting lobby (4–10 players), and play together live.
-  - **Play with AI:** Solo play against 3 to 9 computer-controlled Kerala-inspired personalities (4, 6, 8, or 10 players) across **Easy**, **Medium**, and **Hard** difficulty levels with zero external AI APIs.
+  - **Play with Friends:** Create private rooms with unique 6-character codes, copy/share invite links, customize rounds (1, 3, 5, 10, or Custom 1–50), timers, and scoring, mark ready in a real-time waiting lobby (4–10 players), and play together live.
+  - **Play with AI:** Solo play against 3 to 9 computer-controlled Kerala-inspired personalities (4, 6, 8, or 10 players) across **Easy**, **Medium**, and **Hard** difficulty levels with customizable rounds (1–50) and zero external AI APIs.
 - **Traditional Kallan Police Roles & Flow:**
   - **Raja (രാജാവ്)**, **Mantri (മന്ത്രി)**, **Police (പോലീസ്)**, **Kallan (കള്ളൻ)**, and **Praja (പ്രജ)** for 5–10 player matches.
   - Server-authoritative secret role shuffling, per-player state projection (never leaks hidden roles before reveal), Raja reveal, secret Police patrol & court clues, Mantri accusation with countdown timer, dramatic card flip reveals, and configurable scoring.
@@ -83,7 +83,22 @@ Aara Kallan/
 npm run install:all
 ```
 
-### 2. Run in Development Mode
+### 2. Configure Environment Variables
+
+Copy the example environment files and customize them for your environment:
+
+```bash
+# Backend
+cp backend/.env.example backend/.env
+
+# Frontend
+cp frontend/.env.example frontend/.env
+```
+
+- **Backend (`backend/.env`):** `PORT`, `CLIENT_URL`, `MONGODB_URI`, `NODE_ENV` (and optional `JWT_SECRET` if authentication is enabled).
+- **Frontend (`frontend/.env`):** `VITE_API_URL`, `VITE_SOCKET_URL`.
+
+### 3. Run in Development Mode
 
 Starts both the Express/Socket.IO backend (`http://localhost:3001`) and the Vite React frontend (`http://localhost:5173`):
 
@@ -93,17 +108,17 @@ npm run dev
 
 Open **http://localhost:5173** in multiple browser tabs or devices on your network to test live multiplayer!
 
-### 3. Run Automated Tests
+### 4. Run Automated Tests
 
 ```bash
 npm test
 ```
 
-### 4. Production Build & Start
+### 5. Production Build & Start
 
 ```bash
 npm run build
 npm start
 ```
 
-The production Express server on port `3001` (or `process.env.PORT`) automatically serves the built `client/dist` bundle alongside Socket.IO.
+The production Express server on `PORT` (default `3001`) automatically serves the built `frontend/dist` bundle alongside Socket.IO.

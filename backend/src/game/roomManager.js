@@ -8,7 +8,7 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
 } from './constants.js';
-import { sanitizeSettings } from './gameEngine.js';
+import { sanitizeSettings, validateRoundCount } from './gameEngine.js';
 import { createBotPlayers } from './aiEngine.js';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -47,6 +47,13 @@ export class RoomManager {
     const cleanName = this.sanitizePlayerName(playerName);
     if (cleanName.length < 2) {
       return { ok: false, error: 'Please enter a player name (at least 2 characters).' };
+    }
+
+    if (settings && settings.totalRounds !== undefined) {
+      const roundCheck = validateRoundCount(settings.totalRounds);
+      if (!roundCheck.ok) {
+        return { ok: false, error: roundCheck.error };
+      }
     }
 
     const code = this.generateRoomCode();

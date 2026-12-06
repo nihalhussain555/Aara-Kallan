@@ -7,6 +7,9 @@ import {
   DEFAULT_SETTINGS,
   MIN_PLAYERS,
   MAX_PLAYERS,
+  MIN_ROUNDS,
+  MAX_ROUNDS,
+  ROUND_RESULTS_AUTO_NEXT_MS,
 } from './constants.js';
 
 export function shuffleArray(items) {
@@ -40,14 +43,31 @@ export function sanitizeScoring(input = {}) {
   return merged;
 }
 
+export function validateRoundCount(value) {
+  if (value === undefined || value === null || value === '') {
+    return {
+      ok: false,
+      error: `Number of rounds must be a whole number between ${MIN_ROUNDS} and ${MAX_ROUNDS}.`,
+    };
+  }
+  const num = Number(value);
+  if (!Number.isInteger(num) || num < MIN_ROUNDS || num > MAX_ROUNDS) {
+    return {
+      ok: false,
+      error: `Number of rounds must be a whole number between ${MIN_ROUNDS} and ${MAX_ROUNDS}.`,
+    };
+  }
+  return { ok: true, value: num };
+}
+
 export function sanitizeSettings(input = {}) {
   const totalRounds = Number(input.totalRounds);
   const turnTimerSeconds = Number(input.turnTimerSeconds);
   const actionTimerSeconds = Number(input.actionTimerSeconds);
   return {
     totalRounds:
-      Number.isFinite(totalRounds) && totalRounds >= 1 && totalRounds <= 15
-        ? Math.round(totalRounds)
+      Number.isInteger(totalRounds) && totalRounds >= MIN_ROUNDS && totalRounds <= MAX_ROUNDS
+        ? totalRounds
         : DEFAULT_SETTINGS.totalRounds,
     turnTimerSeconds:
       Number.isFinite(turnTimerSeconds) && turnTimerSeconds >= 10 && turnTimerSeconds <= 90
@@ -407,14 +427,15 @@ export function calculateRoundScores(roundState, players, customScoring = DEFAUL
   return scores;
 }
 
-export function advanceToRoundResults(roundState) {
+export function advanceToRoundResults(roundState, nextRoundDelayMs = ROUND_RESULTS_AUTO_NEXT_MS) {
   if (roundState.phase !== GAME_PHASES.REVEAL_ROLES) {
     return { changed: false };
   }
   const now = Date.now();
   roundState.phase = GAME_PHASES.ROUND_RESULTS;
   roundState.phaseStartedAt = now;
-  roundState.phaseDeadline = null;
+  roundState.phaseDeadline =
+    typeof nextRoundDelayMs === 'number' && nextRoundDelayMs > 0 ? now + nextRoundDelayMs : null;
   return { changed: true };
 }
 

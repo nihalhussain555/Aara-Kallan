@@ -258,7 +258,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 sm:p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <span className="px-3 py-1 rounded-xl bg-amber-400/15 border border-amber-400/40 font-display text-xs font-extrabold tracking-widest text-amber-300">
-            ROUND {rs.roundNumber} / {room.settings.totalRounds}
+            Round {rs.roundNumber} of {room.settings.totalRounds}
           </span>
           <span className="px-2.5 py-1 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300 font-semibold">
             {room.mode === 'ai'
@@ -614,6 +614,13 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                       : `Round ${rs.roundNumber}: The Kallan escaped and stole the reward!`}
                   </div>
 
+                  {rs.roundNumber < room.settings.totalRounds && (
+                    <div className="p-3 rounded-xl bg-amber-400/10 border border-amber-400/30 text-amber-200 text-xs font-semibold text-center">
+                      Round {rs.roundNumber + 1} of {room.settings.totalRounds} starting automatically in{' '}
+                      {secondsLeft}s...
+                    </div>
+                  )}
+
                   {isHost ? (
                     <button
                       type="button"
@@ -623,12 +630,12 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     >
                       {rs.roundNumber >= room.settings.totalRounds
                         ? 'View Final Match Results'
-                        : `Start Round ${rs.roundNumber + 1}`}
+                        : `Start Round ${rs.roundNumber + 1} Now`}
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   ) : (
                     <p className="text-xs text-slate-400 text-center">
-                      Waiting for host to start Round {rs.roundNumber + 1}...
+                      Preparing Round {rs.roundNumber + 1} of {room.settings.totalRounds}...
                     </p>
                   )}
                 </div>

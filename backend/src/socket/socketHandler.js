@@ -2,6 +2,7 @@ import {
   GAME_PHASES,
   ROLES,
   ROLE_META,
+  ROUND_RESULTS_AUTO_NEXT_MS,
 } from '../game/constants.js';
 import {
   acknowledgeRaja,
@@ -17,6 +18,7 @@ import {
   sanitizeSettings,
   submitAlibi,
   submitMantriGuess,
+  validateRoundCount,
 } from '../game/gameEngine.js';
 import {
   chooseMantriGuess,
@@ -73,10 +75,29 @@ export function registerSocketHandlers(io, roomManager) {
       room.status = 'GAME_OVER';
       rs.phase = GAME_PHASES.GAME_OVER;
       rs.phaseDeadline = null;
-    } else {
-      advanceToRoundResults(rs);
+      emitRoomState(room);
+      return;
     }
+
+    const autoNextDelayMs = ROUND_RESULTS_AUTO_NEXT_MS;
+    advanceToRoundResults(rs, autoNextDelayMs);
     emitRoomState(room);
+
+    const nextRoundNumber = rs.roundNumber + 1;
+    schedulePhaseTimer(
+      room,
+      () => {
+        if (
+          room.status !== 'IN_GAME' ||
+          room.roundState?.phase !== GAME_PHASES.ROUND_RESULTS ||
+          room.roundState.roundNumber !== rs.roundNumber
+        ) {
+          return;
+        }
+        startRound(room, nextRoundNumber);
+      },
+      autoNextDelayMs
+    );
   }
 
   function handleGuessCompleted(room, result) {
@@ -467,10 +488,23 @@ export function registerSocketHandlers(io, roomManager) {
         return;
       }
       if (room.status !== 'LOBBY') {
-        if (typeof ack === 'function') ack({ ok: false, error: 'Cannot change settings mid-game.' });
+        if (typeof ack === 'function') {
+          ack({ ok: false, error: 'Cannot change round count or settings after the game has started.' });
+        }
         return;
       }
-      room.settings = sanitizeSettings(payload.settings || payload);
+      const incoming = payload.settings || payload;
+      if (incoming && incoming.totalRounds !== undefined) {
+        const roundCheck = validateRoundCount(incoming.totalRounds);
+        if (!roundCheck.ok) {
+          if (typeof ack === 'function') ack({ ok: false, error: roundCheck.error });
+          return;
+        }
+      }
+      room.settings = sanitizeSettings({
+        ...room.settings,
+        ...(incoming || {}),
+      });
       emitRoomState(room);
       if (typeof ack === 'function') ack({ ok: true, settings: room.settings });
     });

@@ -101,6 +101,11 @@ export const SCORING_PRESETS = {
   },
 };
 
+export const MIN_ROUNDS = 1;
+export const MAX_ROUNDS = 50;
+export const ROUND_PRESETS = [1, 3, 5, 10];
+export const ROUND_RESULTS_AUTO_NEXT_MS = 5000;
+
 export const DEFAULT_SETTINGS = {
   totalRounds: 5,
   turnTimerSeconds: 25,

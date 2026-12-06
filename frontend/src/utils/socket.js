@@ -1,4 +1,5 @@
 import { io } from 'socket.io-client';
+import { SOCKET_URL } from './env';
 
 const SESSION_KEY = 'aara_kallan_session_v1';
 
@@ -6,7 +7,7 @@ let socketInstance = null;
 
 export function getSocket() {
   if (!socketInstance) {
-    socketInstance = io({
+    socketInstance = io(SOCKET_URL || undefined, {
       autoConnect: true,
       reconnection: true,
       reconnectionAttempts: 10,

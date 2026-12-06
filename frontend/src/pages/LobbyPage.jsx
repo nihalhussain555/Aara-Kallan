@@ -14,6 +14,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import AvatarBadge from '../components/AvatarBadge';
+import RoundSelector from '../components/RoundSelector';
 import { SCORING_PRESETS } from '../utils/constants';
 import { clearSession, emitAsync } from '../utils/socket';
 
@@ -34,9 +35,10 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
 
   const me = room.players.find((p) => p.id === room.viewerId);
   const isHost = room.hostId === room.viewerId;
+  const isLobby = room.status === 'LOBBY';
   const unreadyGuests = room.players.filter((p) => !p.isBot && p.id !== room.hostId && !p.ready);
   const enoughPlayers = room.players.length >= 4;
-  const canStart = isHost && enoughPlayers && unreadyGuests.length === 0;
+  const canStart = isHost && isLobby && enoughPlayers && unreadyGuests.length === 0;
 
   async function copyRoomCode() {
     try {
@@ -85,7 +87,7 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
   }
 
   async function handleSettingChange(patch) {
-    if (!isHost) return;
+    if (!isHost || !isLobby) return;
     const nextSettings = {
       ...room.settings,
       ...patch,
@@ -99,9 +101,17 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
       {/* Room Code Banner */}
       <div className="rounded-3xl bg-gradient-to-br from-[#0e1730] via-[#090f20] to-[#060a16] kasavu-border p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
         <div className="space-y-2 text-center md:text-left">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-xs font-bold">
-            <Users className="w-3.5 h-3.5" />
-            <span>Waiting Lobby • {room.players.length}/10 Players</span>
+          <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-xs font-bold">
+              <Users className="w-3.5 h-3.5" />
+              <span>Waiting Lobby • {room.players.length}/10 Players</span>
+            </div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/15 text-slate-200 text-xs font-bold">
+              <span>
+                {room.settings.totalRounds}{' '}
+                {room.settings.totalRounds === 1 ? 'Round' : 'Rounds'}
+              </span>
+            </div>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
             Royal Durbar Room
@@ -225,26 +235,18 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
             </div>
 
             <div className="space-y-3 text-sm">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Rounds</label>
-                <select
-                  disabled={!isHost}
-                  value={room.settings.totalRounds}
-                  onChange={(e) => handleSettingChange({ totalRounds: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white disabled:opacity-70"
-                >
-                  {[3, 5, 7, 10].map((n) => (
-                    <option key={n} value={n}>
-                      {n} Rounds
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <RoundSelector
+                label="Rounds"
+                value={room.settings.totalRounds}
+                disabled={!isHost || !isLobby}
+                requireExplicitApply
+                onChange={(totalRounds) => handleSettingChange({ totalRounds })}
+              />
 
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Turn Countdown</label>
                 <select
-                  disabled={!isHost}
+                  disabled={!isHost || !isLobby}
                   value={room.settings.turnTimerSeconds}
                   onChange={(e) =>
                     handleSettingChange({ turnTimerSeconds: Number(e.target.value) })
@@ -262,7 +264,7 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Scoring Mode</label>
                 <select
-                  disabled={!isHost}
+                  disabled={!isHost || !isLobby}
                   value={
                     Object.values(SCORING_PRESETS).find(
                       (p) => p.scoring.kallanEscape === room.settings.scoring.kallanEscape

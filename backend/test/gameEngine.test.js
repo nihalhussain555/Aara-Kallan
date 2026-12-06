@@ -9,7 +9,9 @@ import {
   performMantriAction,
   performPoliceAction,
   projectRoomForPlayer,
+  sanitizeSettings,
   submitMantriGuess,
+  validateRoundCount,
 } from '../src/game/gameEngine.js';
 import { DEFAULT_SETTINGS, GAME_PHASES, ROLES } from '../src/game/constants.js';
 
@@ -143,4 +145,21 @@ test('Kallan steals points when Mantri guesses wrong', () => {
   assert.equal(wrongRes.roundScores[rs.mantriId].totalPoints, 0);
   assert.equal(wrongRes.roundScores[rs.kallanId].totalPoints, 800);
   assert.equal(wrongRes.roundScores[praja.id].totalPoints, 200);
+});
+
+test('validateRoundCount and sanitizeSettings support 1 to 50 custom rounds', () => {
+  for (const valid of [1, 3, 5, 10, 27, 50]) {
+    const res = validateRoundCount(valid);
+    assert.equal(res.ok, true);
+    assert.equal(res.value, valid);
+    assert.equal(sanitizeSettings({ totalRounds: valid }).totalRounds, valid);
+  }
+
+  for (const invalid of [0, -2, 51, 100, 3.5, '', null, undefined, 'abc']) {
+    const res = validateRoundCount(invalid);
+    assert.equal(res.ok, false);
+  }
+
+  assert.equal(sanitizeSettings({ totalRounds: 51 }).totalRounds, DEFAULT_SETTINGS.totalRounds);
+  assert.equal(sanitizeSettings({ totalRounds: 0 }).totalRounds, DEFAULT_SETTINGS.totalRounds);
 });

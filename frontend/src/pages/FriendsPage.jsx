@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Users, PlusCircle, LogIn, Sliders, Loader2, Sparkles } from 'lucide-react';
 import AvatarBadge from '../components/AvatarBadge';
+import RoundSelector from '../components/RoundSelector';
 import { AVATAR_OPTIONS, SCORING_PRESETS } from '../utils/constants';
 import { emitAsync, saveSession } from '../utils/socket';
 
@@ -15,6 +16,8 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
     (searchParams.get('join') || '').toUpperCase().slice(0, 6)
   );
   const [totalRounds, setTotalRounds] = useState(5);
+  const [roundsValid, setRoundsValid] = useState(true);
+  const [roundsError, setRoundsError] = useState('');
   const [turnTimerSeconds, setTurnTimerSeconds] = useState(25);
   const [presetKey, setPresetKey] = useState('classic');
   const [loadingAction, setLoadingAction] = useState(null); // 'create' | 'join'
@@ -32,6 +35,10 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
     setErrorMsg('');
     if (playerName.trim().length < 2) {
       setErrorMsg('Enter a player name of at least 2 characters.');
+      return;
+    }
+    if (!roundsValid) {
+      setErrorMsg(roundsError || 'Enter a valid round count between 1 and 50.');
       return;
     }
 
@@ -196,51 +203,47 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
                 <span>Room Rules</span>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-slate-400 mb-1">Rounds</label>
-                  <select
-                    value={totalRounds}
-                    onChange={(e) => setTotalRounds(Number(e.target.value))}
-                    className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
-                  >
-                    {[3, 5, 7, 10].map((n) => (
-                      <option key={n} value={n}>
-                        {n} Rounds
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div className="space-y-3">
+                <RoundSelector
+                  value={totalRounds}
+                  onChange={setTotalRounds}
+                  onValidityChange={(valid, msg) => {
+                    setRoundsValid(valid);
+                    setRoundsError(msg);
+                  }}
+                />
 
-                <div>
-                  <label className="block text-xs text-slate-400 mb-1">Guess Timer</label>
-                  <select
-                    value={turnTimerSeconds}
-                    onChange={(e) => setTurnTimerSeconds(Number(e.target.value))}
-                    className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
-                  >
-                    {[15, 25, 35, 45].map((s) => (
-                      <option key={s} value={s}>
-                        {s}s per turn
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Guess Timer</label>
+                    <select
+                      value={turnTimerSeconds}
+                      onChange={(e) => setTurnTimerSeconds(Number(e.target.value))}
+                      className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
+                    >
+                      {[15, 25, 35, 45].map((s) => (
+                        <option key={s} value={s}>
+                          {s}s per turn
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Scoring Preset</label>
-                <select
-                  value={presetKey}
-                  onChange={(e) => setPresetKey(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
-                >
-                  {Object.values(SCORING_PRESETS).map((p) => (
-                    <option key={p.key} value={p.key}>
-                      {p.label} — {p.description}
-                    </option>
-                  ))}
-                </select>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Scoring Preset</label>
+                    <select
+                      value={presetKey}
+                      onChange={(e) => setPresetKey(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
+                    >
+                      {Object.values(SCORING_PRESETS).map((p) => (
+                        <option key={p.key} value={p.key}>
+                          {p.label} — {p.description}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

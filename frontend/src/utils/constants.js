@@ -1,3 +1,7 @@
+export const MIN_ROUNDS = 1;
+export const MAX_ROUNDS = 50;
+export const ROUND_PRESETS = [1, 3, 5, 10];
+
 export const ROLES = {
   RAJA: 'RAJA',
   MANTRI: 'MANTRI',

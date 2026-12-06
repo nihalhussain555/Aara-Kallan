@@ -258,3 +258,185 @@ test('AI mode 6-player match completes a full round cleanly', async () => {
     server.close();
   }
 });
+
+test('Custom rounds: validation, mid-game lock, auto-progression, cumulative scores, and play again', async () => {
+  const { server, roomManager } = createAppServer({ clientUrls: ['http://127.0.0.1'] });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const url = `http://127.0.0.1:${port}`;
+
+  const sockets = Array.from({ length: 4 }, () =>
+    ioc(url, { transports: ['websocket'], forceNew: true })
+  );
+
+  try {
+    await Promise.all(sockets.map((s) => waitForEvent(s, 'connect')));
+
+    // Invalid custom round count rejected on create_room
+    const badCreate = await emitAck(sockets[0], 'create_room', {
+      playerName: 'Host',
+      avatar: 'crown',
+      mode: 'friends',
+      settings: { totalRounds: 55 },
+    });
+    assert.equal(badCreate.ok, false);
+
+    // Valid custom round count (e.g., 25) accepted, then updated to 2 in lobby
+    const createRes = await emitAck(sockets[0], 'create_room', {
+      playerName: 'Host',
+      avatar: 'crown',
+      mode: 'friends',
+      settings: { totalRounds: 25, turnTimerSeconds: 15, actionTimerSeconds: 10 },
+    });
+    assert.equal(createRes.ok, true);
+    assert.equal(createRes.room.settings.totalRounds, 25);
+
+    const code = createRes.roomCode;
+    const playerIds = [createRes.playerId];
+    for (let i = 1; i < 4; i += 1) {
+      const jr = await emitAck(sockets[i], 'join_room', {
+        roomCode: code,
+        playerName: `Guest${i}`,
+        avatar: 'tiger',
+      });
+      assert.equal(jr.ok, true);
+      assert.equal(jr.room.settings.totalRounds, 25);
+      playerIds.push(jr.playerId);
+      await emitAck(sockets[i], 'player_ready', { ready: true });
+    }
+
+    // Non-host cannot change settings
+    const guestUpdate = await emitAck(sockets[1], 'update_settings', {
+      settings: { totalRounds: 3 },
+    });
+    assert.equal(guestUpdate.ok, false);
+
+    // Host cannot set invalid round count (0 or 51)
+    const badUpdate = await emitAck(sockets[0], 'update_settings', {
+      settings: { totalRounds: 51 },
+    });
+    assert.equal(badUpdate.ok, false);
+
+    // Host updates round count to 2 before game starts -> guests receive updated setting
+    const guestSyncPromise = waitForEvent(
+      sockets[1],
+      'room_state',
+      (r) => r.settings.totalRounds === 2
+    );
+    const goodUpdate = await emitAck(sockets[0], 'update_settings', {
+      settings: { totalRounds: 2 },
+    });
+    assert.equal(goodUpdate.ok, true);
+    const syncedGuestRoom = await guestSyncPromise;
+    assert.equal(syncedGuestRoom.settings.totalRounds, 2);
+
+    // Helper to play a full round and return round scores
+    async function playRound(expectedRoundNumber) {
+      const rolePromises = sockets.map((s) =>
+        waitForEvent(s, 'role_assignment', (d) => d.roundNumber === expectedRoundNumber, 15000)
+      );
+      if (expectedRoundNumber === 1) {
+        const startRes = await emitAck(sockets[0], 'start_game', {});
+        assert.equal(startRes.ok, true);
+      }
+      const assigned = await Promise.all(rolePromises);
+
+      // Cannot change round count after game starts
+      const midGameUpdate = await emitAck(sockets[0], 'update_settings', {
+        settings: { totalRounds: 10 },
+      });
+      assert.equal(midGameUpdate.ok, false);
+
+      await waitForEvent(
+        sockets[0],
+        'room_state',
+        (r) =>
+          r.roundState?.roundNumber === expectedRoundNumber &&
+          r.roundState?.phase === GAME_PHASES.RAJA_REVEAL,
+        8000
+      );
+
+      const byRole = (role) => {
+        const idx = assigned.findIndex((a) => a.role === role);
+        return { idx, id: playerIds[idx] };
+      };
+      const raja = byRole(ROLES.RAJA);
+      const police = byRole(ROLES.POLICE);
+      const mantri = byRole(ROLES.MANTRI);
+      const kallan = byRole(ROLES.KALLAN);
+
+      await emitAck(sockets[raja.idx], 'raja_ack', {});
+      await emitAck(sockets[police.idx], 'police_action', { targetId: kallan.id });
+      await emitAck(sockets[mantri.idx], 'mantri_action', {});
+
+      await waitForEvent(
+        sockets[mantri.idx],
+        'room_state',
+        (r) =>
+          r.roundState?.roundNumber === expectedRoundNumber &&
+          r.roundState?.phase === GAME_PHASES.MANTRI_GUESS,
+        8000
+      );
+
+      const scorePromise = waitForEvent(
+        sockets[0],
+        'update_scores',
+        (d) => d.roundNumber === expectedRoundNumber,
+        8000
+      );
+      const guessRes = await emitAck(sockets[mantri.idx], 'submit_guess', {
+        suspectId: kallan.id,
+      });
+      assert.equal(guessRes.ok, true);
+      return scorePromise;
+    }
+
+    // Round 1 plays -> enters ROUND_RESULTS -> automatically starts Round 2!
+    const roundResultsPromise = waitForEvent(
+      sockets[0],
+      'room_state',
+      (r) => r.roundState?.roundNumber === 1 && r.roundState?.phase === GAME_PHASES.ROUND_RESULTS,
+      8000
+    );
+    const round1Scores = await playRound(1);
+    const round1TotalSum = Object.values(round1Scores.totalScores).reduce((a, b) => a + b, 0);
+    assert.ok(round1TotalSum > 0);
+    const roundResultsState = await roundResultsPromise;
+    assert.ok(roundResultsState.roundState.phaseDeadline > Date.now());
+
+    // Wait for Round 2 to auto-start and finish
+    const gameOverPromise = waitForEvent(
+      sockets[0],
+      'room_state',
+      (r) => r.status === 'GAME_OVER' && r.standings?.length === 4,
+      25000
+    );
+    const round2Scores = await playRound(2);
+    const round2TotalSum = Object.values(round2Scores.totalScores).reduce((a, b) => a + b, 0);
+    assert.ok(round2TotalSum > round1TotalSum);
+
+    const gameOverRoom = await gameOverPromise;
+    assert.equal(gameOverRoom.roundHistory.length, 2);
+    assert.equal(gameOverRoom.settings.totalRounds, 2);
+    assert.ok(gameOverRoom.standings[0].totalScore >= gameOverRoom.standings[1].totalScore);
+
+    // Play Again preserves settings (totalRounds === 2) and resets scores
+    const lobbyAgainPromise = waitForEvent(
+      sockets[0],
+      'room_state',
+      (r) => r.status === 'LOBBY',
+      8000
+    );
+    const playAgainRes = await emitAck(sockets[0], 'play_again', {});
+    assert.equal(playAgainRes.ok, true);
+    const lobbyAgain = await lobbyAgainPromise;
+    assert.equal(lobbyAgain.settings.totalRounds, 2);
+    assert.ok(lobbyAgain.players.every((p) => p.score === 0));
+  } finally {
+    sockets.forEach((s) => s.disconnect());
+    for (const code of [...roomManager.rooms.keys()]) {
+      roomManager.destroyRoom(code);
+    }
+    server.close();
+  }
+});
