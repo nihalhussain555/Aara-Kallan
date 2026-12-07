@@ -82,6 +82,16 @@ class SoundEffects {
     this.playTone(880, 0.09, 'square', 0.05, 0.18);
   }
 
+  /** Countdown tick at every alert interval; rises in pitch as the deadline closes in. */
+  alertTick(urgent = false) {
+    if (urgent) {
+      this.playTone(988, 0.08, 'square', 0.06, 0);
+      this.playTone(1319, 0.14, 'square', 0.07, 0.1);
+    } else {
+      this.playTone(740, 0.07, 'square', 0.04, 0);
+    }
+  }
+
   identifyTurn() {
     this.playTone(523.25, 0.12, 'triangle', 0.08, 0);
     this.playTone(659.25, 0.12, 'triangle', 0.08, 0.1);

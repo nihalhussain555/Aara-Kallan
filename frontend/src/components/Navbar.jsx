@@ -1,11 +1,14 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Crown, Users, Bot, BookOpen, Volume2, VolumeX, ArrowRight } from 'lucide-react';
+import { BellRing, BookOpen, Bot, Crown, Users, Volume2, VolumeX, ArrowRight } from 'lucide-react';
+import { ALERT_OPTIONS } from '../utils/alertSettings';
 
 export default function Navbar({
   onOpenRules,
   muted,
   onToggleMute,
+  alertSeconds,
+  onAlertSecondsChange,
   activeRoom,
 }) {
   const location = useLocation();
@@ -79,6 +82,23 @@ export default function Navbar({
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           )}
+
+          <div className="hidden sm:flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-white/10 bg-white/5 text-slate-300">
+            <BellRing className="w-4 h-4" aria-hidden="true" />
+            <select
+              value={alertSeconds}
+              onChange={(event) => onAlertSecondsChange(Number(event.target.value))}
+              aria-label="Countdown alert interval"
+              title="Countdown alerts"
+              className="bg-transparent text-xs font-semibold outline-none cursor-pointer text-slate-200"
+            >
+              {ALERT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value} className="bg-[#0b1226]">
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <button
             type="button"

@@ -19,6 +19,7 @@ import ResultsPage from './pages/ResultsPage';
 import { clearSession, emitAsync, getSocket, loadSession } from './utils/socket';
 import { syncServerTime } from './utils/serverClock';
 import { soundFx } from './utils/sound';
+import { getAlertSeconds, setAlertSeconds } from './utils/alertSettings';
 
 function AppShell() {
   const navigate = useNavigate();
@@ -27,6 +28,7 @@ function AppShell() {
   const [room, setRoom] = useState(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [muted, setMuted] = useState(soundFx.muted);
+  const [alertSeconds, setAlertSecondsState] = useState(getAlertSeconds());
   const [toast, setToast] = useState(null);
   const [reconnecting, setReconnecting] = useState(false);
 
@@ -134,12 +136,18 @@ function AppShell() {
     setMuted(next);
   };
 
+  const handleAlertSecondsChange = (value) => {
+    setAlertSecondsState(setAlertSeconds(value));
+  };
+
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar
         onOpenRules={() => setRulesOpen(true)}
         muted={muted}
         onToggleMute={handleToggleMute}
+        alertSeconds={alertSeconds}
+        onAlertSecondsChange={handleAlertSecondsChange}
         activeRoom={room}
       />
 

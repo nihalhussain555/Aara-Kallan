@@ -23,6 +23,11 @@ import RoleCard, { RoleIllustration } from '../components/RoleCard';
 import ScoreboardPanel from '../components/ScoreboardPanel';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { GAME_PHASES, PHASE_LABELS, ROLE_UI, TIMER_WARNING_SECONDS } from '../utils/constants';
+import {
+  ALERT_WINDOW_SECONDS,
+  alertStartSeconds,
+  getAlertSeconds,
+} from '../utils/alertSettings';
 import { clearSession, emitAsync, getSocket } from '../utils/socket';
 import { formatClock, remainingSeconds, serverNow } from '../utils/serverClock';
 import { soundFx } from '../utils/sound';
@@ -38,7 +43,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
   const prevPhaseRef = useRef(null);
   const prevRoundRef = useRef(null);
-  const warnedRef = useRef(null);
+  const alertsRef = useRef(null);
+  const phaseRef = useRef(null);
   const expiredNotifiedRef = useRef(null);
   const fxTimerRef = useRef(null);
 
@@ -62,27 +68,60 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     return () => clearInterval(id);
   }, [rs?.phaseDeadline, rs?.phase, rs?.roundNumber]);
 
-  // One warning and one expiry notification per phase deadline, tracked by key so a
-  // phase change can never re-fire an old alert.
+  // Countdown alerts at every configured interval (5s by default), plus one expiry
+  // notice per phase. Values come from the shared server deadline, so every player of
+  // a room is alerted on the same second, and a bucket counter keeps each value unique.
+  // Remaining time is re-read from the deadline rather than taken from the countdown
+  // state, which is still the previous phase's value on the render that swaps phases.
   useEffect(() => {
     if (!rs?.phaseDeadline) return;
     const key = `${rs.roundNumber}-${rs.phase}-${rs.phaseDeadline}`;
-    if (serverNow() >= rs.phaseDeadline) {
+    const previous = phaseRef.current;
+    phaseRef.current = { key, deadline: rs.phaseDeadline };
+
+    const remaining = remainingSeconds(rs.phaseDeadline);
+    const expiryNotice = "Time's Up! Moving to the next phase.";
+    if (remaining <= 0) {
       if (expiredNotifiedRef.current !== key) {
         expiredNotifiedRef.current = key;
-        showToast('Time up! The court moves to the next phase.', 'info');
+        showToast(expiryNotice, 'info');
       }
       return;
     }
-    if (secondsLeft <= warningSeconds && warnedRef.current !== key) {
-      warnedRef.current = key;
-      soundFx.warnTick();
-      showToast(
-        secondsLeft === 1 ? '1 second left in this phase!' : `${secondsLeft} seconds left in this phase!`,
-        'warning'
-      );
+
+    // The watchdog swaps the phase the instant its deadline passes, so this client may
+    // never tick to 00:00 — announce the expiry on the transition instead.
+    let announcedExpiry = false;
+    if (previous && previous.key !== key && expiredNotifiedRef.current !== previous.key
+      && serverNow() >= previous.deadline) {
+      expiredNotifiedRef.current = previous.key;
+      showToast(expiryNotice, 'info');
+      announcedExpiry = true;
     }
-  }, [secondsLeft, rs?.phaseDeadline, rs?.phase, rs?.roundNumber, warningSeconds, showToast]);
+
+    const step = getAlertSeconds();
+    if (!step) return;
+    const duration = rs.phaseStartedAt
+      ? Math.round((rs.phaseDeadline - rs.phaseStartedAt) / 1000)
+      : ALERT_WINDOW_SECONDS;
+    if (remaining > alertStartSeconds(duration, step)) return;
+
+    const bucket = Math.floor(remaining / step);
+    const freshPhase = alertsRef.current?.key !== key;
+    if (!freshPhase && bucket >= alertsRef.current.bucket) return;
+    alertsRef.current = { key, bucket };
+    // An interval alert landing on the same second would hide the expiry notice.
+    if (freshPhase && announcedExpiry) return;
+
+    const alertRemaining = bucket * step;
+    if (alertRemaining <= 0) return; // joining a phase late only earns "Time's Up!"
+    const urgent = alertRemaining <= 5;
+    soundFx.alertTick(urgent);
+    showToast(
+      alertRemaining === 1 ? '1 second remaining!' : `${alertRemaining} seconds remaining!`,
+      urgent ? 'error' : 'warning'
+    );
+  }, [secondsLeft, rs?.phaseDeadline, rs?.phase, rs?.roundNumber, rs?.phaseStartedAt, showToast]);
 
   // Reset target selection on phase/round transitions + trigger audio/confetti cues
   useEffect(() => {
@@ -364,7 +403,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
               title={`${PHASE_LABELS[rs.phase] || 'Phase'} countdown`}
               className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border font-display font-bold text-sm tabular-nums ${
                 secondsLeft <= 5
-                  ? 'bg-rose-500/20 border-rose-400/60 text-rose-200 animate-pulse'
+                  ? 'bg-rose-500/25 border-rose-400/70 text-rose-100 animate-timer-alarm'
                   : secondsLeft <= warningSeconds
                   ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 animate-pulse'
                   : 'bg-slate-950/80 border-amber-400/30 text-amber-300'
