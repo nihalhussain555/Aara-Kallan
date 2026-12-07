@@ -1,0 +1,31 @@
+# Render Blueprint for the Aara Kallan backend (Express + Socket.IO).
+# The React frontend is deployed separately on Vercel — it is not served from this service.
+services:
+  - type: web
+    name: aara-kallan-server
+    runtime: node
+    rootDir: backend
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Comma-separated list of frontend origins allowed by Express + Socket.IO CORS.
+      # Add every Vercel preview origin you need, e.g. https://aara-kallan-git-abc123.vercel.app
+      - key: CLIENT_URL
+        value: https://YOUR_VERCEL_APP_NAME.vercel.app
+      # Render injects PORT for web services; the app binds 0.0.0.0 and reads it from env.
+      - key: HOST
+        value: 0.0.0.0
+      # Optional. Game rooms live in server memory; no MongoDB driver is used today.
+      # Set this only once permanent storage is actually wired up.
+      - key: MONGODB_URI
+        sync: false
+      # Optional. Authentication is not implemented, so nothing reads this yet.
+      - key: JWT_SECRET
+        sync: false
+      - key: NODE_VERSION
+        value: 20.19.0

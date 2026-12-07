@@ -36,11 +36,17 @@ export function createAppServer(options = {}) {
   const app = express();
   const server = http.createServer(app);
   const io = new SocketIOServer(server, {
+    // Both transports are listed so clients can fall back to long polling when a proxy
+    // or network blocks WebSockets.
+    transports: ['websocket', 'polling'],
     cors: {
       origin: corsOrigin,
       methods: ['GET', 'POST'],
       credentials: true,
     },
+    // Idle game clients behind a PaaS proxy still get their dead sockets reaped.
+    pingInterval: 10000,
+    pingTimeout: 20000,
   });
 
   app.use(
@@ -54,7 +60,8 @@ export function createAppServer(options = {}) {
   const roomManager = new RoomManager();
   registerSocketHandlers(io, roomManager);
 
-  app.get('/api/health', (_req, res) => {
+  // Render's health check path plus the API-namespaced alias the frontend uses.
+  const healthHandler = (_req, res) => {
     res.json({
       ok: true,
       name: 'Aara Kallan Server',
@@ -62,7 +69,9 @@ export function createAppServer(options = {}) {
       activeRooms: roomManager.rooms.size,
       timestamp: Date.now(),
     });
-  });
+  };
+  app.get('/health', healthHandler);
+  app.get('/api/health', healthHandler);
 
   app.get('/api/config', (_req, res) => {
     res.json({
@@ -83,9 +92,14 @@ export function createAppServer(options = {}) {
     res.json({ serverTime: Date.now() });
   });
 
-  // Serve production Vite build if available
+  // Optional single-host convenience mode: serve a built Vite bundle from Express so the
+  // whole game can run on one port locally. Disabled in production, where the frontend is
+  // deployed separately (Vercel) and must not be handed out by the backend service.
+  const serveClientDist =
+    process.env.SERVE_CLIENT_DIST === '1'
+    || (process.env.SERVE_CLIENT_DIST !== '0' && process.env.NODE_ENV !== 'production');
   const clientDistPath = path.resolve(__dirname, '../../frontend/dist');
-  if (fs.existsSync(clientDistPath)) {
+  if (serveClientDist && fs.existsSync(clientDistPath)) {
     app.use(express.static(clientDistPath));
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api') || req.path.startsWith('/socket.io')) {
@@ -101,6 +115,30 @@ export function createAppServer(options = {}) {
 const isMainModule =
   process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
 
+/**
+ * Drain Socket.IO and exit on a platform shutdown signal (Render sends SIGTERM). The
+ * failsafe covers a proxy that keeps a connection pool open past the drain.
+ * Returns the handler so it can be exercised without sending a real signal.
+ */
+export function attachShutdownHandlers(io, { exit = process.exit, timeoutMs = 10000 } = {}) {
+  let shuttingDown = false;
+  const shutdown = (signal) => {
+    if (shuttingDown) return false;
+    shuttingDown = true;
+    console.log(`\n[${signal}] closing Aara Kallan server…`);
+    const failsafe = setTimeout(() => {
+      console.error('[shutdown] forced exit after timeout');
+      exit(1);
+    }, timeoutMs);
+    failsafe.unref();
+    io.close(() => exit(0));
+    return true;
+  };
+
+  ['SIGTERM', 'SIGINT'].forEach((signal) => process.on(signal, () => shutdown(signal)));
+  return shutdown;
+}
+
 if (isMainModule) {
   let envConfig;
   try {
@@ -110,10 +148,26 @@ if (isMainModule) {
     process.exit(1);
   }
 
-  const { server } = createAppServer({ clientUrls: envConfig.clientUrls });
-  server.listen(envConfig.port, () => {
+  for (const warning of envConfig.warnings) {
+    console.warn(`[env warning] ${warning}`);
+  }
+
+  const { server, io } = createAppServer({ clientUrls: envConfig.clientUrls });
+
+  server.on('error', (error) => {
+    console.error(`[Startup Failed] ${error.message}`);
+    process.exit(1);
+  });
+
+  server.listen(envConfig.port, envConfig.host, () => {
     console.log(
-      `Aara Kallan server (${envConfig.nodeEnv}) listening on port ${envConfig.port} | Allowed client(s): ${envConfig.clientUrls.join(', ')}`
+      `Aara Kallan server (${envConfig.nodeEnv}) listening on http://${envConfig.host}:${envConfig.port} | Allowed client(s): ${envConfig.clientUrls.join(', ')}`
     );
+  });
+
+  attachShutdownHandlers(io);
+
+  process.on('unhandledRejection', (reason) => {
+    console.error('[unhandledRejection]', reason);
   });
 }

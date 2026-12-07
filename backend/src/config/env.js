@@ -10,6 +10,9 @@ const DEFAULT_ENV_PATH = path.join(BACKEND_ROOT, '.env');
 
 const VALID_NODE_ENVS = ['development', 'production', 'test'];
 
+// Render assigns its own port and routes everything through 0.0.0.0.
+export const DEFAULT_HOST = '0.0.0.0';
+
 export function loadBackendEnv(envPath = DEFAULT_ENV_PATH) {
   if (fs.existsSync(envPath)) {
     dotenv.config({ path: envPath });
@@ -37,6 +40,7 @@ function isValidHttpUrl(value) {
 
 export function validateEnv(env = process.env) {
   const errors = [];
+  const warnings = [];
 
   // PORT
   const rawPort = env.PORT;
@@ -46,6 +50,10 @@ export function validateEnv(env = process.env) {
   } else if (!Number.isInteger(port) || port < 1 || port > 65535) {
     errors.push(`PORT "${rawPort}" is invalid (expected an integer between 1 and 65535).`);
   }
+
+  // HOST is optional; binding every interface is what PaaS routing (Render) needs.
+  const rawHost = typeof env.HOST === 'string' ? env.HOST.trim() : '';
+  const host = rawHost || DEFAULT_HOST;
 
   // CLIENT_URL
   const clientUrls = parseClientUrls(env.CLIENT_URL);
@@ -58,17 +66,25 @@ export function validateEnv(env = process.env) {
         `CLIENT_URL contains invalid URL(s): ${invalidUrls.join(', ')} (expected http:// or https:// origins).`
       );
     }
+    if (env.NODE_ENV === 'production' && clientUrls.some((url) => /localhost|127\.0\.0\.1/.test(url))) {
+      warnings.push(
+        'CLIENT_URL still points at a localhost origin while NODE_ENV=production, so the deployed '
+        + 'frontend will be rejected by CORS. Set it to the public frontend URL.'
+      );
+    }
   }
 
-  // MONGODB_URI
+  // MONGODB_URI is optional: rooms live in server memory and no driver is installed.
   const mongodbUri = typeof env.MONGODB_URI === 'string' ? env.MONGODB_URI.trim() : '';
-  if (!mongodbUri) {
-    errors.push(
-      'MONGODB_URI is missing (expected a MongoDB URI, e.g. mongodb://localhost:27017/aara-kallan).'
-    );
-  } else if (!/^mongodb(\+srv)?:\/\/.+/.test(mongodbUri)) {
+  if (mongodbUri && !/^mongodb(\+srv)?:\/\/.+/.test(mongodbUri)) {
     errors.push(
       'MONGODB_URI is invalid (must start with mongodb:// or mongodb+srv://).'
+    );
+  }
+  if (!mongodbUri) {
+    warnings.push(
+      'MONGODB_URI is not set — rooms are kept in server memory only, so live games end on every '
+      + 'restart or scale-out. Set an Atlas URI when permanent game storage is added.'
     );
   }
 
@@ -95,10 +111,12 @@ export function validateEnv(env = process.env) {
 
   return {
     port,
+    host,
     clientUrls,
     clientUrl: clientUrls[0],
-    mongodbUri,
+    mongodbUri: mongodbUri || null,
     nodeEnv,
     jwtSecret: env.JWT_SECRET ? String(env.JWT_SECRET) : undefined,
+    warnings,
   };
 }

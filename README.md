@@ -26,11 +26,15 @@ Aara Kallan is a real-time multiplayer and AI-powered browser adaptation of the 
 ```text
 Aara Kallan/
 ├── package.json                 # Root scripts (dev, build, start, test, install:all)
+├── render.yaml                  # Render Blueprint for the backend web service
 ├── README.md
 ├── backend/
 │   ├── package.json
+│   ├── .env.example             # PORT, HOST, CLIENT_URL, optional MONGODB_URI / JWT_SECRET
 │   ├── src/
-│   │   ├── index.js             # Express + Socket.IO server & static prod hosting
+│   │   ├── index.js             # Express + Socket.IO server, /health, graceful shutdown
+│   │   ├── config/
+│   │   │   └── env.js           # Environment loading & validation
 │   │   ├── game/
 │   │   │   ├── constants.js     # Roles, scoring presets, AI profiles
 │   │   │   ├── gameEngine.js    # Authoritative game rules & state projection
@@ -44,6 +48,8 @@ Aara Kallan/
 │       └── socketIntegration.test.js
 └── frontend/
     ├── package.json
+    ├── vercel.json              # SPA rewrite + build/output settings for Vercel
+    ├── .env.example             # VITE_API_URL, VITE_SOCKET_URL
     ├── index.html
     ├── vite.config.js           # Vite dev server + proxy for /socket.io and /api
     └── src/
@@ -75,7 +81,7 @@ Aara Kallan/
 
 ### Prerequisites
 
-- **Node.js** v18+ (tested with Node v25.2.1 & npm 11.6.2)
+- **Node.js** v20+ (`engines` in every `package.json`; tested with Node v25.2.1 & npm 11.6.2)
 
 ### 1. Install Dependencies
 
@@ -95,7 +101,7 @@ cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env
 ```
 
-- **Backend (`backend/.env`):** `PORT`, `CLIENT_URL`, `MONGODB_URI`, `NODE_ENV` (and optional `JWT_SECRET` if authentication is enabled).
+- **Backend (`backend/.env`):** `PORT`, `HOST`, `CLIENT_URL`, `NODE_ENV` (`MONGODB_URI` and `JWT_SECRET` are optional — no database or authentication is wired up yet).
 - **Frontend (`frontend/.env`):** `VITE_API_URL`, `VITE_SOCKET_URL`.
 
 ### 3. Run in Development Mode
@@ -121,4 +127,50 @@ npm run build
 npm start
 ```
 
-The production Express server on `PORT` (default `3001`) automatically serves the built `frontend/dist` bundle alongside Socket.IO.
+With `NODE_ENV=development` the Express server also serves the built `frontend/dist` bundle on the
+same port, which is handy for a one-port production preview. Set `SERVE_CLIENT_DIST=1` to force that
+mode on, or `SERVE_CLIENT_DIST=0` to switch it off; it is always off when `NODE_ENV=production`,
+because the deployed frontend lives on Vercel, not on the backend host.
+
+## Deployment (Vercel frontend + Render backend)
+
+The repository deploys as two independent services.
+
+**Vercel — `frontend/`**
+
+| Setting | Value |
+| --- | --- |
+| Root Directory | `frontend` |
+| Install Command | `npm install` |
+| Build Command | `npm run build` |
+| Output Directory | `dist` |
+| Environment Variables | `VITE_API_URL`, `VITE_SOCKET_URL` → `https://YOUR_RENDER_SERVICE_URL` |
+
+`frontend/vercel.json` carries the same settings and the SPA rewrite so refreshing `/game/CODE`
+(or `/lobby/CODE`, `/results/CODE`) returns `index.html` instead of 404.
+
+**Render — Web Service, `backend/`**
+
+| Setting | Value |
+| --- | --- |
+| Root Directory | `backend` |
+| Build Command | `npm install` |
+| Start Command | `npm start` |
+| Health Check Path | `/health` |
+| Environment Variables | `NODE_ENV=production`, `CLIENT_URL=https://YOUR_VERCEL_APP_URL`, `HOST=0.0.0.0`, optional `MONGODB_URI`, optional `JWT_SECRET` |
+
+`render.yaml` at the repository root describes the same service for a Blueprint deploy.
+
+**Order of work**
+
+1. Push the repo to GitHub and create the Render Web Service from it (or apply `render.yaml`).
+2. Leave `CLIENT_URL` at the Vercel URL you are about to use; Render deploys and `/health` returns 200.
+3. Create the Vercel project with Root Directory `frontend`, add both `VITE_*` variables pointing at
+   the Render URL, and deploy.
+4. Back in Render, confirm `CLIENT_URL` lists the Vercel production origin (plus any preview origins
+   you test with) and redeploy if you changed it — CORS origins are read at boot.
+5. Smoke test: create a room on one device, join with its code from another, start a match, and check
+   the countdown, the 5-second alerts, and reconnection after a page refresh.
+
+Keep one instance for real-time play: rooms live in server memory, so a second instance would split
+players into separate rooms.

@@ -15,9 +15,15 @@ backend/.env
 backend/.env.*
 frontend/.env
 frontend/.env.*
+*.local
 !.env.example
 !backend/.env.example
 !frontend/.env.example
+
+# Host platform caches
+.vercel/
+.render/
+.render-build-cache/
 
 # Logs
 *.log

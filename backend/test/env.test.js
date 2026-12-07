@@ -34,12 +34,28 @@ test('validateEnv throws meaningful error when required variables are missing', 
     (err) => {
       assert.match(err.message, /PORT is missing/);
       assert.match(err.message, /CLIENT_URL is missing/);
-      assert.match(err.message, /MONGODB_URI is missing/);
       assert.match(err.message, /NODE_ENV is missing/);
       assert.match(err.message, /backend\/\.env\.example/);
       return true;
     }
   );
+});
+
+test('validateEnv accepts a database-less production config and warns about it', () => {
+  const cfg = validateEnv({ PORT: '10000', CLIENT_URL: 'https://aara-kallan.vercel.app', NODE_ENV: 'production' });
+  assert.equal(cfg.port, 10000);
+  assert.equal(cfg.host, '0.0.0.0');
+  assert.equal(cfg.mongodbUri, null);
+  assert.ok(cfg.warnings.some((w) => /MONGODB_URI/.test(w)));
+});
+
+test('validateEnv warns when production still allows a localhost frontend origin', () => {
+  const cfg = validateEnv({
+    ...VALID_ENV,
+    CLIENT_URL: 'https://aara-kallan.vercel.app, http://localhost:5173',
+    NODE_ENV: 'production',
+  });
+  assert.ok(cfg.warnings.some((w) => /CORS/.test(w)));
 });
 
 test('validateEnv rejects invalid PORT, CLIENT_URL, MONGODB_URI, and NODE_ENV', () => {

@@ -9,9 +9,14 @@ export function getSocket() {
   if (!socketInstance) {
     socketInstance = io(SOCKET_URL || undefined, {
       autoConnect: true,
+      // WebSocket first, long polling as fallback for restrictive networks/proxies.
+      transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: 10,
       reconnectionDelay: 800,
+      reconnectionDelayMax: 5000,
+      // A PaaS instance that slept must not leave the page hanging forever.
+      timeout: 20000,
     });
   }
   return socketInstance;
