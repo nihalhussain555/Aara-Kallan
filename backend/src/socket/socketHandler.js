@@ -1,5 +1,6 @@
 import {
   GAME_PHASES,
+  MIN_PLAYERS,
   ROLE_META,
 } from '../game/constants.js';
 import {
@@ -29,6 +30,7 @@ import {
   getBotQuip,
 } from '../game/aiEngine.js';
 import crypto from 'node:crypto';
+import { attachVoiceHandlers } from './voiceHandlers.js';
 
 export function registerSocketHandlers(io, roomManager) {
   function emitRoomState(room, extraEventName = null, extraPayloadFn = null) {
@@ -412,6 +414,19 @@ export function registerSocketHandlers(io, roomManager) {
   }
 
   function startRound(room, roundNumber) {
+    if (room.players.length < MIN_PLAYERS) {
+      // A mid-game exit can leave the room below the playable minimum. createNewRound
+      // rejects that, and this runs from the phase watchdog where a throw would take the
+      // whole server down, so close the match instead.
+      pushEvent(room, 'Not enough players remain to deal the next round. Match ended.', 'system');
+      room.status = 'GAME_OVER';
+      if (room.roundState) {
+        room.roundState.phase = GAME_PHASES.GAME_OVER;
+        room.roundState.phaseDeadline = null;
+      }
+      emitRoomState(room);
+      return;
+    }
     roomManager.clearRoomTimers(room);
     room.status = 'IN_GAME';
     room.roundState = createNewRound(room.players, roundNumber, room.settings);
@@ -445,7 +460,10 @@ export function registerSocketHandlers(io, roomManager) {
   }, 2000);
   if (typeof timeSyncInterval.unref === 'function') timeSyncInterval.unref();
 
-  io.on('connection', (socket) => {    socket.on('create_room', (payload = {}, ack) => {
+  io.on('connection', (socket) => {
+    attachVoiceHandlers({ socket, io, roomManager, emitRoomState });
+
+    socket.on('create_room', (payload = {}, ack) => {
       const result = roomManager.createRoom({
         playerName: payload.playerName,
         avatar: payload.avatar,

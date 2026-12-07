@@ -686,3 +686,75 @@ test('Expired Police and Mantri turns are settled by the server watchdog, not st
     server.close();
   }
 });
+
+test('A mid-game exit below the player minimum ends the match instead of killing the room', async () => {
+  const { server, roomManager } = createAppServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const url = `http://127.0.0.1:${port}`;
+
+  const sockets = Array.from({ length: 4 }, () =>
+    ioc(url, { transports: ['websocket'], forceNew: true })
+  );
+  const watchers = sockets.map((s) => watchRoomStates(s));
+
+  try {
+    await Promise.all(sockets.map((s) => waitForEvent(s, 'connect')));
+    const createRes = await emitAck(sockets[0], 'create_room', {
+      playerName: 'Host',
+      avatar: 'crown',
+      mode: 'friends',
+      settings: { totalRounds: 2, phaseTimers: FAST_PHASE_TIMERS },
+    });
+    assert.equal(createRes.ok, true);
+    const code = createRes.roomCode;
+    const playerIds = [createRes.playerId];
+    for (let i = 1; i < 4; i += 1) {
+      const jr = await emitAck(sockets[i], 'join_room', {
+        roomCode: code,
+        playerName: `Guest${i}`,
+        avatar: 'lotus',
+      });
+      assert.equal(jr.ok, true);
+      playerIds.push(jr.playerId);
+      await emitAck(sockets[i], 'player_ready', { ready: true });
+    }
+
+    const rolePromises = sockets.map((s) => waitForEvent(s, 'role_assignment'));
+    assert.equal((await emitAck(sockets[0], 'start_game', {})).ok, true);
+    const assigned = await Promise.all(rolePromises);
+    const idxOf = (role) => assigned.findIndex((a) => a.role === role);
+    const kallanId = playerIds[idxOf(ROLES.KALLAN)];
+
+    await watchers[0].waitForState((r) => r.roundState?.phase === GAME_PHASES.RAJA_REVEAL);
+    await emitAck(sockets[idxOf(ROLES.RAJA)], 'raja_ack', {});
+    await emitAck(sockets[idxOf(ROLES.MANTRI)], 'mantri_action', {});
+    await watchers[idxOf(ROLES.POLICE)].waitForState(
+      (r) => r.roundState?.phase === GAME_PHASES.POLICE_IDENTIFY
+    );
+    assert.equal(
+      (await emitAck(sockets[idxOf(ROLES.POLICE)], 'police_identify', { targetId: kallanId })).ok,
+      true
+    );
+
+    // Round 1 has resolved. While the results screen is up, a guest walks out, so the
+    // room is left with three players and round 2 cannot be dealt.
+    await watchers[0].waitForState((r) => r.roundState?.phase === GAME_PHASES.ROUND_RESULTS);
+    assert.equal((await emitAck(sockets[3], 'leave_room', {})).ok, true);
+
+    const gameOver = await watchers[0].waitForState(
+      (r) => r.status === 'GAME_OVER',
+      20000,
+      'GAME_OVER after the room dropped below four players'
+    );
+    assert.equal(gameOver.players.length, 3);
+    assert.equal(gameOver.roundState.roundNumber, 1);
+    assert.equal(gameOver.roundHistory.length, 1);
+  } finally {
+    sockets.forEach((s) => s.disconnect());
+    for (const c of [...roomManager.rooms.keys()]) {
+      roomManager.destroyRoom(c);
+    }
+    server.close();
+  }
+});

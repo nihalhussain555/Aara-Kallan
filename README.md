@@ -18,6 +18,10 @@ Aara Kallan is a real-time multiplayer and AI-powered browser adaptation of the 
   - Guest play with zero mandatory login.
   - Per-tab `sessionStorage` reconnection tokens (`reconnect` Socket.IO event) for seamless refresh/disconnect recovery.
   - Host migration if host disconnects mid-game, plus strict server turn and duplicate-action validation.
+- **Real-Time Voice Chat:**
+  - Opt-in room voice on the game screen: every human player can talk at the same time and hear every other human, in any phase and in both game modes. AI opponents are never part of the call.
+  - Peer-to-peer WebRTC audio mesh (up to 10 players), signalled through the existing Socket.IO room connection. Voice audio never touches the server and is never recorded or stored.
+  - Mic and speaker mute, incoming volume (remembered per browser), live speaking rings on avatars, and Connected/Connecting/Disconnected status, with readable messages for blocked or missing microphones.
 
 ---
 

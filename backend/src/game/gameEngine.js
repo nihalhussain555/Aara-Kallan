@@ -756,6 +756,9 @@ export function projectRoomForPlayer(room, viewerPlayerId) {
       score: room.scores[p.id] || 0,
       role: visibleRole,
       hasActed: rs ? rs.alibisSubmitted.includes(p.id) : false,
+      // Voice mesh membership. Bots never carry audio.
+      voiceEnabled: Boolean(!p.isBot && p.connected && p.voiceEnabled),
+      micMuted: Boolean(p.micMuted),
     };
   });
 
@@ -832,5 +835,12 @@ export function projectRoomForPlayer(room, viewerPlayerId) {
         ? computeStandings(room.players, room.roundHistory)
         : null,
     viewerId: viewerPlayerId,
+    myVoice: (() => {
+      const viewer = room.players.find((p) => p.id === viewerPlayerId);
+      return {
+        enabled: Boolean(viewer?.voiceEnabled && !viewer?.isBot),
+        micMuted: Boolean(viewer?.micMuted),
+      };
+    })(),
   };
 }

@@ -14,6 +14,8 @@ import {
   Sparkles,
   Loader2,
   MessageSquare,
+  Mic,
+  MicOff,
   Siren,
   ShieldCheck,
   X,
@@ -22,6 +24,8 @@ import AvatarBadge from '../components/AvatarBadge';
 import RoleCard, { RoleIllustration } from '../components/RoleCard';
 import ScoreboardPanel from '../components/ScoreboardPanel';
 import ConfirmDialog from '../components/ConfirmDialog';
+import VoicePanel from '../components/VoicePanel';
+import useVoiceChat from '../hooks/useVoiceChat';
 import { GAME_PHASES, PHASE_LABELS, ROLE_UI, TIMER_WARNING_SECONDS } from '../utils/constants';
 import {
   ALERT_WINDOW_SECONDS,
@@ -183,6 +187,16 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       clearTimeout(fxTimerRef.current);
     };
   }, []);
+
+  // Room voice chat: WebRTC mesh, signalled through the existing room socket.
+  const {
+    voice,
+    enable: enableVoice,
+    disable: disableVoice,
+    toggleMic: toggleVoiceMic,
+    toggleSpeaker: toggleVoiceSpeaker,
+    changeVolume: changeVoiceVolume,
+  } = useVoiceChat({ room, showToast });
 
   const phaseBanner = useMemo(() => {
     if (!rs) return { title: 'Preparing Round', subtitle: 'Shuffling the royal chits...' };
@@ -429,6 +443,18 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left/Center Arena */}
         <div className="lg:col-span-8 space-y-6">
+          {/* Mobile keeps the mic controls within reach at the top of the screen. */}
+          <div className="lg:hidden">
+            <VoicePanel
+              voice={voice}
+              onEnable={enableVoice}
+              onDisable={disableVoice}
+              onToggleMic={toggleVoiceMic}
+              onToggleSpeaker={toggleVoiceSpeaker}
+              onVolume={changeVoiceVolume}
+            />
+          </div>
+
           {/* Police Public Clue Banner */}
           {clue && (
             <div
@@ -490,7 +516,29 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   >
                     {/* Top Row */}
                     <div className="flex items-start justify-between gap-2">
-                      <AvatarBadge avatar={p.avatar} size="sm" isBot={p.isBot} />
+                      <span
+                        className={`relative rounded-2xl ${
+                          p.voiceEnabled && voice.speaking?.[p.id] ? 'animate-voice-speaking' : ''
+                        }`}
+                      >
+                        <AvatarBadge avatar={p.avatar} size="sm" isBot={p.isBot} />
+                        {!p.isBot && p.voiceEnabled && (
+                          <span
+                            title={p.micMuted ? 'Microphone muted' : 'Microphone live'}
+                            className={`absolute -bottom-1.5 -left-1.5 w-4.5 h-4.5 p-0.5 rounded-md border grid place-items-center ${
+                              p.micMuted
+                                ? 'bg-slate-900 border-white/15 text-slate-500'
+                                : 'bg-emerald-500/25 border-emerald-400/60 text-emerald-200'
+                            }`}
+                          >
+                            {p.micMuted ? (
+                              <MicOff className="w-3 h-3" />
+                            ) : (
+                              <Mic className="w-3 h-3" />
+                            )}
+                          </span>
+                        )}
+                      </span>
                       <div className="flex flex-col items-end gap-1">
                         <span className="font-display text-xs font-bold text-amber-300">
                           {p.score ?? 0} pts
@@ -824,8 +872,19 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
           )}
         </div>
 
-        {/* Right Sidebar: Scoreboard + Court Feed */}
+        {/* Right Sidebar: Voice + Scoreboard + Court Feed */}
         <div className="lg:col-span-4 space-y-5">
+          <div className="hidden lg:block">
+            <VoicePanel
+              voice={voice}
+              onEnable={enableVoice}
+              onDisable={disableVoice}
+              onToggleMic={toggleVoiceMic}
+              onToggleSpeaker={toggleVoiceSpeaker}
+              onVolume={changeVoiceVolume}
+            />
+          </div>
+
           <ScoreboardPanel
             players={players}
             roundHistory={room.roundHistory || []}

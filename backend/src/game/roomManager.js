@@ -70,6 +70,9 @@ export class RoomManager {
       connected: true,
       socketId,
       reconnectToken,
+      // Voice chat is opt-in per player; audio itself never passes through this server.
+      voiceEnabled: false,
+      micMuted: false,
     };
 
     const players = [hostPlayer];
@@ -165,6 +168,8 @@ export class RoomManager {
       connected: true,
       socketId,
       reconnectToken,
+      voiceEnabled: false,
+      micMuted: false,
     };
 
     room.players.push(player);
@@ -297,6 +302,10 @@ export class RoomManager {
     this.socketIndex.delete(socketId);
     player.connected = false;
     player.socketId = null;
+    // A dropped socket must leave the voice mesh immediately; the client re-enables
+    // voice itself once its session is back.
+    player.voiceEnabled = false;
+    player.micMuted = false;
 
     // Transfer host immediately if host disconnected mid-game so game doesn't stall
     if (room.hostId === player.id && room.status !== 'LOBBY') {

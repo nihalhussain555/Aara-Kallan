@@ -170,6 +170,31 @@
   animation: timerAlarm 0.9s ease-in-out infinite;
 }
 
+/* Voice chat: the seat currently speaking */
+@keyframes voiceSpeaking {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(52, 211, 153, 0);
+  }
+}
+
+.animate-voice-speaking {
+  border-radius: 1rem;
+  animation: voiceSpeaking 1s ease-out infinite;
+}
+
+/* Remote voice playback is inaudible to this tab's own speaker mix */
+.voice-remote-audio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Custom sleek scrollbar */
 ::-webkit-scrollbar {
   width: 7px;
