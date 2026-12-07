@@ -70,7 +70,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
   // Countdown alerts at every configured interval (5s by default), plus one expiry
   // notice per phase. Values come from the shared server deadline, so every player of
-  // a room is alerted on the same second, and a bucket counter keeps each value unique.
+  // a room is alerted on the same second, and the last alerted value keeps each one unique.
   // Remaining time is re-read from the deadline rather than taken from the countdown
   // state, which is still the previous phase's value on the render that swaps phases.
   useEffect(() => {
@@ -105,20 +105,20 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       ? Math.round((rs.phaseDeadline - rs.phaseStartedAt) / 1000)
       : ALERT_WINDOW_SECONDS;
     if (remaining > alertStartSeconds(duration, step)) return;
+    // Alert exactly on the boundary seconds (30, 25, 20, ...) so the notice always agrees
+    // with the clock the player is reading.
+    if (remaining % step !== 0) return;
 
-    const bucket = Math.floor(remaining / step);
-    const freshPhase = alertsRef.current?.key !== key;
-    if (!freshPhase && bucket >= alertsRef.current.bucket) return;
-    alertsRef.current = { key, bucket };
-    // An interval alert landing on the same second would hide the expiry notice.
-    if (freshPhase && announcedExpiry) return;
+    const alerted = alertsRef.current?.key === key ? alertsRef.current.remaining : null;
+    if (alerted !== null && remaining >= alerted) return;
+    alertsRef.current = { key, remaining };
+    // Showing both on the same tick would let the interval notice hide "Time's Up!".
+    if (announcedExpiry) return;
 
-    const alertRemaining = bucket * step;
-    if (alertRemaining <= 0) return; // joining a phase late only earns "Time's Up!"
-    const urgent = alertRemaining <= 5;
+    const urgent = remaining <= 5;
     soundFx.alertTick(urgent);
     showToast(
-      alertRemaining === 1 ? '1 second remaining!' : `${alertRemaining} seconds remaining!`,
+      remaining === 1 ? '1 second remaining!' : `${remaining} seconds remaining!`,
       urgent ? 'error' : 'warning'
     );
   }, [secondsLeft, rs?.phaseDeadline, rs?.phase, rs?.roundNumber, rs?.phaseStartedAt, showToast]);
