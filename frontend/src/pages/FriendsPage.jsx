@@ -139,7 +139,7 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
               maxLength={20}
               value={playerName}
               onChange={(e) => setPlayerName(e.target.value)}
-              placeholder="e.g., Arjun, Meera, Hari..."
+              placeholder="e.g :  Nihal ..."
               className="w-full px-4 py-3 rounded-xl bg-slate-950/80 border border-white/15 text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400 transition"
             />
           </div>
