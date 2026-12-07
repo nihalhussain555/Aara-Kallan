@@ -27,7 +27,7 @@ Aara Kallan is a real-time multiplayer and AI-powered browser adaptation of the 
 Aara Kallan/
 ├── package.json                 # Root scripts (dev, build, start, test, install:all)
 ├── README.md
-├── server/
+├── backend/
 │   ├── package.json
 │   ├── src/
 │   │   ├── index.js             # Express + Socket.IO server & static prod hosting
@@ -42,7 +42,7 @@ Aara Kallan/
 │       ├── gameEngine.test.js
 │       ├── aiEngine.test.js
 │       └── socketIntegration.test.js
-└── client/
+└── frontend/
     ├── package.json
     ├── index.html
     ├── vite.config.js           # Vite dev server + proxy for /socket.io and /api
