@@ -23,6 +23,11 @@ Aara Kallan is a real-time multiplayer and AI-powered browser adaptation of the 
   - Peer-to-peer WebRTC audio mesh (up to 10 players), signalled through the existing Socket.IO room connection. Voice audio never touches the server and is never recorded or stored.
   - Mic and speaker mute, incoming volume (remembered per browser), live speaking rings on avatars, and Connected/Connecting/Disconnected status, with readable messages for blocked or missing microphones.
 
+- **Installable PWA:** Add Aara Kallan to a phone or desktop home screen, launch it in a standalone
+  window with no browser chrome, and open the app shell offline (rules, cached pages, saved profile)
+  with honest messaging for the parts that need a connection. New versions are offered through an
+  in-app **Update Now** that never fires mid-match. See [Progressive Web App (PWA)](#progressive-web-app-pwa).
+
 ---
 
 ## Project Structure
@@ -52,30 +57,45 @@ Aara Kallan/
 │       └── socketIntegration.test.js
 └── frontend/
     ├── package.json
-    ├── vercel.json              # SPA rewrite + build/output settings for Vercel
+    ├── vercel.json              # SPA rewrite (SW/manifest/icon paths excluded) + cache headers
     ├── .env.example             # VITE_API_URL, VITE_SOCKET_URL
-    ├── index.html
-    ├── vite.config.js           # Vite dev server + proxy for /socket.io and /api
+    ├── index.html               # iOS/standalone meta + inline boot splash
+    ├── vite.config.js           # Vite dev/preview proxy + vite-plugin-pwa (manifest & Workbox)
+    ├── public/
+    │   ├── favicon.svg
+    │   └── icons/               # PWA app icons: 192, 512, maskable-512, apple-touch
     └── src/
-        ├── App.jsx              # Routing, Socket.IO sync & auto-reconnect
+        ├── App.jsx              # Routing, Socket.IO sync & auto-reconnect, offline awareness
         ├── index.css            # Royal mystery theme, Kasavu borders, 3D card flip
         ├── utils/
         │   ├── constants.js
+        │   ├── profile.js       # localStorage player name + avatar (survives offline re-open)
+        │   ├── pwa.js           # standalone / install / offline-message helpers
         │   ├── socket.js
         │   └── sound.js         # Web Audio API sound effects + mute toggle
+        ├── hooks/
+        │   ├── useInstallPrompt.js
+        │   ├── useNetworkStatus.js
+        │   └── useVoiceChat.js
         ├── components/
         │   ├── AvatarBadge.jsx
+        │   ├── ConfirmDialog.jsx
         │   ├── HowToPlayModal.jsx
         │   ├── Navbar.jsx
+        │   ├── PhaseTimerSelector.jsx
+        │   ├── PwaUpdateNotice.jsx  # SW registration + update / offline-ready banner
         │   ├── RoleCard.jsx
+        │   ├── RoundSelector.jsx
         │   ├── ScoreboardPanel.jsx
-        │   └── ToastNotification.jsx
+        │   ├── ToastNotification.jsx
+        │   └── VoicePanel.jsx
         └── pages/
             ├── HomePage.jsx
             ├── FriendsPage.jsx
             ├── PlayAIPage.jsx
             ├── LobbyPage.jsx
             ├── GamePage.jsx
+            ├── OfflinePage.jsx
             └── ResultsPage.jsx
 ```
 
@@ -135,6 +155,67 @@ With `NODE_ENV=development` the Express server also serves the built `frontend/d
 same port, which is handy for a one-port production preview. Set `SERVE_CLIENT_DIST=1` to force that
 mode on, or `SERVE_CLIENT_DIST=0` to switch it off; it is always off when `NODE_ENV=production`,
 because the deployed frontend lives on Vercel, not on the backend host.
+
+---
+
+## Progressive Web App (PWA)
+
+Aara Kallan is installable and partially playable offline. The game itself is untouched — the PWA
+layer only adds an app shell, an install path, and clear offline behaviour.
+
+**What is wired up**
+
+| Concern | Behaviour |
+| --- | --- |
+| Tooling | `vite-plugin-pwa` (Workbox `generateSW`, `registerType: 'prompt'`, `injectRegister: 'manual'`). `components/PwaUpdateNotice.jsx` owns registration through `useRegisterSW` from `virtual:pwa-register/react`, and `App.jsx` mounts it on every route. |
+| Manifest | `frontend/dist/manifest.webmanifest`, generated from `vite.config.js` — name `Aara Kallan — Catch the thief if you can!`, short name `Aara Kallan`, `display: standalone`, `start_url: /?source=pwa`, `scope: /`, theme/background `#050814`, plus "Play with Friends" and "Play with AI" shortcuts. |
+| Icons | `frontend/public/icons/` — `icon-192x192.png`, `icon-512x512.png`, `maskable-512x512.png`, `apple-touch-icon.png` (gold crown on navy, matching the navbar logo and favicon). |
+| Boot screen | Inline splash inside `#root` in `index.html`; React replaces it on mount, so installed launches show a branded screen instead of a blank page. iOS/standalone meta tags accompany it. |
+| Caching | Precached shell (JS/CSS/HTML/SVG/PNG/WOFF2/manifest), Google Fonts CSS stale-while-revalidate, font files cache-first, images stale-while-revalidate, SPA navigations fall back to `index.html`. |
+| Never cached | `/api/*`, `/socket.io/*`, `/health` — excluded from the navigation fallback, and no runtime route touches them. |
+| Install UI | `hooks/useInstallPrompt.js` + an Install button in the navbar, the home-page card, and the mobile drawer. Dismissing re-asks after 7 days. |
+| Offline UI | `hooks/useNetworkStatus.js` drives the navbar pill, a top banner, and the `/offline` page ("Still available" vs "Needs a connection"). Creating/joining rooms and starting an AI match refuse with an explicit message instead of hanging. |
+| Local prefs | `utils/profile.js` keeps the player name and avatar in `localStorage` (`aara_kallan_profile_v1`) so re-opening the app remembers you. |
+| Updates | A new version is detected on load and hourly; the banner offers **Update Now**. While `room.status === 'IN_GAME'` it says the update will apply after the match and the button stays disabled, because applying it reloads the page. |
+
+**Development note:** the service worker is deliberately **disabled in `vite dev`**
+(`devOptions.enabled: false`) because caching transformed modules serves stale code after every
+edit. Test install / offline / update behaviour against a production build only:
+
+```bash
+cd frontend
+npm run build      # emits dist/sw.js, dist/workbox-*.js, dist/manifest.webmanifest, dist/icons/
+npm run preview    # http://localhost:4173, proxying /api and /socket.io to the backend on :3001
+```
+
+`http://localhost` counts as a secure context, so no certificate is needed locally.
+
+**Production note:** a service worker requires HTTPS (already true on Vercel). `frontend/vercel.json`
+keeps `sw.js`, `workbox-*.js`, `manifest.webmanifest`, `icons/` and `favicon.svg` out of the SPA
+rewrite and gives `sw.js` a `max-age=0, must-revalidate` cache header so new deploys get noticed.
+
+**Testing checklist**
+
+1. **Install** — open the built app in Chrome (Android/desktop) and use the Install button or the
+   browser's own install icon; on iOS use Share → *Add to Home Screen* (iOS never fires
+   `beforeinstallprompt`). Verify the app opens standalone, without browser chrome.
+2. **Launch & navigate** — from the installed app, check `/`, `/friends`, `/ai`, the rules modal and a
+   room URL all route correctly, and the shortcuts appear on a long-press of the app icon.
+3. **Offline** — load the app once while online (the shell must be precached first), then switch the
+   network off (DevTools → Network → Offline, or airplane mode) and reload. The home page renders, the
+   offline banner shows, `/offline` explains what still works, and room actions return the clear
+   "needs an internet connection" message.
+4. **Transitions** — bring the network back: the pill turns green, `/offline` flips to "You are back
+   online", and room creation succeeds again.
+5. **Update** — deploy a new build and keep the old tab open. The banner appears on the next load or
+   within the hourly check. Start a match first to confirm the guard: the banner defers and
+   **Update Now** stays disabled until the match ends.
+6. **Regression** — play a full AI match and a two-player friends room; drop the network mid-room and
+   restore it to confirm Socket.IO reconnection still recovers the seat.
+
+**Known limits** — the offline shell needs one prior online visit before it is cached, the very first
+navigation of a fresh install is not yet SW-controlled (the Google Fonts stylesheet is captured from
+the second load on), and multiplayer, AI matchmaking and voice chat genuinely need a live connection.
 
 ## Deployment (Vercel frontend + Render backend)
 

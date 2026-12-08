@@ -11,11 +11,12 @@ import {
   Coins,
   ArrowRight,
   ChevronRight,
+  Download,
 } from 'lucide-react';
 import RoleCard from '../components/RoleCard';
 import { ROLES, ROLE_UI } from '../utils/constants';
 
-export default function HomePage() {
+export default function HomePage({ canInstall = false, onInstall }) {
   const [previewRole, setPreviewRole] = useState(ROLES.KALLAN);
   const [cardFlipped, setCardFlipped] = useState(true);
 
@@ -69,6 +70,31 @@ export default function HomePage() {
                 <ChevronRight className="w-4 h-4 shrink-0" />
               </Link>
             </div>
+
+            {canInstall && (
+              <div className="flex flex-col xs:flex-row xs:items-center gap-2.5 xs:gap-3.5 max-w-xl rounded-2xl bg-amber-400/[0.07] border border-amber-400/25 p-3 xs:p-3.5">
+                <span className="w-9 h-9 shrink-0 rounded-xl bg-amber-400/15 border border-amber-400/35 grid place-items-center">
+                  <Download className="w-4 h-4 text-amber-300" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] xs:text-sm font-bold text-amber-200">
+                    Install Aara Kallan
+                  </p>
+                  <p className="text-[11px] xs:text-xs text-slate-400 leading-snug">
+                    Keep it on your home screen or desktop for full-screen play, even on a weak
+                    connection.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onInstall}
+                  className="w-full xs:w-auto shrink-0 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 text-[13px] font-extrabold hover:brightness-110 active:scale-[0.99] transition cursor-pointer"
+                >
+                  <Download className="w-4 h-4 shrink-0" />
+                  Install
+                </button>
+              </div>
+            )}
 
             <div className="grid grid-cols-3 gap-2.5 xs:gap-4 pt-4 max-w-lg border-t border-white/10">
               <div className="min-w-0">

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   BrowserRouter,
+  Link,
   Navigate,
   Route,
   Routes,
@@ -10,16 +11,20 @@ import {
 import Navbar from './components/Navbar';
 import HowToPlayModal from './components/HowToPlayModal';
 import ToastNotification from './components/ToastNotification';
+import PwaUpdateNotice from './components/PwaUpdateNotice';
 import HomePage from './pages/HomePage';
 import FriendsPage from './pages/FriendsPage';
 import PlayAIPage from './pages/PlayAIPage';
 import LobbyPage from './pages/LobbyPage';
 import GamePage from './pages/GamePage';
 import ResultsPage from './pages/ResultsPage';
+import OfflinePage from './pages/OfflinePage';
 import { clearSession, emitAsync, getSocket, loadSession } from './utils/socket';
 import { syncServerTime } from './utils/serverClock';
 import { soundFx } from './utils/sound';
 import { getAlertSeconds, setAlertSeconds } from './utils/alertSettings';
+import useInstallPrompt from './hooks/useInstallPrompt';
+import useNetworkStatus from './hooks/useNetworkStatus';
 
 function AppShell() {
   const navigate = useNavigate();
@@ -31,6 +36,9 @@ function AppShell() {
   const [alertSeconds, setAlertSecondsState] = useState(getAlertSeconds());
   const [toast, setToast] = useState(null);
   const [reconnecting, setReconnecting] = useState(false);
+
+  const online = useNetworkStatus();
+  const install = useInstallPrompt();
 
   const showToast = useCallback((message, type = 'info') => {
     setToast({ id: Date.now(), message, type });
@@ -131,6 +139,14 @@ function AppShell() {
     syncRouteToRoom(room);
   }, [room, syncRouteToRoom]);
 
+  // A room route opened while offline can never load its state, so it goes to the
+  // offline page. A room already held in memory keeps its screen and reconnects.
+  useEffect(() => {
+    if (online || room) return;
+    if (!/^\/(lobby|game|results)\//.test(location.pathname)) return;
+    navigate('/offline', { replace: true });
+  }, [online, room, location.pathname, navigate]);
+
   const handleToggleMute = () => {
     const next = soundFx.toggleMute();
     setMuted(next);
@@ -149,7 +165,26 @@ function AppShell() {
         alertSeconds={alertSeconds}
         onAlertSecondsChange={handleAlertSecondsChange}
         activeRoom={room}
+        online={online}
+        canInstall={install.canInstall}
+        onInstall={install.promptInstall}
       />
+
+      <PwaUpdateNotice inActiveMatch={room?.status === 'IN_GAME'} />
+
+      {!online && (
+        <div className="border-b border-rose-400/30 bg-rose-600/20 text-rose-100">
+          <div className="max-w-7xl mx-auto px-3.5 xs:px-4 sm:px-6 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[12px] xs:text-[13px] font-semibold">
+            <span>You are offline. Rooms and AI matches need a connection.</span>
+            <Link
+              to="/offline"
+              className="underline underline-offset-2 decoration-rose-300/60 hover:text-white"
+            >
+              What still works
+            </Link>
+          </div>
+        </div>
+      )}
 
       {reconnecting && (
         <div className="bg-amber-500/15 border-b border-amber-400/30 text-amber-200 text-xs font-semibold text-center py-1.5">
@@ -159,7 +194,13 @@ function AppShell() {
 
       <main className="flex-1">
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route
+            path="/"
+            element={
+              <HomePage canInstall={install.canInstall} onInstall={install.promptInstall} />
+            }
+          />
+          <Route path="/offline" element={<OfflinePage />} />
           <Route
             path="/friends"
             element={<FriendsPage onRoomJoined={setRoom} showToast={showToast} />}

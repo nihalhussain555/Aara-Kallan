@@ -6,6 +6,8 @@ import PhaseTimerSelector from '../components/PhaseTimerSelector';
 import RoundSelector from '../components/RoundSelector';
 import { AVATAR_OPTIONS, DEFAULT_PHASE_TIMERS, SCORING_PRESETS } from '../utils/constants';
 import { emitAsync, saveSession } from '../utils/socket';
+import { getProfile, saveProfile } from '../utils/profile';
+import { OFFLINE_ACTION_MESSAGE } from '../utils/pwa';
 
 const DIFFICULTIES = [
   {
@@ -34,8 +36,8 @@ const DIFFICULTIES = [
 export default function PlayAIPage({ onRoomJoined, showToast }) {
   const navigate = useNavigate();
 
-  const [playerName, setPlayerName] = useState('');
-  const [avatar, setAvatar] = useState('tiger');
+  const [playerName, setPlayerName] = useState(() => getProfile().name);
+  const [avatar, setAvatar] = useState(() => getProfile().avatar || 'tiger');
   const [playerCount, setPlayerCount] = useState(4);
   const [difficulty, setDifficulty] = useState('medium');
   const [totalRounds, setTotalRounds] = useState(5);
@@ -55,6 +57,10 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
     }
     if (!roundsValid) {
       setErrorMsg(roundsError || 'Enter a valid round count between 1 and 50.');
+      return;
+    }
+    if (!navigator.onLine) {
+      setErrorMsg(OFFLINE_ACTION_MESSAGE);
       return;
     }
 
@@ -80,6 +86,7 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
       return;
     }
 
+    saveProfile({ name: playerName.trim(), avatar });
     saveSession({
       roomCode: createRes.roomCode,
       playerId: createRes.playerId,

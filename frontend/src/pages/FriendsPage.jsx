@@ -6,13 +6,15 @@ import PhaseTimerSelector from '../components/PhaseTimerSelector';
 import RoundSelector from '../components/RoundSelector';
 import { AVATAR_OPTIONS, DEFAULT_PHASE_TIMERS, SCORING_PRESETS } from '../utils/constants';
 import { emitAsync, saveSession } from '../utils/socket';
+import { getProfile, saveProfile } from '../utils/profile';
+import { OFFLINE_ACTION_MESSAGE } from '../utils/pwa';
 
 export default function FriendsPage({ onRoomJoined, showToast }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const [playerName, setPlayerName] = useState('');
-  const [avatar, setAvatar] = useState('crown');
+  const [playerName, setPlayerName] = useState(() => getProfile().name);
+  const [avatar, setAvatar] = useState(() => getProfile().avatar || 'crown');
   const [roomCode, setRoomCode] = useState(
     (searchParams.get('join') || '').toUpperCase().slice(0, 6)
   );
@@ -42,6 +44,10 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
       setErrorMsg(roundsError || 'Enter a valid round count between 1 and 50.');
       return;
     }
+    if (!navigator.onLine) {
+      setErrorMsg(OFFLINE_ACTION_MESSAGE);
+      return;
+    }
 
     setLoadingAction('create');
     const res = await emitAsync('create_room', {
@@ -61,6 +67,7 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
       return;
     }
 
+    saveProfile({ name: playerName.trim(), avatar });
     saveSession({
       roomCode: res.roomCode,
       playerId: res.playerId,
@@ -83,6 +90,10 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
       setErrorMsg('Enter a valid 6-character room code.');
       return;
     }
+    if (!navigator.onLine) {
+      setErrorMsg(OFFLINE_ACTION_MESSAGE);
+      return;
+    }
 
     setLoadingAction('join');
     const res = await emitAsync('join_room', {
@@ -97,6 +108,7 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
       return;
     }
 
+    saveProfile({ name: playerName.trim(), avatar });
     saveSession({
       roomCode: res.roomCode,
       playerId: res.playerId,

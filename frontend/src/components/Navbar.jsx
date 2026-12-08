@@ -5,6 +5,7 @@ import {
   BookOpen,
   Bot,
   Crown,
+  Download,
   Menu,
   Users,
   Volume2,
@@ -12,6 +13,8 @@ import {
   X,
   ArrowRight,
   Home,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
 import { ALERT_OPTIONS } from '../utils/alertSettings';
 
@@ -29,6 +32,9 @@ export default function Navbar({
   alertSeconds,
   onAlertSecondsChange,
   activeRoom,
+  online = true,
+  canInstall = false,
+  onInstall,
 }) {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -144,6 +150,30 @@ export default function Navbar({
 
           <button
             type="button"
+            onClick={onInstall}
+            hidden={!canInstall}
+            className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-bold hover:bg-amber-400/25 transition-colors cursor-pointer whitespace-nowrap"
+            title="Install Aara Kallan as an app"
+          >
+            <Download className="w-4 h-4 shrink-0" />
+            <span className="hidden xl:inline">Install app</span>
+          </button>
+
+          {/* Phones get the full-width offline banner instead, so the header stays clear. */}
+          <span
+            className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold whitespace-nowrap ${
+              online
+                ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                : 'border-rose-400/40 bg-rose-500/15 text-rose-200'
+            }`}
+            title={online ? 'Connected' : 'No internet connection'}
+          >
+            {online ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+            <span className="hidden xl:inline">{online ? 'Online' : 'Offline'}</span>
+          </span>
+
+          <button
+            type="button"
             onClick={onToggleMute}
             aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
             title={muted ? 'Sound Off' : 'Sound On'}
@@ -222,6 +252,22 @@ export default function Navbar({
                 </span>
                 How to Play
               </button>
+
+              {canInstall && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onInstall();
+                  }}
+                  className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-base font-semibold text-amber-200 bg-amber-400/10 border border-amber-400/35 hover:bg-amber-400/20 transition-colors cursor-pointer text-left"
+                >
+                  <span className="w-8 h-8 rounded-lg bg-amber-400/15 border border-amber-400/40 grid place-items-center shrink-0">
+                    <Download className="w-4 h-4 text-amber-300" />
+                  </span>
+                  Install app
+                </button>
+              )}
 
               <div className="pt-1.5 mt-1.5 border-t border-white/10 flex items-center justify-between gap-3 px-1">
                 <span className="flex items-center gap-2 text-sm font-semibold text-slate-300 min-w-0">
