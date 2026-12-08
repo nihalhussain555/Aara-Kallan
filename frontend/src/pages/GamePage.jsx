@@ -6,8 +6,6 @@ import {
   Clock,
   Search,
   ShieldAlert,
-  Eye,
-  EyeOff,
   CheckCircle2,
   ArrowRight,
   LogOut,
@@ -24,11 +22,12 @@ import {
 } from 'lucide-react';
 import AvatarBadge from '../components/AvatarBadge';
 import RoleCard, { RoleIllustration } from '../components/RoleCard';
+import ScratchCard from '../components/ScratchCard';
 import ScoreboardPanel from '../components/ScoreboardPanel';
 import ConfirmDialog from '../components/ConfirmDialog';
 import VoicePanel from '../components/VoicePanel';
 import useVoiceChat from '../hooks/useVoiceChat';
-import { GAME_PHASES, PHASE_LABELS, ROLE_UI, TIMER_WARNING_SECONDS } from '../utils/constants';
+import { GAME_PHASES, PHASE_LABELS, ROLE_UI, SCRATCH_REVEAL_AT, TIMER_WARNING_SECONDS } from '../utils/constants';
 import {
   ALERT_WINDOW_SECONDS,
   alertStartSeconds,
@@ -40,7 +39,6 @@ import { soundFx } from '../utils/sound';
 
 export default function GamePage({ room, onRoomCleared, showToast }) {
   const navigate = useNavigate();
-  const [cardVisible, setCardVisible] = useState(true);
   const [selectedTargetId, setSelectedTargetId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
@@ -134,7 +132,6 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     if (!rs) return;
     if (prevRoundRef.current !== rs.roundNumber) {
       prevRoundRef.current = rs.roundNumber;
-      setCardVisible(true);
       setSelectedTargetId(null);
       setConfirmIdentify(false);
       setIdentifyFx(null);
@@ -205,8 +202,10 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     switch (rs.phase) {
       case GAME_PHASES.ROLE_ASSIGNMENT:
         return {
-          title: 'Secret Chits Dealt',
-          subtitle: 'Inspect your secret role card. Keep it hidden from other players!',
+          title: rs.myRoleRevealed ? 'Your Chit Is Open' : 'Secret Chits Dealt',
+          subtitle: rs.myRoleRevealed
+            ? 'Read it well and keep your face straight — the court moves once everyone has scratched.'
+            : 'Scratch your foil chit to learn your role. Keep it hidden from other players!',
         };
       case GAME_PHASES.RAJA_REVEAL: {
         const raja = players.find((p) => p.id === rs.rajaId);
@@ -299,6 +298,17 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     const res = await emitAsync('raja_ack', {});
     setSubmitting(false);
     if (!res.ok) showToast(res.error || 'Failed to summon court.', 'error');
+  }
+
+  // The scratch itself is purely local: this only reports the sealed/unsealed flag so
+  // the server can hold the deal phase. The role never travels back up — it already
+  // lives on the server.
+  async function handleRoleRevealed() {
+    const res = await emitAsync('role_reveal', {});
+    // A chit scratched as the clock expired is legitimately refused; no need to alarm.
+    if (!res.ok && res.error !== 'No chit to scratch right now.') {
+      showToast(res.error || 'Could not report your reveal.', 'error');
+    }
   }
 
   function handlePoliceIdentify() {
@@ -700,36 +710,45 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
             }`}
           >
             <div className="md:col-span-5 flex flex-col items-center gap-2">
-              <RoleCard
-                role={rs.myRole}
-                revealed={cardVisible || isRevealedPhase}
-                hiddenLabel="Tap to Peek"
-                peekHint={cardVisible ? 'Tap to hide' : 'Tap to peek'}
-                onTogglePeek={() => setCardVisible((v) => !v)}
-              />
-              <button
-                type="button"
-                onClick={() => setCardVisible((v) => !v)}
-                className="btn-inline text-[13px] text-slate-400 hover:text-amber-300 cursor-pointer"
-              >
-                {cardVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                {cardVisible ? 'Hide Secret Card' : 'Peek at Secret Card'}
-              </button>
+              {dealPhase ? (
+                <ScratchCard
+                  key={`chit-${rs.roundNumber}`}
+                  role={rs.myRole}
+                  revealAt={SCRATCH_REVEAL_AT}
+                  initialRevealed={rs.myRoleRevealed}
+                  onRevealed={handleRoleRevealed}
+                />
+              ) : (
+                <RoleCard role={rs.myRole} revealed hiddenLabel="Secret Chit" />
+              )}
+              {dealPhase && (
+                <p className="text-[11px] uppercase tracking-[0.18em] font-bold text-slate-400">
+                  {rs.roleRevealCount || 0} / {rs.roleRevealRequired || players.length} chits opened
+                </p>
+              )}
             </div>
 
             <div className="md:col-span-7 space-y-4 min-w-0">
               <div className="space-y-1">
                 <span className="text-[11px] font-bold uppercase tracking-widest text-amber-300">
-                  Your Role & Action
+                  {dealPhase && !rs.myRoleRevealed ? 'Your Role' : 'Your Role & Action'}
                 </span>
                 <h3 className="font-display t-card font-bold text-white flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span>{rs.myRoleMeta?.name || 'Player'}</span>
-                  <span className="font-ml text-base text-amber-300">
-                    {rs.myRoleMeta?.malayalam}
-                  </span>
+                  {dealPhase && !rs.myRoleRevealed ? (
+                    <span className="font-ml text-lg text-amber-200/80">മുദ്രയിലുള്ള ചീത്ത്</span>
+                  ) : (
+                    <>
+                      <span>{rs.myRoleMeta?.name || 'Player'}</span>
+                      <span className="font-ml text-base text-amber-300">
+                        {rs.myRoleMeta?.malayalam}
+                      </span>
+                    </>
+                  )}
                 </h3>
                 <p className="text-[13px] sm:text-sm text-slate-300 leading-relaxed">
-                  {rs.myRoleMeta?.description}
+                  {dealPhase && !rs.myRoleRevealed
+                    ? 'Sealed under silver foil. Scratch the card above to find out whether you are the Raja, Mantri, Police, Kallan or a plain Praja.'
+                    : rs.myRoleMeta?.description}
                 </p>
               </div>
 

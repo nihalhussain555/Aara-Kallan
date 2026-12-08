@@ -3,6 +3,7 @@ import { ChevronDown, Timer } from 'lucide-react';
 import { PHASE_TIMER_LIMITS } from '../utils/constants';
 
 const DEFAULT_KEYS = [
+  'roleAssignmentSeconds',
   'courtActionSeconds',
   'policeIdentifySeconds',
   'mantriGuessSeconds',

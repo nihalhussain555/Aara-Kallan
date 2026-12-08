@@ -120,7 +120,9 @@ export function phaseTimerMs(settings, phase) {
   if (phase === GAME_PHASES.MANTRI_GUESS) {
     return (settings?.turnTimerSeconds || DEFAULT_SETTINGS.turnTimerSeconds) * 1000;
   }
-  if (phase === GAME_PHASES.ROLE_ASSIGNMENT) return 3000;
+  if (phase === GAME_PHASES.ROLE_ASSIGNMENT) {
+    return PHASE_TIMER_LIMITS.roleAssignmentSeconds.default * 1000;
+  }
   if (phase === GAME_PHASES.RAJA_REVEAL) return 8000;
   if (phase === GAME_PHASES.REVEAL_ROLES) return 4500;
   return ROUND_RESULTS_AUTO_NEXT_MS;
@@ -172,6 +174,10 @@ export function createNewRound(players, roundNumber, settings) {
     policeId,
     kallanId,
     rajaAcknowledged: false,
+    // Players who have physically scratched their chit open this round. The deal
+    // phase holds until this list covers everyone.
+    roleRevealedBy: [],
+    roleRevealGraceUsed: false,
     policeAction: {
       done: false,
       targetId: null,
@@ -194,13 +200,31 @@ export function createNewRound(players, roundNumber, settings) {
     events: [
       {
         id: `evt-${now}-deal`,
-        text: `Round ${roundNumber} begun! Secret royal chits have been dealt.`,
+        text: `Round ${roundNumber} begun! Secret royal chits have been dealt — scratch yours to learn your role.`,
         type: 'system',
         timestamp: now,
       },
     ],
   };
   return roundState;
+}
+
+/**
+ * Records that a player scratched their own chit open. Idempotent, so a refresh or a
+ * second tap never re-deals the role or re-opens the round.
+ */
+export function markRoleRevealed(roundState, playerId) {
+  if (!roundState || !playerId) return { ok: false, changed: false };
+  if (!Array.isArray(roundState.roleRevealedBy)) roundState.roleRevealedBy = [];
+  if (roundState.roleRevealedBy.includes(playerId)) return { ok: true, changed: false };
+  roundState.roleRevealedBy.push(playerId);
+  return { ok: true, changed: true };
+}
+
+/** Ids of everyone still holding an unscratched chit. */
+export function pendingRoleReveals(roundState, players) {
+  const revealed = roundState?.roleRevealedBy || [];
+  return players.filter((p) => !revealed.includes(p.id)).map((p) => p.id);
 }
 
 export function advanceToRajaReveal(roundState, settings) {
@@ -756,6 +780,8 @@ export function projectRoomForPlayer(room, viewerPlayerId) {
       score: room.scores[p.id] || 0,
       role: visibleRole,
       hasActed: rs ? rs.alibisSubmitted.includes(p.id) : false,
+      // Only the fact that the chit was opened is public — never which role it held.
+      roleRevealed: Boolean(rs?.roleRevealedBy?.includes(p.id)),
       // Voice mesh membership. Bots never carry audio.
       voiceEnabled: Boolean(!p.isBot && p.connected && p.voiceEnabled),
       micMuted: Boolean(p.micMuted),
@@ -775,6 +801,9 @@ export function projectRoomForPlayer(room, viewerPlayerId) {
       rajaAcknowledged: rs.rajaAcknowledged,
       myRole: rs.rolesByPlayerId[viewerPlayerId] || null,
       myRoleMeta: ROLE_META[rs.rolesByPlayerId[viewerPlayerId]] || null,
+      myRoleRevealed: Boolean(rs.roleRevealedBy?.includes(viewerPlayerId)),
+      roleRevealCount: rs.roleRevealedBy?.length || 0,
+      roleRevealRequired: room.players.length,
       policeDone: rs.policeAction.done,
       mantriDone: rs.mantriAction.done,
       policeClue: rs.policeAction.publicClue,

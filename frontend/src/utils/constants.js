@@ -26,7 +26,7 @@ export const GAME_PHASES = {
 export const TIMER_WARNING_SECONDS = 10;
 
 export const PHASE_TIMER_LIMITS = {
-  roleAssignmentSeconds: { min: 2, max: 15, default: 4, label: 'Role Deal' },
+  roleAssignmentSeconds: { min: 8, max: 30, default: 15, label: 'Chit Scratch' },
   rajaRevealSeconds: { min: 4, max: 30, default: 10, label: 'Raja Summon' },
   courtActionSeconds: { min: 8, max: 60, default: 15, label: 'Court Actions' },
   policeIdentifySeconds: { min: 8, max: 90, default: 25, label: 'Police Identify' },
@@ -37,6 +37,12 @@ export const PHASE_TIMER_LIMITS = {
 
 /** Host-facing presets for the two timers that gate a player's decision. */
 export const TIMER_CHOICES = [15, 25, 35, 45, 60];
+
+/**
+ * How much of the foil has to be ground away before a chit springs open (0–1).
+ * Purely a feel parameter: the server only ever learns that the card was opened.
+ */
+export const SCRATCH_REVEAL_AT = 0.6;
 
 export const DEFAULT_PHASE_TIMERS = Object.fromEntries(
   Object.entries(PHASE_TIMER_LIMITS).map(([k, v]) => [k, v.default])

@@ -66,6 +66,48 @@ export function RoleIllustration({ role, className = 'w-20 h-20' }) {
   }
 }
 
+/**
+ * The revealed side of a role card. Exported on its own so the scratch card can
+ * print the very same artwork under its foil.
+ */
+export function RoleCardFace({ role, compact = false, className = 'absolute inset-0' }) {
+  const ui = ROLE_UI[role] || ROLE_UI.PRAJA;
+
+  return (
+    <div
+      className={`${className} rounded-2xl border ${ui.border} bg-gradient-to-br ${ui.gradient} p-4 shadow-2xl flex flex-col items-center justify-between overflow-hidden`}
+    >
+      <div className="w-full flex items-center justify-between text-[10px] uppercase tracking-widest font-bold">
+        <span className={`px-2 py-0.5 rounded-full border ${ui.badge}`}>{ui.name}</span>
+        <span className="font-ml text-amber-200/90 font-semibold">{ui.malayalam}</span>
+      </div>
+
+      <div className="flex flex-col items-center text-center my-auto">
+        <RoleIllustration
+          role={role}
+          className={`role-art ${compact ? 'w-14 h-14' : 'w-24 h-24 animate-float-slow'}`}
+        />
+        <h3 className={`font-display font-bold text-white tracking-wide ${compact ? 'text-base mt-1' : 'text-xl sm:text-2xl mt-2'}`}>
+          {ui.name}
+        </h3>
+        {!compact && (
+          <>
+            <p className="text-xs font-semibold text-amber-300/90 mt-0.5">{ui.subtitle}</p>
+            <p className="text-xs text-slate-300 mt-2.5 leading-relaxed line-clamp-3">
+              {ui.description}
+            </p>
+          </>
+        )}
+      </div>
+
+      <div className="w-full pt-2 border-t border-white/10 flex items-center justify-between text-[11px]">
+        <span className="text-slate-400">Reward</span>
+        <span className="font-semibold text-amber-300">{ui.pointsLabel}</span>
+      </div>
+    </div>
+  );
+}
+
 export default function RoleCard({
   role,
   revealed = false,
@@ -74,8 +116,6 @@ export default function RoleCard({
   peekHint,
   compact = false,
 }) {
-  const ui = ROLE_UI[role] || ROLE_UI.PRAJA;
-
   return (
     <div
       onClick={onTogglePeek}
@@ -109,37 +149,11 @@ export default function RoleCard({
         </div>
 
         {/* Card Front (Revealed Role) */}
-        <div
-          className={`absolute inset-0 backface-hidden rotate-y-180 rounded-2xl border ${ui.border} bg-gradient-to-br ${ui.gradient} p-4 shadow-2xl flex flex-col items-center justify-between overflow-hidden`}
-        >
-          <div className="w-full flex items-center justify-between text-[10px] uppercase tracking-widest font-bold">
-            <span className={`px-2 py-0.5 rounded-full border ${ui.badge}`}>{ui.name}</span>
-            <span className="font-ml text-amber-200/90 font-semibold">{ui.malayalam}</span>
-          </div>
-
-          <div className="flex flex-col items-center text-center my-auto">
-            <RoleIllustration
-              role={role}
-              className={`role-art ${compact ? 'w-14 h-14' : 'w-24 h-24 animate-float-slow'}`}
-            />
-            <h3 className={`font-display font-bold text-white tracking-wide ${compact ? 'text-base mt-1' : 'text-xl sm:text-2xl mt-2'}`}>
-              {ui.name}
-            </h3>
-            {!compact && (
-              <>
-                <p className="text-xs font-semibold text-amber-300/90 mt-0.5">{ui.subtitle}</p>
-                <p className="text-xs text-slate-300 mt-2.5 leading-relaxed line-clamp-3">
-                  {ui.description}
-                </p>
-              </>
-            )}
-          </div>
-
-          <div className="w-full pt-2 border-t border-white/10 flex items-center justify-between text-[11px]">
-            <span className="text-slate-400">Reward</span>
-            <span className="font-semibold text-amber-300">{ui.pointsLabel}</span>
-          </div>
-        </div>
+        <RoleCardFace
+          role={role}
+          compact={compact}
+          className="absolute inset-0 backface-hidden rotate-y-180"
+        />
       </div>
     </div>
   );

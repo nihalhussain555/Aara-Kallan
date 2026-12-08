@@ -3,6 +3,7 @@ const MUTE_KEY = 'aara_kallan_muted';
 class SoundEffects {
   constructor() {
     this.ctx = null;
+    this.scratchBuffer = null;
     try {
       this.muted = localStorage.getItem(MUTE_KEY) === 'true';
     } catch {
@@ -52,6 +53,48 @@ class SoundEffects {
   cardFlip() {
     this.playTone(440, 0.09, 'sine', 0.06, 0);
     this.playTone(660, 0.12, 'triangle', 0.06, 0.05);
+  }
+
+  /** One second of decaying white noise, reused for every scratch stroke. */
+  getScratchBuffer(ctx) {
+    if (!this.scratchBuffer) {
+      const length = Math.ceil(ctx.sampleRate * 0.5);
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i += 1) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+      }
+      this.scratchBuffer = buffer;
+    }
+    return this.scratchBuffer;
+  }
+
+  /** Foil-on-cardboard rasp. Called on a throttle while a stroke is moving. */
+  scratch() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.getScratchBuffer(ctx);
+    src.playbackRate.value = 0.85 + Math.random() * 0.4;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1400 + Math.random() * 1200;
+    filter.Q.value = 0.7;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.035, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + 0.14);
+  }
+
+  roleReveal() {
+    this.playTone(523.25, 0.12, 'triangle', 0.08, 0);
+    this.playTone(783.99, 0.14, 'triangle', 0.08, 0.1);
+    this.playTone(1046.5, 0.3, 'sine', 0.07, 0.22);
   }
 
   rajaHorn() {

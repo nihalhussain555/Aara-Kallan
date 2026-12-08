@@ -34,7 +34,7 @@ export default function HowToPlayModal({ open, onClose }) {
         </div>
         <p className="text-sm text-slate-300 mb-6">
           A modern online adaptation of the beloved Malayalam parlor game <strong>Kallan Police</strong>.
-          Each round deals secret royal chits. Only you can see your card until the grand reveal!
+          Each round deals a secret foiled chit. Scratch it open yourself — only you see your role until the grand reveal!
         </p>
 
         <div className="space-y-4 mb-6">
@@ -74,7 +74,7 @@ export default function HowToPlayModal({ open, onClose }) {
           </h3>
           <ol className="space-y-2 text-sm text-slate-300 list-decimal list-inside">
             <li>
-              <strong className="text-white">Deal Secret Chits:</strong> Every player receives a private role card (4 players = 4 core roles; 5–10 players add Praja citizens).
+              <strong className="text-white">Scratch Your Secret Chit:</strong> Every player is dealt a foiled role card. Scratch the silver coating with your finger or mouse — once enough of it is gone the chit opens and shows your role (4 players = 4 core roles; 5–10 players add Praja citizens). The court waits until everyone has scratched theirs.
             </li>
             <li>
               <strong className="text-white">Raja Takes the Throne:</strong> The Raja is revealed first and summons the court.

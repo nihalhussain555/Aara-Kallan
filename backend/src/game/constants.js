@@ -131,7 +131,9 @@ export const ROUND_RESULTS_AUTO_NEXT_MS = 5000;
  * so existing lobbies and invites stay valid.
  */
 export const PHASE_TIMER_LIMITS = {
-  roleAssignmentSeconds: { min: 2, max: 15, default: 4 },
+  // The deal window is how long players get to scratch their chit, so it stays wide
+  // and generous; the phase still ends early the moment everyone has revealed.
+  roleAssignmentSeconds: { min: 8, max: 30, default: 15 },
   rajaRevealSeconds: { min: 4, max: 30, default: 10 },
   courtActionSeconds: { min: 8, max: 60, default: 15 },
   policeIdentifySeconds: { min: 8, max: 90, default: 25 },

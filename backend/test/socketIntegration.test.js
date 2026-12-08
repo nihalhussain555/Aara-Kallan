@@ -6,7 +6,7 @@ import { GAME_PHASES, ROLES, DEFAULT_SCORING } from '../src/game/constants.js';
 
 /** Short but valid server-side phase durations so rounds resolve quickly. */
 const FAST_PHASE_TIMERS = {
-  roleAssignmentSeconds: 2,
+  roleAssignmentSeconds: 8,
   rajaRevealSeconds: 4,
   courtActionSeconds: 20,
   policeIdentifySeconds: 8,
@@ -79,6 +79,23 @@ function watchRoomStates(socket) {
   };
 }
 
+/**
+ * A real player scratches their chit during the deal phase, and the phase holds until
+ * everyone has. Tests that are not about the scratch gate open their card the moment the
+ * deal appears so rounds keep moving at their old pace.
+ */
+function autoScratch(socket) {
+  let lastDeal = null;
+  socket.on('room_state', (room) => {
+    const rs = room?.roundState;
+    if (!rs || rs.phase !== GAME_PHASES.ROLE_ASSIGNMENT) return;
+    const key = `${room.code}:${rs.roundNumber}`;
+    if (lastDeal === key) return;
+    lastDeal = key;
+    setTimeout(() => socket.emit('role_reveal', {}, () => {}), 60);
+  });
+}
+
 test('Full 4-player Socket.IO multiplayer lifecycle & reconnection', async () => {
   const { server, roomManager } = createAppServer();
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -88,6 +105,7 @@ test('Full 4-player Socket.IO multiplayer lifecycle & reconnection', async () =>
   const sockets = Array.from({ length: 4 }, () =>
     ioc(url, { transports: ['websocket'], forceNew: true })
   );
+  sockets.forEach(autoScratch);
   const watchers = sockets.map((s) => watchRoomStates(s));
 
   try {
@@ -188,6 +206,7 @@ test('Full 4-player Socket.IO multiplayer lifecycle & reconnection', async () =>
     // 10. Test disconnect + reconnect mid-game for Kallan (timer must NOT restart)
     sockets[kallanSession.idx].disconnect();
     const reconnectedSocket = ioc(url, { transports: ['websocket'], forceNew: true });
+    autoScratch(reconnectedSocket);
     watchers[kallanSession.idx] = watchRoomStates(reconnectedSocket);
     await waitForEvent(reconnectedSocket, 'connect');
     const reconRes = await emitAck(reconnectedSocket, 'reconnect', {
@@ -296,6 +315,7 @@ test('AI mode 6-player match completes a full round cleanly', async () => {
   const { port } = server.address();
   const url = `http://127.0.0.1:${port}`;
   const client = ioc(url, { transports: ['websocket'], forceNew: true });
+  autoScratch(client);
   const watcher = watchRoomStates(client);
 
   try {
@@ -397,6 +417,7 @@ test('Custom rounds: validation, mid-game lock, auto-progression, cumulative sco
   const sockets = Array.from({ length: 4 }, () =>
     ioc(url, { transports: ['websocket'], forceNew: true })
   );
+  sockets.forEach(autoScratch);
   const watchers = sockets.map((s) => watchRoomStates(s));
 
   try {
@@ -593,6 +614,7 @@ test('Expired Police and Mantri turns are settled by the server watchdog, not st
   const sockets = Array.from({ length: 4 }, () =>
     ioc(url, { transports: ['websocket'], forceNew: true })
   );
+  sockets.forEach(autoScratch);
   const watchers = sockets.map((s) => watchRoomStates(s));
 
   try {
@@ -696,6 +718,7 @@ test('A mid-game exit below the player minimum ends the match instead of killing
   const sockets = Array.from({ length: 4 }, () =>
     ioc(url, { transports: ['websocket'], forceNew: true })
   );
+  sockets.forEach(autoScratch);
   const watchers = sockets.map((s) => watchRoomStates(s));
 
   try {
@@ -752,6 +775,163 @@ test('A mid-game exit below the player minimum ends the match instead of killing
     assert.equal(gameOver.roundHistory.length, 1);
   } finally {
     sockets.forEach((s) => s.disconnect());
+    for (const c of [...roomManager.rooms.keys()]) {
+      roomManager.destroyRoom(c);
+    }
+    server.close();
+  }
+});
+
+/** Four connected, ready sockets in a started room. No automatic scratching. */
+async function dealRoom(url, count = 4) {
+  const sockets = Array.from({ length: count }, () =>
+    ioc(url, { transports: ['websocket'], forceNew: true })
+  );
+  const watchers = sockets.map((s) => watchRoomStates(s));
+  await Promise.all(sockets.map((s) => waitForEvent(s, 'connect')));
+
+  const createRes = await emitAck(sockets[0], 'create_room', {
+    playerName: 'Host',
+    avatar: 'crown',
+    mode: 'friends',
+    settings: { totalRounds: 1, phaseTimers: FAST_PHASE_TIMERS },
+  });
+  const code = createRes.roomCode;
+  const ids = [createRes.playerId];
+  const tokens = [createRes.reconnectToken];
+  for (let i = 1; i < count; i += 1) {
+    const jr = await emitAck(sockets[i], 'join_room', {
+      roomCode: code,
+      playerName: `Guest${i}`,
+      avatar: 'tiger',
+    });
+    ids.push(jr.playerId);
+    tokens.push(jr.reconnectToken);
+    await emitAck(sockets[i], 'player_ready', { ready: true });
+  }
+  await emitAck(sockets[0], 'player_ready', { ready: true });
+
+  const assigned = Promise.all(sockets.map((s) => waitForEvent(s, 'role_assignment')));
+  assert.equal((await emitAck(sockets[0], 'start_game', {})).ok, true);
+  const roles = (await assigned).map((a) => a.role);
+
+  return { sockets, watchers, code, ids, tokens, roles };
+}
+
+test('the deal phase holds until every chit is scratched, then ends early', async () => {
+  const { server, roomManager } = createAppServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const url = `http://127.0.0.1:${port}`;
+  let session = null;
+
+  try {
+    session = await dealRoom(url);
+    const { sockets, watchers, ids } = session;
+    const startedAt = Date.now();
+
+    // Every role was dealt by the server, one per player, all different.
+    assert.equal(new Set(session.roles).size, 4);
+
+    // Nobody scratches: the deal is still open long after the old fixed 3 seconds.
+    await new Promise((r) => setTimeout(r, 1200));
+    const held = watchers[0].waitForState(
+      (r) => r.roundState?.phase === GAME_PHASES.ROLE_ASSIGNMENT && r.roundState?.roleRevealCount === 0,
+      3000,
+      'deal phase with nothing revealed'
+    );
+    assert.equal((await held).roundState.roleRevealRequired, 4);
+
+    // Three chits open; the court still waits for the last player.
+    for (let i = 0; i < 3; i += 1) {
+      assert.equal((await emitAck(sockets[i], 'role_reveal', {})).ok, true);
+    }
+    const three = await watchers[3].waitForState(
+      (r) => r.roundState?.roleRevealCount === 3,
+      4000,
+      'three reveals broadcast'
+    );
+    assert.equal(three.roundState.phase, GAME_PHASES.ROLE_ASSIGNMENT);
+    assert.equal(three.roundState.myRoleRevealed, false);
+    // Only the opened-sealed flag travels — no other player's role is in the payload.
+    for (const p of three.players) {
+      if (p.id !== three.viewerId) assert.equal(p.role, null);
+    }
+
+    // Repeating the reveal is harmless and never re-deals the role.
+    assert.equal(three.roundState.myRole, session.roles[3]);
+    assert.equal((await emitAck(sockets[0], 'role_reveal', {})).ok, true);
+
+    // The last player scratches and the phase closes on the reveal, not the timer.
+    assert.equal((await emitAck(sockets[3], 'role_reveal', {})).ok, true);
+    const raja = await watchers[0].waitForState(
+      (r) => r.roundState?.phase === GAME_PHASES.RAJA_REVEAL,
+      6000,
+      'RAJA_REVEAL right after the last reveal'
+    );
+    const elapsed = Date.now() - startedAt;
+    assert.ok(elapsed < 7000, `deal phase waited ${elapsed}ms instead of ending on the reveals`);
+    assert.equal(raja.roundState.roleRevealCount, 4);
+
+    // A refresh mid-match must not re-deal: the seat comes back with the same role
+    // and the chit already open.
+    const guestId = ids[1];
+    const guestToken = session.tokens[1];
+    sockets[1].disconnect();
+    const guestAgain = ioc(url, { transports: ['websocket'], forceNew: true });
+    session.sockets[1] = guestAgain;
+    await waitForEvent(guestAgain, 'connect');
+    const recon = await emitAck(guestAgain, 'reconnect', {
+      roomCode: session.code,
+      playerId: guestId,
+      reconnectToken: guestToken,
+    });
+    assert.equal(recon.ok, true);
+    assert.equal(recon.room.roundState.myRole, session.roles[1]);
+    assert.equal(recon.room.roundState.myRoleRevealed, true);
+  } finally {
+    if (session) session.sockets.forEach((s) => s.disconnect());
+    for (const c of [...roomManager.rooms.keys()]) {
+      roomManager.destroyRoom(c);
+    }
+    server.close();
+  }
+});
+
+test('a sealed chit buys one bounded extension, then the court moves on anyway', async () => {
+  const { server, roomManager } = createAppServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const url = `http://127.0.0.1:${port}`;
+  let session = null;
+
+  try {
+    session = await dealRoom(url);
+    const { sockets, watchers } = session;
+    for (let i = 0; i < 3; i += 1) {
+      assert.equal((await emitAck(sockets[i], 'role_reveal', {})).ok, true);
+    }
+
+    // sockets[3] never scratches: the deal timer expires, the room is told to wait...
+    const waiting = await watchers[0].waitForState(
+      (r) =>
+        r.roundState?.phase === GAME_PHASES.ROLE_ASSIGNMENT &&
+        r.roundState?.events?.some((e) => /scratch their chit/.test(e.text)),
+      12000,
+      'grace notice for the sealed chit'
+    );
+    assert.equal(waiting.roundState.roleRevealCount, 3);
+
+    // ...and when the grace runs out the match is not stranded.
+    const raja = await watchers[0].waitForState(
+      (r) => r.roundState?.phase === GAME_PHASES.RAJA_REVEAL,
+      15000,
+      'forced advance out of the deal phase'
+    );
+    assert.equal(raja.roundState.roleRevealCount, 4);
+    assert.equal(raja.players.length, 4);
+  } finally {
+    if (session) session.sockets.forEach((s) => s.disconnect());
     for (const c of [...roomManager.rooms.keys()]) {
       roomManager.destroyRoom(c);
     }

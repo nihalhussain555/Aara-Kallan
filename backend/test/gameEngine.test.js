@@ -8,6 +8,8 @@ import {
   buildRoleDeck,
   createNewRound,
   expirePoliceIdentification,
+  markRoleRevealed,
+  pendingRoleReveals,
   performMantriAction,
   projectRoomForPlayer,
   sanitizePhaseTimers,
@@ -98,6 +100,43 @@ test('projectRoomForPlayer hides other secret roles before reveal phase', () => 
       assert.equal(p.role, null);
     }
   }
+});
+
+test('scratch reveals are tracked per player and expose only the flag, never the role', () => {
+  const players = makePlayers(5);
+  const rs = createNewRound(players, 1, DEFAULT_SETTINGS);
+  const room = {
+    code: 'SCR123',
+    mode: 'friends',
+    hostId: players[0].id,
+    status: 'IN_GAME',
+    settings: DEFAULT_SETTINGS,
+    players,
+    scores: Object.fromEntries(players.map((p) => [p.id, 0])),
+    roundState: rs,
+    roundHistory: [],
+  };
+
+  assert.deepEqual(rs.roleRevealedBy, []);
+  assert.equal(pendingRoleReveals(rs, players).length, players.length);
+
+  markRoleRevealed(rs, players[0].id);
+  // Idempotent: a refresh or a second tap cannot re-deal or double-count.
+  markRoleRevealed(rs, players[0].id);
+  assert.deepEqual(rs.roleRevealedBy, [players[0].id]);
+
+  const view = projectRoomForPlayer(room, players[1].id);
+  assert.equal(view.roundState.myRoleRevealed, false);
+  assert.equal(view.roundState.roleRevealCount, 1);
+  assert.equal(view.roundState.roleRevealRequired, players.length);
+  assert.equal(view.players.find((p) => p.id === players[0].id).roleRevealed, true);
+  assert.equal(view.roundState.myRole, rs.rolesByPlayerId[players[1].id]);
+  for (const p of view.players.filter((x) => x.id !== players[1].id)) {
+    assert.equal(p.role, null);
+  }
+
+  players.forEach((p) => markRoleRevealed(rs, p.id));
+  assert.equal(pendingRoleReveals(rs, players).length, 0);
 });
 
 test('only the Police can identify, and self/Raja targets are rejected', () => {

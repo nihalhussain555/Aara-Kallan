@@ -113,8 +113,10 @@ function AppShell() {
     };
 
     const handleRoleAssignment = (data) => {
-      if (data?.roleMeta?.name) {
-        showToast(`Round ${data.roundNumber}: Your secret role is ${data.roleMeta.name}!`, 'info');
+      // The deal is secret by design: the role is only ever read off the chit the
+      // player scratches open themselves, so the toast must not name it.
+      if (data?.role) {
+        showToast(`Round ${data.roundNumber}: a secret chit is in your hand — scratch to reveal!`, 'info');
       }
     };
 

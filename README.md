@@ -14,6 +14,12 @@ Aara Kallan is a real-time multiplayer and AI-powered browser adaptation of the 
 - **Traditional Kallan Police Roles & Flow:**
   - **Raja (രാജാവ്)**, **Mantri (മന്ത്രി)**, **Police (പോലീസ്)**, **Kallan (കള്ളൻ)**, and **Praja (പ്രജ)** for 5–10 player matches.
   - Server-authoritative secret role shuffling, per-player state projection (never leaks hidden roles before reveal), Raja reveal, secret Police patrol & court clues, Mantri accusation with countdown timer, dramatic card flip reveals, and configurable scoring.
+- **Scratch-to-Reveal Chits:** Every player is dealt one sealed role card at the start of a round and grinds away a silver-and-gold canvas coating with a finger or mouse to read it.
+  - Real HTML Canvas erasure (no static image), soft brush trails, device-pixel-ratio aware, and the page cannot scroll under the card while scratching.
+  - The role is never in the DOM before the threshold is reached, and only the *opened* flag is broadcast — the secret itself stays server-side. A `role_reveal` event validates the player and their assigned role.
+  - The deal phase holds until every chit is open (with one bounded grace for an AFK player), so nobody enters the Durbar knowing only half the table. Reveal percentage, per-player state across refresh, and AI auto-reveal are all handled.
+  - A **Chit Scratch** countdown (8–30s) is in the phase timer settings, and the mute control in the header silences the scratch rasp.
+  - The open threshold (60 % of the foil) is a single constant: `SCRATCH_REVEAL_AT` in `frontend/src/utils/constants.js`.
 - **Resilience & Anti-Cheat:**
   - Guest play with zero mandatory login.
   - Per-tab `sessionStorage` reconnection tokens (`reconnect` Socket.IO event) for seamless refresh/disconnect recovery.
@@ -87,6 +93,7 @@ Aara Kallan/
         │   ├── RoleCard.jsx
         │   ├── RoundSelector.jsx
         │   ├── ScoreboardPanel.jsx
+        │   ├── ScratchCard.jsx  # canvas foil + pointer-event scratching
         │   ├── ToastNotification.jsx
         │   └── VoicePanel.jsx
         └── pages/

@@ -14,6 +14,8 @@ import {
   expirePoliceIdentification,
   getPoliceSuspectIds,
   getValidSuspectIds,
+  markRoleRevealed,
+  pendingRoleReveals,
   performMantriAction,
   projectRoomForPlayer,
   sanitizeSettings,
@@ -31,6 +33,11 @@ import {
 } from '../game/aiEngine.js';
 import crypto from 'node:crypto';
 import { attachVoiceHandlers } from './voiceHandlers.js';
+
+/** Extra window a player gets if the deal clock runs out while chits stay sealed. */
+const ROLE_REVEAL_GRACE_MS = 12000;
+/** Beat given to the last player's reveal animation before the Raja is summoned. */
+const ROLE_ASSIGNMENT_CLOSING_MS = 1400;
 
 export function registerSocketHandlers(io, roomManager) {
   function emitRoomState(room, extraEventName = null, extraPayloadFn = null) {
@@ -95,6 +102,24 @@ export function registerSocketHandlers(io, roomManager) {
     });
   }
 
+  /**
+   * The deal phase holds until every chit in the room has been scratched open.
+   * Called by the player event and by the bots' own reveals; whoever is last
+   * triggers the advance after a short beat so their animation is not cut off.
+   */
+  function completeRoleAssignment(room) {
+    const rs = room.roundState;
+    if (!rs || rs.phase !== GAME_PHASES.ROLE_ASSIGNMENT) return;
+    if (pendingRoleReveals(rs, room.players).length > 0) return;
+    scheduleAiAction(room, () => {
+      if (room.roundState?.phase !== GAME_PHASES.ROLE_ASSIGNMENT) return;
+      advanceToRajaReveal(rs, room.settings);
+      emitRoomState(room);
+      armPhaseWatchdog(room);
+      scheduleBotRajaAck(room);
+    }, ROLE_ASSIGNMENT_CLOSING_MS);
+  }
+
   function handlePhaseDeadline(room) {
     const rs = room.roundState;
     if (!rs || room.status !== 'IN_GAME') return;
@@ -104,12 +129,29 @@ export function registerSocketHandlers(io, roomManager) {
     }
 
     switch (rs.phase) {
-      case GAME_PHASES.ROLE_ASSIGNMENT:
+      case GAME_PHASES.ROLE_ASSIGNMENT: {
+        const sealed = pendingRoleReveals(rs, room.players);
+        if (sealed.length > 0 && !rs.roleRevealGraceUsed) {
+          // The match waits for every chit: give slow hands one bounded extension.
+          rs.roleRevealGraceUsed = true;
+          rs.phaseDeadline = Date.now() + ROLE_REVEAL_GRACE_MS;
+          pushEvent(
+            room,
+            `Waiting for ${sealed.length} player${sealed.length === 1 ? '' : 's'} to scratch their chit!`,
+            'system'
+          );
+          emitRoomState(room);
+          armPhaseWatchdog(room);
+          break;
+        }
+        // Grace spent (or a player left mid-deal): open the sealed chits and move on.
+        sealed.forEach((id) => rs.roleRevealedBy.push(id));
         advanceToRajaReveal(rs, room.settings);
         emitRoomState(room);
         armPhaseWatchdog(room);
         scheduleBotRajaAck(room);
         break;
+      }
 
       case GAME_PHASES.RAJA_REVEAL:
         if (!rs.rajaAcknowledged) enterCourtActionPhase(room);
@@ -443,6 +485,20 @@ export function registerSocketHandlers(io, roomManager) {
     });
 
     armPhaseWatchdog(room);
+
+    // Bots scratch their own chit on their own clock and report only the flag.
+    for (const bot of room.players) {
+      if (!bot.isBot) continue;
+      scheduleAiAction(
+        room,
+        () => {
+          markRoleRevealed(room.roundState, bot.id);
+          emitRoomState(room);
+          completeRoleAssignment(room);
+        },
+        getBotDelayMs(room.difficulty, 1400, 3600)
+      );
+    }
   }
 
   // Heartbeat: keeps every client's countdown aligned to the server clock
@@ -642,6 +698,34 @@ export function registerSocketHandlers(io, roomManager) {
         return;
       }
       startRound(room, 1);
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    /**
+     * A player has scratched their chit open. The payload carries nothing: the server
+     * already knows the role behind this socket's identity, and the room is only ever
+     * told that the card was opened, never what it showed.
+     */
+    socket.on('role_reveal', (_payload, ack) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Not in a room.' });
+        return;
+      }
+      const { room, player } = ctx;
+      const rs = room.roundState;
+      if (player.isBot) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Bots reveal on their own.' });
+        return;
+      }
+      if (!rs || rs.phase !== GAME_PHASES.ROLE_ASSIGNMENT) {
+        // The deal window already closed (grace ran out); the card is open either way.
+        if (typeof ack === 'function') ack({ ok: false, error: 'No chit to scratch right now.' });
+        return;
+      }
+      markRoleRevealed(rs, player.id);
+      emitRoomState(room);
+      completeRoleAssignment(room);
       if (typeof ack === 'function') ack({ ok: true });
     });
 
