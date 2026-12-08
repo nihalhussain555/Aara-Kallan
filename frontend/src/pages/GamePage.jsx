@@ -387,6 +387,9 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
   }
 
   const clue = rs.policeClue;
+  // While the chits are being dealt the secret role card is the only thing a
+  // phone player needs, so it leads the column instead of sitting under the court.
+  const dealPhase = rs.phase === GAME_PHASES.ROLE_ASSIGNMENT;
   const warrantIds = clue?.type === 'WARRANT' ? clue.suspectIds : [];
   const clearedIds = clue?.type === 'CLEARED' ? clue.suspectIds : [];
   const identifyTarget = players.find((p) => p.id === selectedTargetId);
@@ -501,9 +504,9 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       {/* Main Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left/Center Arena */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className="lg:col-span-8 flex flex-col gap-6">
           {/* Mobile keeps the mic controls within reach at the top of the screen. */}
-          <div className="lg:hidden">
+          <div className={`lg:hidden ${dealPhase ? 'order-3' : ''}`}>
             <VoicePanel
               voice={voice}
               onEnable={enableVoice}
@@ -529,7 +532,11 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
           )}
 
           {/* Players Court Table */}
-          <div className="rounded-2xl xs:rounded-3xl bg-gradient-to-b from-[#0d162c]/95 to-[#070c18]/95 kasavu-border p-3 xs:p-4 sm:p-6">
+          <div
+            className={`rounded-2xl xs:rounded-3xl bg-gradient-to-b from-[#0d162c]/95 to-[#070c18]/95 kasavu-border p-3 xs:p-4 sm:p-6 ${
+              dealPhase ? 'order-4' : ''
+            }`}
+          >
             <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between mb-3 sm:mb-4">
               <h2 className="font-display text-[13px] sm:text-sm font-bold uppercase tracking-widest text-amber-300">
                 The Royal Court ({players.length} Players)
@@ -687,7 +694,11 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
           </div>
 
           {/* Your Secret Card + Interactive Action Console */}
-          <div className="rounded-2xl xs:rounded-3xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-6 items-center">
+          <div
+            className={`rounded-2xl xs:rounded-3xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-6 items-center ${
+              dealPhase ? 'order-1' : ''
+            }`}
+          >
             <div className="md:col-span-5 flex flex-col items-center gap-2">
               <RoleCard
                 role={rs.myRole}

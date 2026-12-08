@@ -133,7 +133,7 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
             return (
               <div
                 key={entry.playerId}
-                className={`p-3.5 xs:p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 ${
+                className={`p-3.5 xs:p-4 rounded-2xl border sm:flex sm:items-center sm:justify-between sm:gap-4 ${
                   idx === 0
                     ? 'bg-amber-400/10 border-amber-400/50'
                     : isMe
@@ -141,23 +141,23 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                     : 'bg-white/[0.03] border-white/10'
                 }`}
               >
-                <div className="flex items-center gap-2.5 xs:gap-3.5 min-w-0">
-                  <div
-                    className={`w-8 h-8 xs:w-9 xs:h-9 shrink-0 rounded-xl flex items-center justify-center font-display font-extrabold text-sm ${
-                      idx === 0
-                        ? 'bg-amber-400 text-slate-950'
-                        : idx === 1
-                        ? 'bg-slate-300 text-slate-950'
-                        : idx === 2
-                        ? 'bg-amber-700 text-amber-100'
-                        : 'bg-white/10 text-slate-300'
-                    }`}
-                  >
-                    #{idx + 1}
-                  </div>
-                  <AvatarBadge avatar={entry.avatar} size="md" isBot={entry.isBot} />
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <div className="min-w-0 sm:flex-1">
+                  <div className="flex items-center gap-2.5 xs:gap-3.5 min-w-0">
+                    <div
+                      className={`w-8 h-8 xs:w-9 xs:h-9 shrink-0 rounded-xl flex items-center justify-center font-display font-extrabold text-sm ${
+                        idx === 0
+                          ? 'bg-amber-400 text-slate-950'
+                          : idx === 1
+                          ? 'bg-slate-300 text-slate-950'
+                          : idx === 2
+                          ? 'bg-amber-700 text-amber-100'
+                          : 'bg-white/10 text-slate-300'
+                      }`}
+                    >
+                      #{idx + 1}
+                    </div>
+                    <AvatarBadge avatar={entry.avatar} size="md" isBot={entry.isBot} />
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 flex-1">
                       <span className="font-bold text-white text-[15px] xs:text-base break-words min-w-0">
                         {entry.name}
                       </span>
@@ -174,16 +174,17 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                         </span>
                       )}
                     </div>
-                    <div className="flex flex-wrap gap-x-2.5 xs:gap-x-3 gap-y-0.5 text-[11px] xs:text-xs text-slate-400 mt-1 min-w-0">
-                      <span>Raja: {entry.stats?.timesRaja || 0}</span>
-                      <span>Mantri Catches: {entry.stats?.mantriCatches || 0}</span>
-                      <span>Police Hits: {entry.stats?.policeHits || 0}</span>
-                      <span>Kallan Escapes: {entry.stats?.kallanEscapes || 0}</span>
-                    </div>
+                  </div>
+                  {/* Full-width so the four counters pair up instead of stacking one per line. */}
+                  <div className="mt-2 flex flex-wrap gap-x-2.5 xs:gap-x-3 gap-y-0.5 text-[11px] xs:text-xs text-slate-400 min-w-0">
+                    <span>Raja: {entry.stats?.timesRaja || 0}</span>
+                    <span>Mantri Catches: {entry.stats?.mantriCatches || 0}</span>
+                    <span>Police Hits: {entry.stats?.policeHits || 0}</span>
+                    <span>Kallan Escapes: {entry.stats?.kallanEscapes || 0}</span>
                   </div>
                 </div>
 
-                <div className="flex sm:flex-col items-center sm:items-end justify-between gap-x-3 sm:gap-1 shrink-0 sm:pl-2">
+                <div className="mt-2.5 sm:mt-0 sm:pl-2 flex items-baseline justify-between gap-x-3 sm:flex-col sm:items-end sm:gap-1 shrink-0">
                   <div className="font-display text-xl xs:text-2xl font-extrabold text-amber-300 whitespace-nowrap">
                     {entry.totalScore} pts
                   </div>

@@ -68,7 +68,7 @@ export default function Navbar({
     }`;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-amber-400/20 bg-[#050814]/90 backdrop-blur-xl pt-[env(safe-area-inset-top,0px)]">
+    <header className="sticky top-0 z-40 border-b border-amber-400/20 bg-[#050814] sm:bg-[#050814]/90 backdrop-blur-xl pt-[env(safe-area-inset-top,0px)]">
       <div className="max-w-7xl mx-auto px-3 xs:px-4 sm:px-6 h-[var(--nav-bar)] flex items-center justify-between gap-2">
         <Link to="/" className="flex items-center gap-2 group shrink-0 min-w-0">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 p-0.5 shadow-lg shadow-amber-500/20 group-hover:scale-105 transition-transform shrink-0">

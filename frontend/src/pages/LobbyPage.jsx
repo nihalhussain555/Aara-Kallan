@@ -135,7 +135,7 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
             <button
               type="button"
               onClick={copyRoomCode}
-              className="flex-1 min-h-[44px] px-2.5 xs:px-3 py-2 rounded-xl bg-amber-400/15 border border-amber-400/35 text-amber-200 text-[13px] font-bold flex items-center justify-center gap-1.5 hover:bg-amber-400/25 transition cursor-pointer"
+              className="flex-1 min-h-[44px] px-2 xs:px-3 py-2 rounded-xl bg-amber-400/15 border border-amber-400/35 text-amber-200 text-[13px] font-bold flex items-center justify-center gap-1.5 whitespace-nowrap hover:bg-amber-400/25 transition cursor-pointer"
             >
               {copiedCode ? <Check className="w-4 h-4 shrink-0" /> : <Copy className="w-4 h-4 shrink-0" />}
               {copiedCode ? 'Copied' : 'Copy Code'}
@@ -143,7 +143,7 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
             <button
               type="button"
               onClick={copyInviteLink}
-              className="flex-1 min-h-[44px] px-2.5 xs:px-3 py-2 rounded-xl bg-white/5 border border-white/15 text-slate-200 text-[13px] font-bold flex items-center justify-center gap-1.5 hover:bg-white/10 transition cursor-pointer"
+              className="flex-1 min-h-[44px] px-2 xs:px-3 py-2 rounded-xl bg-white/5 border border-white/15 text-slate-200 text-[13px] font-bold flex items-center justify-center gap-1.5 whitespace-nowrap hover:bg-white/10 transition cursor-pointer"
             >
               {copiedLink ? <Check className="w-4 h-4 shrink-0" /> : <Share2 className="w-4 h-4 shrink-0" />}
               {copiedLink ? 'Link Copied' : 'Share Link'}
