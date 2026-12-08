@@ -1,7 +1,6 @@
 import {
   GAME_PHASES,
   MIN_PLAYERS,
-  ROLE_META,
 } from '../game/constants.js';
 import {
   acknowledgeRaja,
@@ -18,6 +17,7 @@ import {
   pendingRoleReveals,
   performMantriAction,
   projectRoomForPlayer,
+  roleMetaFor,
   sanitizeSettings,
   submitAlibi,
   submitMantriGuess,
@@ -471,14 +471,14 @@ export function registerSocketHandlers(io, roomManager) {
     }
     roomManager.clearRoomTimers(room);
     room.status = 'IN_GAME';
-    room.roundState = createNewRound(room.players, roundNumber, room.settings);
+    room.roundState = createNewRound(room.players, roundNumber, room.settings, room.customRoles);
 
     emitRoomState(room, 'role_assignment', (player) => {
       const role = room.roundState.rolesByPlayerId[player.id];
       return {
         roundNumber,
         role,
-        roleMeta: ROLE_META[role],
+        roleMeta: roleMetaFor(role, room.customRoles),
         phaseDeadline: room.roundState.phaseDeadline,
         serverTime: Date.now(),
       };
@@ -683,6 +683,49 @@ export function registerSocketHandlers(io, roomManager) {
       room.settings = sanitizeSettings(merged);
       emitRoomState(room);
       if (typeof ack === 'function') ack({ ok: true, settings: room.settings });
+    });
+
+    /**
+     * Custom roles belong to the room and to the host alone. Every accepted change is
+     * pushed out with the standard room_state broadcast, so the whole lobby re-renders
+     * the same roster without a second event type.
+     */
+    socket.on('custom_role_save', (payload = {}, ack) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Not in a room.' });
+        return;
+      }
+      const { room, player } = ctx;
+      const res = roomManager.saveCustomRole(room, player.id, {
+        id: payload.id,
+        name: payload.name,
+        points: payload.points,
+      });
+      if (!res.ok) {
+        if (typeof ack === 'function') ack({ ok: false, error: res.error });
+        return;
+      }
+      emitRoomState(room);
+      if (typeof ack === 'function') {
+        ack({ ok: true, role: res.role, customRoles: res.customRoles });
+      }
+    });
+
+    socket.on('custom_role_remove', (payload = {}, ack) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Not in a room.' });
+        return;
+      }
+      const { room, player } = ctx;
+      const res = roomManager.removeCustomRole(room, player.id, payload.roleId);
+      if (!res.ok) {
+        if (typeof ack === 'function') ack({ ok: false, error: res.error });
+        return;
+      }
+      emitRoomState(room);
+      if (typeof ack === 'function') ack({ ok: true, customRoles: res.customRoles });
     });
 
     socket.on('start_game', (_payload, ack) => {

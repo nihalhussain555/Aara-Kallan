@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import { Trophy, RotateCcw, Home, Crown, Sparkles, Loader2 } from 'lucide-react';
 import AvatarBadge from '../components/AvatarBadge';
-import { ROLE_UI } from '../utils/constants';
+import { roleUiFor } from '../utils/constants';
 import { clearSession, emitAsync } from '../utils/socket';
 
 export default function ResultsPage({ room, onRoomCleared, showToast }) {
@@ -36,6 +36,9 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
   const isTie = winners.length > 1;
   const isHost = room.hostId === room.viewerId;
   const lastRound = room.roundHistory?.[room.roundHistory.length - 1];
+  // Names are snapshotted into every round's score entry, so editing the roster after the
+  // match still reports what each player actually held.
+  const customRoles = room.customRoles || [];
 
   async function handlePlayAgain() {
     setBusy(true);
@@ -125,9 +128,11 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
 
         <div className="space-y-3">
           {standings.map((entry, idx) => {
+            const lastScore = lastRound?.scores?.[entry.playerId];
             const lastRole = lastRound?.roles?.[entry.playerId];
-            const lastRoundScore = lastRound?.scores?.[entry.playerId]?.totalPoints ?? 0;
-            const roleUi = lastRole ? ROLE_UI[lastRole] : null;
+            const lastRoundScore = lastScore?.totalPoints ?? 0;
+            const roleUi = lastRole ? roleUiFor(lastRole, customRoles) : null;
+            const finalRoleName = lastScore?.roleName || roleUi?.name;
             const isMe = entry.playerId === room.viewerId;
 
             return (
@@ -170,7 +175,7 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                         <span
                           className={`text-[10px] px-2 py-0.5 rounded-full border font-bold whitespace-nowrap shrink-0 ${roleUi.badge}`}
                         >
-                          Final Role: {roleUi.name}
+                          Final Role: {finalRoleName}
                         </span>
                       )}
                     </div>
@@ -237,11 +242,13 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                   </td>
                   {standings.map((s) => {
                     const sc = r.scores?.[s.playerId];
-                    const rUi = sc?.role ? ROLE_UI[sc.role] : null;
+                    const rUi = sc?.role ? roleUiFor(sc.role, customRoles) : null;
                     return (
                       <td key={s.playerId} className="py-3 px-2 text-center">
                         <div className="font-bold text-white">+{sc?.totalPoints ?? 0}</div>
-                        <div className="text-[10px] text-slate-400">{rUi?.name || ''}</div>
+                        <div className="text-[10px] text-slate-400">
+                          {sc?.roleName || rUi?.name || ''}
+                        </div>
                       </td>
                     );
                   })}

@@ -27,7 +27,7 @@ import ScoreboardPanel from '../components/ScoreboardPanel';
 import ConfirmDialog from '../components/ConfirmDialog';
 import VoicePanel from '../components/VoicePanel';
 import useVoiceChat from '../hooks/useVoiceChat';
-import { GAME_PHASES, PHASE_LABELS, ROLE_UI, SCRATCH_REVEAL_AT, TIMER_WARNING_SECONDS } from '../utils/constants';
+import { GAME_PHASES, PHASE_LABELS, roleUiFor, SCRATCH_REVEAL_AT, TIMER_WARNING_SECONDS } from '../utils/constants';
 import {
   ALERT_WINDOW_SECONDS,
   alertStartSeconds,
@@ -54,6 +54,9 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
   const rs = room?.roundState;
   const players = room?.players || [];
+  // The host's custom roles for this room: names, colours and points for any dealt
+  // custom role id. Empty list means the traditional five-role court.
+  const customRoles = room?.customRoles || [];
   const me = players.find((p) => p.id === room?.viewerId);
   const isHost = room?.hostId === room?.viewerId;
   const warningSeconds = room?.timerWarningSeconds ?? TIMER_WARNING_SECONDS;
@@ -570,7 +573,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                 const isCleared = clearedIds.includes(p.id);
                 const roundScoreEntry = rs.roundScores?.[p.id];
                 const visibleRole = p.role;
-                const roleMeta = visibleRole ? ROLE_UI[visibleRole] : null;
+                const roleMeta = visibleRole ? roleUiFor(visibleRole, customRoles) : null;
 
                 return (
                   <button
@@ -647,7 +650,11 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                         <div
                           className={`flex items-center gap-1.5 px-1.5 xs:px-2 py-1 rounded-xl border text-[11px] xs:text-xs font-bold animate-reveal-pop ${roleMeta.badge}`}
                         >
-                          <RoleIllustration role={visibleRole} className="w-5 h-5 shrink-0" />
+                          <RoleIllustration
+                            role={visibleRole}
+                            customRoles={customRoles}
+                            className="w-5 h-5 shrink-0"
+                          />
                           <span className="truncate">{roleMeta.name}</span>
                         </div>
                       ) : isRaja ? (
@@ -717,9 +724,15 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   revealAt={SCRATCH_REVEAL_AT}
                   initialRevealed={rs.myRoleRevealed}
                   onRevealed={handleRoleRevealed}
+                  customRoles={customRoles}
                 />
               ) : (
-                <RoleCard role={rs.myRole} revealed hiddenLabel="Secret Chit" />
+                <RoleCard
+                  role={rs.myRole}
+                  revealed
+                  hiddenLabel="Secret Chit"
+                  customRoles={customRoles}
+                />
               )}
               {dealPhase && (
                 <p className="text-[11px] uppercase tracking-[0.18em] font-bold text-slate-400">
@@ -747,7 +760,9 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                 </h3>
                 <p className="text-[13px] sm:text-sm text-slate-300 leading-relaxed">
                   {dealPhase && !rs.myRoleRevealed
-                    ? 'Sealed under silver foil. Scratch the card above to find out whether you are the Raja, Mantri, Police, Kallan or a plain Praja.'
+                    ? customRoles.length > 0
+                      ? 'Sealed under silver foil. Scratch the card above — this Durbar also deals the host’s custom roles.'
+                      : 'Sealed under silver foil. Scratch the card above to find out whether you are the Raja, Mantri, Police, Kallan or a plain Praja.'
                     : rs.myRoleMeta?.description}
                 </p>
               </div>
@@ -935,7 +950,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                 {players.map((p) => {
                   const entry = rs.roundScores[p.id];
                   if (!entry) return null;
-                  const roleUi = ROLE_UI[entry.role];
+                  const roleUi = roleUiFor(entry.role, customRoles);
                   return (
                     <div
                       key={p.id}

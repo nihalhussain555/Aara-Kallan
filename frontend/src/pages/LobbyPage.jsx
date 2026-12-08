@@ -12,18 +12,74 @@ import {
   Clock,
   Sliders,
   Loader2,
+  Lock,
+  Pencil,
+  Plus,
+  ScrollText,
+  Trash2,
+  X,
 } from 'lucide-react';
 import AvatarBadge from '../components/AvatarBadge';
 import PhaseTimerSelector from '../components/PhaseTimerSelector';
 import RoundSelector from '../components/RoundSelector';
-import { SCORING_PRESETS } from '../utils/constants';
+import {
+  CUSTOM_ROLE_NAME_MAX,
+  CUSTOM_ROLE_NAME_MIN,
+  CUSTOM_ROLE_POINTS_MAX,
+  CUSTOM_ROLE_POINTS_MIN,
+  MAX_CUSTOM_ROLES,
+  RESERVED_ROLE_NAMES,
+  SCORING_PRESETS,
+  roleUiFor,
+} from '../utils/constants';
 import { clearSession, emitAsync } from '../utils/socket';
+
+const EMPTY_ROLE_DRAFT = { id: null, name: '', points: '' };
+
+/**
+ * Mirrors the backend's rules so the host hears about a clash before a round trip. The
+ * server repeats every one of these checks — this is courtesy, not enforcement.
+ */
+function validateRoleDraft(draft, roles, editingId) {
+  const name = String(draft.name || '').trim().replace(/\s+/g, ' ');
+  if (name.length < CUSTOM_ROLE_NAME_MIN || name.length > CUSTOM_ROLE_NAME_MAX) {
+    return `Role name needs ${CUSTOM_ROLE_NAME_MIN} to ${CUSTOM_ROLE_NAME_MAX} characters.`;
+  }
+  if (RESERVED_ROLE_NAMES.has(name.toLowerCase())) {
+    return `${name} is a royal court role — choose another name.`;
+  }
+  if (String(draft.points ?? '').trim() === '') {
+    return 'Enter how many points this role scores.';
+  }
+  const points = Number(draft.points);
+  if (
+    !Number.isInteger(points) ||
+    points < CUSTOM_ROLE_POINTS_MIN ||
+    points > CUSTOM_ROLE_POINTS_MAX
+  ) {
+    return `Points must be a whole number from ${CUSTOM_ROLE_POINTS_MIN} to ${CUSTOM_ROLE_POINTS_MAX}.`;
+  }
+  const others = roles.filter((r) => r.id !== editingId);
+  const nameTwin = others.find((r) => r.name.toLowerCase() === name.toLowerCase());
+  if (nameTwin) return `A role named ${nameTwin.name} already exists in this room.`;
+  const pointsTwin = others.find((r) => r.points === points);
+  if (pointsTwin) {
+    return `${pointsTwin.name} already scores ${points} points — every role needs its own value.`;
+  }
+  if (!editingId && roles.length >= MAX_CUSTOM_ROLES) {
+    return `A room can hold at most ${MAX_CUSTOM_ROLES} custom roles.`;
+  }
+  return '';
+}
 
 export default function LobbyPage({ room, onRoomCleared, showToast }) {
   const navigate = useNavigate();
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [roleDraft, setRoleDraft] = useState(EMPTY_ROLE_DRAFT);
+  const [roleError, setRoleError] = useState('');
+  const [roleBusy, setRoleBusy] = useState(false);
 
   if (!room) {
     return (
@@ -40,6 +96,9 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
   const unreadyGuests = room.players.filter((p) => !p.isBot && p.id !== room.hostId && !p.ready);
   const enoughPlayers = room.players.length >= 4;
   const canStart = isHost && isLobby && enoughPlayers && unreadyGuests.length === 0;
+  const customRoles = room.customRoles || [];
+  /** Roles are written in the lobby and frozen the moment the match begins. */
+  const canEditRoles = isHost && isLobby;
 
   async function copyRoomCode() {
     try {
@@ -95,6 +154,47 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
     };
     const res = await emitAsync('update_settings', { settings: nextSettings });
     if (!res.ok) showToast(res.error || 'Could not update settings.', 'error');
+  }
+
+  function resetRoleDraft() {
+    setRoleDraft(EMPTY_ROLE_DRAFT);
+    setRoleError('');
+  }
+
+  async function handleSaveRole(event) {
+    event.preventDefault();
+    if (!canEditRoles) return;
+    const error = validateRoleDraft(roleDraft, customRoles, roleDraft.id);
+    if (error) {
+      setRoleError(error);
+      return;
+    }
+    const name = String(roleDraft.name).trim().replace(/\s+/g, ' ');
+    const payload = { id: roleDraft.id, name, points: Number(roleDraft.points) };
+
+    setRoleBusy(true);
+    const res = await emitAsync('custom_role_save', payload);
+    setRoleBusy(false);
+    if (!res.ok) {
+      // The server holds the final word on uniqueness, so surface its reason as-is.
+      setRoleError(res.error || 'Could not save the custom role.');
+      return;
+    }
+    resetRoleDraft();
+    showToast(payload.id ? `${name} updated.` : `${name} joined the court!`, 'success');
+  }
+
+  async function handleRemoveRole(role) {
+    if (!canEditRoles) return;
+    setRoleBusy(true);
+    const res = await emitAsync('custom_role_remove', { roleId: role.id });
+    setRoleBusy(false);
+    if (!res.ok) {
+      setRoleError(res.error || 'Could not remove the custom role.');
+      return;
+    }
+    if (roleDraft.id === role.id) resetRoleDraft();
+    showToast(`${role.name} removed from the court.`, 'info');
   }
 
   return (
@@ -335,6 +435,168 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
                 </select>
               </div>
             </div>
+          </div>
+
+          {/* Custom Role Management — reachable only once the room exists, and the lobby
+              is the only place it is ever offered. */}
+          <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-[13px] xs:text-sm font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
+                <ScrollText className="w-4 h-4 shrink-0" />
+                Custom Roles
+              </h3>
+              {!isHost && (
+                <span className="text-[11px] text-slate-400 whitespace-nowrap">Host only</span>
+              )}
+            </div>
+
+            <p className="text-[11px] xs:text-xs text-slate-400 leading-relaxed">
+              Extra roles for the seats beyond the Raja, Mantri, Police and Kallan. Each deals to
+              at most one player per round and scores its own flat reward.
+            </p>
+
+            {customRoles.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                {isHost
+                  ? 'No custom roles yet — the Durbar plays the five traditional roles.'
+                  : 'The host has not added any custom roles to this room.'}
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {customRoles.map((r) => {
+                  const ui = roleUiFor(r.id, customRoles);
+                  const isEditing = roleDraft.id === r.id;
+                  return (
+                    <li
+                      key={r.id}
+                      className={`p-2.5 xs:p-3 rounded-xl border flex items-center justify-between gap-2 ${
+                        isEditing
+                          ? 'bg-amber-400/10 border-amber-400/45'
+                          : 'bg-white/[0.03] border-white/10'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-bold shrink-0 ${ui.badge}`}
+                        >
+                          {r.points} pts
+                        </span>
+                        <span className="font-bold text-white text-[13px] truncate">{r.name}</span>
+                        {isEditing && (
+                          <span className="text-[10px] text-amber-200 font-semibold shrink-0">
+                            Editing
+                          </span>
+                        )}
+                      </div>
+                      {canEditRoles && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            aria-label={`Edit ${r.name}`}
+                            disabled={roleBusy}
+                            onClick={() => {
+                              setRoleError('');
+                              setRoleDraft({ id: r.id, name: r.name, points: String(r.points) });
+                            }}
+                            className="min-h-[36px] px-2.5 rounded-lg bg-white/5 border border-white/15 text-slate-200 text-[11px] font-bold flex items-center gap-1 hover:bg-white/10 transition cursor-pointer disabled:opacity-50"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${r.name}`}
+                            disabled={roleBusy}
+                            onClick={() => handleRemoveRole(r)}
+                            className="min-h-[36px] w-9 rounded-lg bg-rose-500/10 border border-rose-500/35 text-rose-200 flex items-center justify-center hover:bg-rose-500/20 transition cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            {customRoles.length > 0 && room.players.length <= 4 && (
+              <p className="text-[11px] text-amber-200/80 leading-relaxed">
+                Every seat is a core role right now — custom roles start dealing from the 5th
+                player onwards.
+              </p>
+            )}
+
+            {canEditRoles ? (
+              <form onSubmit={handleSaveRole} noValidate className="space-y-2 pt-1">
+                <div className="flex gap-2">
+                  <input
+                    aria-label="Custom role name"
+                    value={roleDraft.name}
+                    onChange={(e) =>
+                      setRoleDraft((d) => ({
+                        ...d,
+                        name: e.target.value.slice(0, CUSTOM_ROLE_NAME_MAX),
+                      }))
+                    }
+                    placeholder="Role name"
+                    className="min-w-0 flex-1 min-h-[44px] px-3 rounded-xl bg-slate-950 border border-white/15 text-base sm:text-sm text-white placeholder:text-slate-500"
+                  />
+                  <input
+                    aria-label="Custom role points"
+                    type="number"
+                    inputMode="numeric"
+                    step="1"
+                    min={CUSTOM_ROLE_POINTS_MIN}
+                    max={CUSTOM_ROLE_POINTS_MAX}
+                    value={roleDraft.points}
+                    onChange={(e) => setRoleDraft((d) => ({ ...d, points: e.target.value }))}
+                    placeholder="Pts"
+                    className="w-[76px] shrink-0 min-h-[44px] px-2.5 rounded-xl bg-slate-950 border border-white/15 text-base sm:text-sm text-white placeholder:text-slate-500"
+                  />
+                </div>
+
+                {roleError && (
+                  <p className="text-[11px] text-rose-300 font-semibold leading-relaxed">
+                    {roleError}
+                  </p>
+                )}
+
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={roleBusy}
+                    className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-[13px] font-bold flex items-center justify-center gap-1.5 hover:brightness-110 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    {roleBusy ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : roleDraft.id ? (
+                      <Check className="w-4 h-4" />
+                    ) : (
+                      <Plus className="w-4 h-4" />
+                    )}
+                    {roleDraft.id ? 'Save role' : 'Add role'}
+                  </button>
+                  {roleDraft.id && (
+                    <button
+                      type="button"
+                      onClick={resetRoleDraft}
+                      className="min-h-[44px] px-3 py-2 rounded-xl bg-white/5 border border-white/15 text-slate-300 text-[13px] font-bold flex items-center justify-center gap-1.5 hover:bg-white/10 transition cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                      Cancel
+                    </button>
+                  )}
+                </div>
+              </form>
+            ) : (
+              <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                {isHost
+                  ? 'Roles unlock again once the match ends.'
+                  : 'Only the host can add, edit or delete these roles.'}
+              </p>
+            )}
           </div>
         </div>
       </div>

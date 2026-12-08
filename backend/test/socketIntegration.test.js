@@ -938,3 +938,218 @@ test('a sealed chit buys one bounded extension, then the court moves on anyway',
     server.close();
   }
 });
+
+test('Custom roles: host-only writes, live sync, in-game lock and scored points', async () => {
+  const { server, roomManager } = createAppServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const url = `http://127.0.0.1:${port}`;
+
+  // Five players leaves exactly one seat beyond the four royal roles.
+  const sockets = Array.from({ length: 5 }, () =>
+    ioc(url, { transports: ['websocket'], forceNew: true })
+  );
+  sockets.forEach(autoScratch);
+  const watchers = sockets.map((s) => watchRoomStates(s));
+
+  try {
+    await Promise.all(sockets.map((s) => waitForEvent(s, 'connect')));
+
+    const created = await emitAck(sockets[0], 'create_room', {
+      playerName: 'Host',
+      mode: 'friends',
+      settings: { totalRounds: 1, phaseTimers: FAST_PHASE_TIMERS },
+    });
+    assert.equal(created.ok, true);
+    const code = created.roomCode;
+    assert.deepEqual(created.room.customRoles, []);
+
+    const playerIds = [created.playerId];
+    for (let i = 1; i < 5; i += 1) {
+      const joined = await emitAck(sockets[i], 'join_room', { roomCode: code, playerName: `Guest${i}` });
+      assert.equal(joined.ok, true);
+      playerIds.push(joined.playerId);
+    }
+
+    // A guest may read the roster but never write it.
+    const guestSave = await emitAck(sockets[1], 'custom_role_save', { name: 'Charana', points: 300 });
+    assert.equal(guestSave.ok, false);
+    assert.match(guestSave.error, /Only the host/);
+    assert.equal((await emitAck(sockets[1], 'custom_role_remove', { roleId: 'cr-x' })).ok, false);
+
+    const added = await emitAck(sockets[0], 'custom_role_save', { name: 'Charana', points: 300 });
+    assert.equal(added.ok, true);
+    assert.equal(added.role.id.startsWith('cr-'), true);
+
+    // Uniqueness is settled server-side, on both the name and the points.
+    assert.match(
+      (await emitAck(sockets[0], 'custom_role_save', { name: 'charana', points: 700 })).error,
+      /already exists/
+    );
+    assert.match(
+      (await emitAck(sockets[0], 'custom_role_save', { name: 'Patwari', points: 300 })).error,
+      /already scores 300/
+    );
+
+    // Every socket in the room is told about the roster through room_state.
+    for (const watcher of watchers) {
+      const synced = await watcher.waitForState(
+        (r) => r.customRoles?.some((c) => c.name === 'Charana' && c.points === 300),
+        8000,
+        'custom role synced to room_state'
+      );
+      assert.equal(synced.customRoles.length, 1);
+    }
+
+    for (let i = 1; i < 5; i += 1) {
+      assert.equal((await emitAck(sockets[i], 'player_ready', { ready: true })).ok, true);
+    }
+    const assignments = sockets.map((s) => waitForEvent(s, 'role_assignment'));
+    assert.equal((await emitAck(sockets[0], 'start_game', {})).ok, true);
+    const assigned = await Promise.all(assignments);
+
+    // The match locks the roster for its duration.
+    assert.match(
+      (await emitAck(sockets[0], 'custom_role_save', { name: 'Bhecari', points: 500 })).error,
+      /locked/
+    );
+
+    // role_assignment already carries the custom role's own identity for its holder.
+    const roleId = assigned.find((a) => String(a.role).startsWith('cr-')).role;
+    const holderIdx = assigned.findIndex((a) => a.role === roleId);
+    assert.equal(assigned[holderIdx].roleMeta.name, 'Charana');
+    const idxOf = (role) => assigned.findIndex((a) => a.role === role);
+    const rajaIdx = idxOf(ROLES.RAJA);
+    const mantriIdx = idxOf(ROLES.MANTRI);
+    const policeIdx = idxOf(ROLES.POLICE);
+
+    // Drive the court by hand so the round settles on actions instead of expired clocks.
+    await watchers[0].waitForState(
+      (r) => r.roundState?.phase === GAME_PHASES.RAJA_REVEAL,
+      15000,
+      'raja reveal phase'
+    );
+    await emitAck(sockets[rajaIdx], 'raja_ack', {});
+    await watchers[0].waitForState(
+      (r) => r.roundState?.phase === GAME_PHASES.COURT_ACTION,
+      15000,
+      'court action phase'
+    );
+    const questioned = playerIds.find((id, i) => i !== rajaIdx && i !== mantriIdx);
+    await emitAck(sockets[mantriIdx], 'mantri_action', { targetId: questioned });
+    await watchers[0].waitForState(
+      (r) => r.roundState?.phase === GAME_PHASES.POLICE_IDENTIFY,
+      15000,
+      'police identification phase'
+    );
+    // The Police names the custom role holder. It is not the Kallan, so the round
+    // settles on that identification without ever reaching the Mantri's accusation.
+    const identified = await emitAck(sockets[policeIdx], 'police_identify', {
+      targetId: playerIds[holderIdx],
+    });
+    assert.equal(identified.ok, true);
+    assert.equal(identified.correct, false);
+    assert.equal(identified.endsRound, true);
+
+    const settled = await watchers[0].waitForState(
+      (r) => r.roundState?.revealedRoles && r.roundState?.roundScores,
+      20000,
+      'round settled with revealed roles'
+    );
+    const holders = Object.entries(settled.roundState.revealedRoles).filter(
+      ([, role]) => role === roleId
+    );
+    assert.equal(holders.length, 1, 'the custom role is dealt to exactly one player');
+
+    const holderScore = settled.roundState.roundScores[holders[0][0]];
+    assert.equal(holderScore.roleName, 'Charana');
+    assert.equal(holderScore.totalPoints, 300);
+
+    // The holder's own card resolves the custom role's identity, not a royal fallback.
+    const holderState = await watchers[holderIdx].waitForState(
+      (r) => r.roundState?.myRoleMeta?.name === 'Charana',
+      8000,
+      'holder sees the custom role metadata'
+    );
+    assert.equal(holderState.roundState.myRole, roleId);
+
+    // Requirement: once the match ends the host may manage roles again.
+    await watchers[0].waitForState((r) => r.status === 'GAME_OVER', 20000, 'match ended');
+    assert.equal((await emitAck(sockets[0], 'custom_role_save', { name: 'Bhecari', points: 500 })).ok, true);
+    assert.equal((await emitAck(sockets[0], 'custom_role_remove', { roleId })).ok, true);
+    const finalRoster = await watchers[1].waitForState(
+      (r) => r.customRoles?.length === 1 && r.customRoles[0].name === 'Bhecari',
+      8000,
+      'roster edit synced after the match'
+    );
+    assert.equal(finalRoster.customRoles[0].points, 500);
+  } finally {
+    sockets.forEach((s) => s.disconnect());
+    for (const c of [...roomManager.rooms.keys()]) {
+      roomManager.destroyRoom(c);
+    }
+    server.close();
+  }
+});
+
+test('AI rooms deal and score custom roles without disturbing the bots', async () => {
+  const { server, roomManager } = createAppServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const url = `http://127.0.0.1:${port}`;
+  const client = ioc(url, { transports: ['websocket'], forceNew: true });
+  autoScratch(client);
+  const watcher = watchRoomStates(client);
+
+  try {
+    await waitForEvent(client, 'connect');
+    const createRes = await emitAck(client, 'create_room', {
+      playerName: 'Nihal',
+      avatar: 'tiger',
+      mode: 'ai',
+      aiConfig: { playerCount: 6, difficulty: 'hard' },
+      settings: { totalRounds: 1, phaseTimers: FAST_PHASE_TIMERS },
+    });
+    assert.equal(createRes.ok, true);
+    assert.equal(createRes.room.players.length, 6);
+
+    const saved = await emitAck(client, 'custom_role_save', { name: 'Velan', points: 320 });
+    assert.equal(saved.ok, true);
+    assert.equal(saved.customRoles.length, 1);
+
+    const startRes = await emitAck(client, 'start_game', {});
+    assert.equal(startRes.ok, true);
+
+    // Six AI seats: the four court roles, the host's role and one plain Praja.
+    const settled = await watcher.waitForState(
+      (r) => r.roundState?.revealedRoles && r.roundState?.roundScores,
+      60000,
+      'AI round settled'
+    );
+    const scores = Object.values(settled.roundState.roundScores);
+    assert.equal(scores.length, 6);
+    const customScore = scores.filter((s) => s.roleName === 'Velan');
+    assert.equal(customScore.length, 1, 'the custom role reached exactly one AI seat');
+    assert.equal(customScore[0].totalPoints, 320);
+    assert.equal(
+      new Set(scores.map((s) => s.roleName)).size,
+      6,
+      `every seat scored its own role: ${scores.map((s) => s.roleName).join(',')}`
+    );
+
+    // The match itself still finishes normally.
+    await watcher.waitForState((r) => r.status === 'GAME_OVER' && r.standings?.length === 6, 40000, 'AI match over');
+    const overRoom = await watcher.waitForState((r) => r.status === 'GAME_OVER', 1000, 'game over roster');
+    assert.equal((await emitAck(client, 'custom_role_save', { name: 'Nair', points: 120 })).ok, true);
+    assert.equal(
+      Object.values(overRoom.roundHistory[0].scores).find((s) => s.roleName === 'Velan').totalPoints,
+      320
+    );
+  } finally {
+    client.disconnect();
+    for (const c of [...roomManager.rooms.keys()]) {
+      roomManager.destroyRoom(c);
+    }
+    server.close();
+  }
+});

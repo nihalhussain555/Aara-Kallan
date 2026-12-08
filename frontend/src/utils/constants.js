@@ -122,6 +122,86 @@ export const ROLE_UI = {
   },
 };
 
+/** Mirrors the backend's roomManager / gameEngine limits for host-authored roles. */
+export const MAX_CUSTOM_ROLES = 6;
+export const CUSTOM_ROLE_NAME_MIN = 2;
+export const CUSTOM_ROLE_NAME_MAX = 16;
+export const CUSTOM_ROLE_POINTS_MIN = 0;
+export const CUSTOM_ROLE_POINTS_MAX = 5000;
+
+/** The royal roles the rules are written around — a custom role may not reuse them. */
+export const RESERVED_ROLE_NAMES = new Set([
+  ...Object.keys(ROLE_UI),
+  ...Object.values(ROLE_UI).map((ui) => ui.name),
+].map((value) => value.toLowerCase()));
+
+/**
+ * Skins for host-authored roles, keyed to the role's position in the room's list. Both
+ * tiers walk the same list, so every player sees the same colours for the same role.
+ */
+const CUSTOM_ROLE_SKINS = [
+  {
+    gradient: 'from-violet-600/30 via-purple-900/20 to-slate-950',
+    border: 'border-violet-400/60',
+    badge: 'bg-violet-500/20 text-violet-200 border-violet-400/40',
+    accent: '#a78bfa',
+  },
+  {
+    gradient: 'from-fuchsia-600/25 via-pink-900/20 to-slate-950',
+    border: 'border-fuchsia-400/60',
+    badge: 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/40',
+    accent: '#e879f9',
+  },
+  {
+    gradient: 'from-orange-500/25 via-amber-800/20 to-slate-950',
+    border: 'border-orange-400/60',
+    badge: 'bg-orange-500/20 text-orange-200 border-orange-400/40',
+    accent: '#fb923c',
+  },
+  {
+    gradient: 'from-sky-500/25 via-blue-900/20 to-slate-950',
+    border: 'border-sky-400/60',
+    badge: 'bg-sky-500/20 text-sky-200 border-sky-400/40',
+    accent: '#38bdf8',
+  },
+  {
+    gradient: 'from-lime-500/25 via-green-900/20 to-slate-950',
+    border: 'border-lime-400/60',
+    badge: 'bg-lime-500/20 text-lime-200 border-lime-400/40',
+    accent: '#a3e635',
+  },
+  {
+    gradient: 'from-red-600/25 via-rose-950/25 to-slate-950',
+    border: 'border-red-400/60',
+    badge: 'bg-red-500/20 text-red-200 border-red-400/40',
+    accent: '#f87171',
+  },
+];
+
+/**
+ * Role artwork/pill styling for any dealt role id. Custom ids resolve against the room's
+ * own list; anything unknown falls back to the Praja styling so no screen can crash on a
+ * role it has never seen.
+ */
+export function roleUiFor(roleId, customRoles = []) {
+  if (!roleId) return null;
+  if (ROLE_UI[roleId]) return ROLE_UI[roleId];
+  const index = customRoles.findIndex((r) => r.id === roleId);
+  if (index === -1) return ROLE_UI.PRAJA;
+  const role = customRoles[index];
+  return {
+    id: role.id,
+    name: role.name,
+    malayalam: null,
+    subtitle: 'Custom Court Role',
+    ...CUSTOM_ROLE_SKINS[index % CUSTOM_ROLE_SKINS.length],
+    pointsLabel: `${role.points} pts`,
+    description: `A role devised by the host: a flat ${role.points} points whenever it is dealt.`,
+    isCustom: true,
+    points: role.points,
+  };
+}
+
 export const AVATAR_OPTIONS = [
   { id: 'crown', label: 'Crown', bg: 'from-amber-500/30 to-yellow-700/30', ring: 'ring-amber-400/50' },
   { id: 'tiger', label: 'Royal Tiger', bg: 'from-orange-500/30 to-amber-800/30', ring: 'ring-orange-400/50' },

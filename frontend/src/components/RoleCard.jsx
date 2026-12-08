@@ -1,7 +1,34 @@
 import React from 'react';
-import { ROLE_UI } from '../utils/constants';
+import { ROLE_UI, roleUiFor } from '../utils/constants';
 
-export function RoleIllustration({ role, className = 'w-20 h-20' }) {
+/**
+ * Emblem for a host-authored role: the royal seal drawn in that role's own accent, so a
+ * custom chit is recognisable at a glance without pretending to be one of the five.
+ */
+export function CustomRoleSeal({ className = 'w-20 h-20', accent = '#a78bfa' }) {
+  return (
+    <svg viewBox="0 0 96 96" className={className} fill="none">
+      <circle cx="48" cy="48" r="42" fill={accent} opacity="0.18" />
+      <path
+        d="M48 14L72 26V48C72 66 48 82 48 82C48 82 24 66 24 48V26L48 14Z"
+        fill="#0b1224"
+        stroke={accent}
+        strokeWidth="2.8"
+      />
+      <path
+        d="M48 30L60 44L48 66L36 44L48 30Z"
+        fill={accent}
+        opacity="0.25"
+        stroke={accent}
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      <circle cx="48" cy="45" r="4.5" fill={accent} />
+    </svg>
+  );
+}
+
+export function RoleIllustration({ role, className = 'w-20 h-20', customRoles = [] }) {
   switch (role) {
     case 'RAJA':
       return (
@@ -54,7 +81,6 @@ export function RoleIllustration({ role, className = 'w-20 h-20' }) {
         </svg>
       );
     case 'PRAJA':
-    default:
       return (
         <svg viewBox="0 0 96 96" className={className} fill="none">
           <circle cx="48" cy="48" r="42" fill="#10b981" opacity="0.2" />
@@ -63,6 +89,13 @@ export function RoleIllustration({ role, className = 'w-20 h-20' }) {
           <path d="M48 20L53 26L48 24L43 26L48 20Z" fill="#f5c542" />
         </svg>
       );
+    default:
+      return (
+        <CustomRoleSeal
+          className={className}
+          accent={roleUiFor(role, customRoles)?.accent}
+        />
+      );
   }
 }
 
@@ -70,8 +103,13 @@ export function RoleIllustration({ role, className = 'w-20 h-20' }) {
  * The revealed side of a role card. Exported on its own so the scratch card can
  * print the very same artwork under its foil.
  */
-export function RoleCardFace({ role, compact = false, className = 'absolute inset-0' }) {
-  const ui = ROLE_UI[role] || ROLE_UI.PRAJA;
+export function RoleCardFace({
+  role,
+  compact = false,
+  className = 'absolute inset-0',
+  customRoles = [],
+}) {
+  const ui = roleUiFor(role, customRoles) || ROLE_UI.PRAJA;
 
   return (
     <div
@@ -79,12 +117,17 @@ export function RoleCardFace({ role, compact = false, className = 'absolute inse
     >
       <div className="w-full flex items-center justify-between text-[10px] uppercase tracking-widest font-bold">
         <span className={`px-2 py-0.5 rounded-full border ${ui.badge}`}>{ui.name}</span>
-        <span className="font-ml text-amber-200/90 font-semibold">{ui.malayalam}</span>
+        {ui.isCustom ? (
+          <span className="text-slate-400">Host role</span>
+        ) : (
+          <span className="font-ml text-amber-200/90 font-semibold normal-case">{ui.malayalam}</span>
+        )}
       </div>
 
       <div className="flex flex-col items-center text-center my-auto">
         <RoleIllustration
           role={role}
+          customRoles={customRoles}
           className={`role-art ${compact ? 'w-14 h-14' : 'w-24 h-24 animate-float-slow'}`}
         />
         <h3 className={`font-display font-bold text-white tracking-wide ${compact ? 'text-base mt-1' : 'text-xl sm:text-2xl mt-2'}`}>
@@ -115,6 +158,7 @@ export default function RoleCard({
   onTogglePeek,
   peekHint,
   compact = false,
+  customRoles = [],
 }) {
   return (
     <div
@@ -152,6 +196,7 @@ export default function RoleCard({
         <RoleCardFace
           role={role}
           compact={compact}
+          customRoles={customRoles}
           className="absolute inset-0 backface-hidden rotate-y-180"
         />
       </div>

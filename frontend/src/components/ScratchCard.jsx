@@ -107,6 +107,7 @@ export default function ScratchCard({
   initialRevealed = false,
   onRevealed,
   instruction = 'Scratch to Reveal Your Role!',
+  customRoles = [],
 }) {
   const wrapRef = useRef(null);
   const canvasRef = useRef(null);
@@ -278,7 +279,11 @@ export default function ScratchCard({
         }`}
       >
         {revealed ? (
-          <RoleCardFace role={role} className="absolute inset-0 animate-reveal-pop" />
+          <RoleCardFace
+            role={role}
+            customRoles={customRoles}
+            className="absolute inset-0 animate-reveal-pop"
+          />
         ) : (
           <ChitBacking />
         )}

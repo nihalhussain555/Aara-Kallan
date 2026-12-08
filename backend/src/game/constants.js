@@ -157,6 +157,17 @@ export const MAX_PLAYERS = 10;
 export const AI_PLAYER_COUNTS = [4, 6, 8, 10];
 export const AI_DIFFICULTIES = ['easy', 'medium', 'hard'];
 
+/**
+ * Host-authored roles for a friends room. Only the seats beyond the four core court
+ * roles (Raja / Mantri / Police / Kallan) can ever hold one, so that is the ceiling.
+ */
+export const MAX_CUSTOM_ROLES = MAX_PLAYERS - 4;
+export const CUSTOM_ROLE_ID_PREFIX = 'cr';
+export const CUSTOM_ROLE_NAME_MIN = 2;
+export const CUSTOM_ROLE_NAME_MAX = 16;
+export const CUSTOM_ROLE_POINTS_MIN = 0;
+export const CUSTOM_ROLE_POINTS_MAX = 5000;
+
 export const AI_BOT_PROFILES = [
   {
     name: 'Appukuttan',

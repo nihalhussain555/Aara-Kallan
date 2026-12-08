@@ -11,6 +11,12 @@ import {
   MAX_PLAYERS,
   MIN_ROUNDS,
   MAX_ROUNDS,
+  MAX_CUSTOM_ROLES,
+  CUSTOM_ROLE_ID_PREFIX,
+  CUSTOM_ROLE_NAME_MIN,
+  CUSTOM_ROLE_NAME_MAX,
+  CUSTOM_ROLE_POINTS_MIN,
+  CUSTOM_ROLE_POINTS_MAX,
   ROUND_RESULTS_AUTO_NEXT_MS,
 } from './constants.js';
 
@@ -23,13 +29,131 @@ export function shuffleArray(items) {
   return arr;
 }
 
-export function buildRoleDeck(playerCount) {
+/** The five royal roles are wired into the engine's rules — a host may not shadow them. */
+const RESERVED_ROLE_NAMES = new Set([
+  ...Object.values(ROLES).map((r) => r.toLowerCase()),
+  ...Object.values(ROLE_META).map((m) => m.name.toLowerCase()),
+]);
+
+export function sanitizeCustomRoleName(name) {
+  if (typeof name !== 'string') return '';
+  return name.trim().replace(/\s+/g, ' ').slice(0, CUSTOM_ROLE_NAME_MAX);
+}
+
+function newCustomRoleId() {
+  return `${CUSTOM_ROLE_ID_PREFIX}-${crypto.randomUUID().slice(0, 10)}`;
+}
+
+function isCustomRoleId(value) {
+  return typeof value === 'string' && value.startsWith(`${CUSTOM_ROLE_ID_PREFIX}-`);
+}
+
+/**
+ * Normalises a room's custom role list into `{ id, name, points }` entries. Malformed
+ * rows are dropped rather than thrown, and the uniqueness rules — a name may not repeat
+ * (case-insensitively), may not shadow a royal role, and no two roles may score the same
+ * — are enforced here so every caller inherits them.
+ */
+export function sanitizeCustomRoles(input) {
+  if (!Array.isArray(input)) return [];
+  const usedNames = new Set();
+  const usedPoints = new Set();
+  const roles = [];
+  for (const raw of input) {
+    if (roles.length >= MAX_CUSTOM_ROLES) break;
+    const name = sanitizeCustomRoleName(raw?.name);
+    const points = Number(raw?.points);
+    if (name.length < CUSTOM_ROLE_NAME_MIN) continue;
+    if (
+      !Number.isInteger(points) ||
+      points < CUSTOM_ROLE_POINTS_MIN ||
+      points > CUSTOM_ROLE_POINTS_MAX
+    ) {
+      continue;
+    }
+    const key = name.toLowerCase();
+    if (RESERVED_ROLE_NAMES.has(key) || usedNames.has(key) || usedPoints.has(points)) continue;
+    usedNames.add(key);
+    usedPoints.add(points);
+    roles.push({ id: isCustomRoleId(raw?.id) ? raw.id : newCustomRoleId(), name, points });
+  }
+  return roles;
+}
+
+/**
+ * Validates the single role a host is adding or editing. `siblings` are the room's other
+ * roles, which is what uniqueness is measured against.
+ */
+export function validateCustomRoleDraft(draft = {}, siblings = []) {
+  const name = sanitizeCustomRoleName(draft.name);
+  if (name.length < CUSTOM_ROLE_NAME_MIN) {
+    return {
+      ok: false,
+      error: `Role name needs ${CUSTOM_ROLE_NAME_MIN} to ${CUSTOM_ROLE_NAME_MAX} characters.`,
+    };
+  }
+  if (RESERVED_ROLE_NAMES.has(name.toLowerCase())) {
+    return { ok: false, error: `${name} is a royal court role — choose another name.` };
+  }
+  const points = Number(draft.points);
+  if (
+    !Number.isInteger(points) ||
+    points < CUSTOM_ROLE_POINTS_MIN ||
+    points > CUSTOM_ROLE_POINTS_MAX
+  ) {
+    return {
+      ok: false,
+      error: `Role points must be a whole number from ${CUSTOM_ROLE_POINTS_MIN} to ${CUSTOM_ROLE_POINTS_MAX}.`,
+    };
+  }
+  const nameTwin = siblings.find((r) => r.name.toLowerCase() === name.toLowerCase());
+  if (nameTwin) {
+    return { ok: false, error: `A role named ${nameTwin.name} already exists in this room.` };
+  }
+  const pointsTwin = siblings.find((r) => r.points === points);
+  if (pointsTwin) {
+    return {
+      ok: false,
+      error: `${pointsTwin.name} already scores ${points} points — every role needs its own value.`,
+    };
+  }
+  return { ok: true, role: { id: isCustomRoleId(draft.id) ? draft.id : newCustomRoleId(), name, points } };
+}
+
+/**
+ * Metadata for any dealt role id, royal or custom. Custom entries are shaped like
+ * ROLE_META so the existing reveal/UI paths keep working unchanged.
+ */
+export function roleMetaFor(roleId, customRoles = []) {
+  if (!roleId) return null;
+  if (ROLE_META[roleId]) return ROLE_META[roleId];
+  const custom = customRoles.find((r) => r.id === roleId);
+  if (!custom) return null;
+  return {
+    id: custom.id,
+    name: custom.name,
+    malayalam: null,
+    title: 'Custom Court Role',
+    description: `A role devised by the host. It scores a flat ${custom.points} points whenever it is dealt.`,
+    isCustom: true,
+    points: custom.points,
+  };
+}
+
+/**
+ * The four core court roles always ride in the deck. Any extra seats go to the host's
+ * custom roles first — at most one of each, so a role never doubles up in a round —
+ * and fall back to Praja when they run out. A room without custom roles deals exactly
+ * the traditional deck.
+ */
+export function buildRoleDeck(playerCount, customRoles = []) {
   if (playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
     throw new Error(`Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`);
   }
   const deck = [ROLES.RAJA, ROLES.MANTRI, ROLES.POLICE, ROLES.KALLAN];
-  while (deck.length < playerCount) {
-    deck.push(ROLES.PRAJA);
+  const extras = sanitizeCustomRoles(customRoles).map((r) => r.id);
+  for (let i = 0; deck.length < playerCount; i += 1) {
+    deck.push(i < extras.length ? extras[i] : ROLES.PRAJA);
   }
   return shuffleArray(deck);
 }
@@ -143,12 +267,15 @@ function pushEvent(roundState, text, type, now = Date.now()) {
   roundState.events.push({ id: `evt-${now}-${type}-${roundState.events.length}`, text, type, timestamp: now });
 }
 
-export function createNewRound(players, roundNumber, settings) {
+export function createNewRound(players, roundNumber, settings, customRoles = []) {
   if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) {
     throw new Error(`Cannot start round with ${players.length} players.`);
   }
 
-  const deck = buildRoleDeck(players.length);
+  // Snapshot the roster for this round: scores, history and replays must describe the
+  // roles as the host defined them at deal time, not whatever they are edited to later.
+  const dealtCustomRoles = sanitizeCustomRoles(customRoles);
+  const deck = buildRoleDeck(players.length, dealtCustomRoles);
   const rolesByPlayerId = {};
   let rajaId = null;
   let mantriId = null;
@@ -169,6 +296,7 @@ export function createNewRound(players, roundNumber, settings) {
     roundNumber,
     phase: GAME_PHASES.ROLE_ASSIGNMENT,
     rolesByPlayerId,
+    customRoles: dealtCustomRoles,
     rajaId,
     mantriId,
     policeId,
@@ -616,57 +744,68 @@ export function calculateRoundScores(roundState, players, customScoring = DEFAUL
     policeIdentified && !roundState.identification?.expired && !policeHitKallan;
   const mantriGotTurn = Boolean(roundState.guess);
   const scores = {};
+  const customRolesById = {};
+  for (const role of roundState.customRoles || []) customRolesById[role.id] = role;
 
   for (const player of players) {
     const role = roundState.rolesByPlayerId[player.id];
+    const customRole = customRolesById[role];
     let basePoints = 0;
     let bonusPoints = 0;
     let reason = '';
 
-    switch (role) {
-      case ROLES.RAJA:
-        basePoints = scoring.raja;
-        reason = 'Sovereign Raja of the court';
-        break;
-      case ROLES.MANTRI:
-        if (!mantriGotTurn) {
-          basePoints = caught ? scoring.mantriAssist : scoring.mantriMiss;
-          reason = caught
-            ? 'Kallan named by the Police before the Mantri had to accuse!'
-            : 'Never reached the accusation stage';
-        } else {
-          basePoints = caught ? scoring.mantriCatch : scoring.mantriMiss;
-          reason = caught ? 'Successfully identified the Kallan!' : 'Accused the wrong suspect';
-        }
-        break;
-      case ROLES.POLICE:
-        basePoints = caught ? scoring.policeCatch : scoring.policeMiss;
-        if (policeHitKallan) {
-          bonusPoints = scoring.policePatrolBonus;
-          reason = caught
-            ? 'Kallan identified + Sharp Eye Bonus!'
-            : 'Earned Sharp Eye Bonus despite the court miss';
-        } else if (policeMissedIdentification) {
-          bonusPoints = scoring.policeIdentifyMiss;
-          reason = 'Identified the wrong player — the Kallan slipped away';
-        } else {
-          reason = caught ? 'Assisted the court in catching the Kallan' : 'Kallan evaded capture';
-        }
-        break;
-      case ROLES.KALLAN:
-        basePoints = caught ? scoring.kallanCaught : scoring.kallanEscape;
-        reason = caught ? 'Caught red-handed!' : 'Escaped undetected & stole the reward!';
-        break;
-      case ROLES.PRAJA:
-      default:
-        basePoints = caught ? scoring.prajaCatch : scoring.prajaMiss;
-        reason = caught ? 'Kingdom secured!' : 'Court fell into confusion';
-        break;
+    if (customRole) {
+      // A host's custom role is worth its own flat amount and sits outside the
+      // catch-or-escape split the royal roles live on.
+      basePoints = customRole.points;
+      reason = `Held the custom role ${customRole.name}`;
+    } else {
+      switch (role) {
+        case ROLES.RAJA:
+          basePoints = scoring.raja;
+          reason = 'Sovereign Raja of the court';
+          break;
+        case ROLES.MANTRI:
+          if (!mantriGotTurn) {
+            basePoints = caught ? scoring.mantriAssist : scoring.mantriMiss;
+            reason = caught
+              ? 'Kallan named by the Police before the Mantri had to accuse!'
+              : 'Never reached the accusation stage';
+          } else {
+            basePoints = caught ? scoring.mantriCatch : scoring.mantriMiss;
+            reason = caught ? 'Successfully identified the Kallan!' : 'Accused the wrong suspect';
+          }
+          break;
+        case ROLES.POLICE:
+          basePoints = caught ? scoring.policeCatch : scoring.policeMiss;
+          if (policeHitKallan) {
+            bonusPoints = scoring.policePatrolBonus;
+            reason = caught
+              ? 'Kallan identified + Sharp Eye Bonus!'
+              : 'Earned Sharp Eye Bonus despite the court miss';
+          } else if (policeMissedIdentification) {
+            bonusPoints = scoring.policeIdentifyMiss;
+            reason = 'Identified the wrong player — the Kallan slipped away';
+          } else {
+            reason = caught ? 'Assisted the court in catching the Kallan' : 'Kallan evaded capture';
+          }
+          break;
+        case ROLES.KALLAN:
+          basePoints = caught ? scoring.kallanCaught : scoring.kallanEscape;
+          reason = caught ? 'Caught red-handed!' : 'Escaped undetected & stole the reward!';
+          break;
+        case ROLES.PRAJA:
+        default:
+          basePoints = caught ? scoring.prajaCatch : scoring.prajaMiss;
+          reason = caught ? 'Kingdom secured!' : 'Court fell into confusion';
+          break;
+      }
     }
 
     scores[player.id] = {
       playerId: player.id,
       role,
+      roleName: roleMetaFor(role, roundState.customRoles)?.name || role,
       basePoints,
       bonusPoints,
       totalPoints: basePoints + bonusPoints,
@@ -800,7 +939,7 @@ export function projectRoomForPlayer(room, viewerPlayerId) {
       rajaId: rs.phase === GAME_PHASES.ROLE_ASSIGNMENT ? null : rs.rajaId,
       rajaAcknowledged: rs.rajaAcknowledged,
       myRole: rs.rolesByPlayerId[viewerPlayerId] || null,
-      myRoleMeta: ROLE_META[rs.rolesByPlayerId[viewerPlayerId]] || null,
+      myRoleMeta: roleMetaFor(rs.rolesByPlayerId[viewerPlayerId], room.customRoles),
       myRoleRevealed: Boolean(rs.roleRevealedBy?.includes(viewerPlayerId)),
       roleRevealCount: rs.roleRevealedBy?.length || 0,
       roleRevealRequired: room.players.length,
@@ -852,6 +991,8 @@ export function projectRoomForPlayer(room, viewerPlayerId) {
     hostId: room.hostId,
     settings: room.settings,
     status: room.status,
+    // The host's custom roles are public knowledge — only who holds one stays secret.
+    customRoles: room.customRoles || [],
     // Server wall-clock lets every client derive its own offset, so all players
     // count down against the identical authoritative deadline.
     serverTime: Date.now(),

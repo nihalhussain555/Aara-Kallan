@@ -5,10 +5,11 @@ import {
   AI_PLAYER_COUNTS,
   DEFAULT_SETTINGS,
   GAME_PHASES,
+  MAX_CUSTOM_ROLES,
   MAX_PLAYERS,
   MIN_PLAYERS,
 } from './constants.js';
-import { sanitizeSettings, validateRoundCount } from './gameEngine.js';
+import { sanitizeSettings, validateCustomRoleDraft, validateRoundCount } from './gameEngine.js';
 import { createBotPlayers } from './aiEngine.js';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -103,6 +104,8 @@ export class RoomManager {
       settings: sanitizeSettings(settings),
       players,
       scores,
+      // Host-authored roles, keyed to this room. Empty list = the traditional court deck.
+      customRoles: [],
       roundState: null,
       roundHistory: [],
       createdAt: Date.now(),
@@ -334,6 +337,57 @@ export class RoomManager {
 
     room.timers.disconnectTimeouts.set(player.id, timer);
     return { room, player };
+  }
+
+  /**
+   * Custom roles are authored in the lobby and frozen for the whole match. A room only
+   * locks them while a game is running, so the host can reshape the court again the
+   * moment the match ends.
+   */
+  canEditCustomRoles(room, requesterId) {
+    if (room.hostId !== requesterId) {
+      return { ok: false, error: 'Only the host can manage custom roles.' };
+    }
+    if (room.status === 'IN_GAME') {
+      return { ok: false, error: 'Custom roles are locked while the match is in progress.' };
+    }
+    return { ok: true };
+  }
+
+  /** Adds a role when `draft.id` is missing, edits the matching one when it is present. */
+  saveCustomRole(room, requesterId, draft = {}) {
+    const gate = this.canEditCustomRoles(room, requesterId);
+    if (!gate.ok) return gate;
+
+    const list = room.customRoles || [];
+    const editingId = typeof draft.id === 'string' && draft.id ? draft.id : null;
+    if (editingId && !list.some((r) => r.id === editingId)) {
+      return { ok: false, error: 'That custom role no longer exists in this room.' };
+    }
+    if (!editingId && list.length >= MAX_CUSTOM_ROLES) {
+      return { ok: false, error: `A room can hold at most ${MAX_CUSTOM_ROLES} custom roles.` };
+    }
+
+    const check = validateCustomRoleDraft(draft, list.filter((r) => r.id !== editingId));
+    if (!check.ok) return check;
+
+    room.customRoles = editingId
+      ? list.map((r) => (r.id === editingId ? check.role : r))
+      : [...list, check.role];
+    return { ok: true, role: check.role, customRoles: room.customRoles };
+  }
+
+  removeCustomRole(room, requesterId, roleId) {
+    const gate = this.canEditCustomRoles(room, requesterId);
+    if (!gate.ok) return gate;
+
+    const list = room.customRoles || [];
+    const next = list.filter((r) => r.id !== roleId);
+    if (next.length === list.length) {
+      return { ok: false, error: 'That custom role no longer exists in this room.' };
+    }
+    room.customRoles = next;
+    return { ok: true, customRoles: room.customRoles };
   }
 
   canStartGame(room, requesterId) {
