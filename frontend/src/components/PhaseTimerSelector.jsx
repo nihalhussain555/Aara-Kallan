@@ -30,12 +30,12 @@ export default function PhaseTimerSelector({
 }) {
   return (
     <details className="group rounded-xl bg-slate-950/70 border border-white/10">
-      <summary className="cursor-pointer list-none px-3 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-slate-200 select-none">
+      <summary className="cursor-pointer list-none px-3.5 min-h-[44px] py-3 flex items-center justify-between gap-2 text-[13px] font-bold text-slate-200 select-none">
         <span className="flex items-center gap-2">
-          <Timer className="w-3.5 h-3.5 text-amber-300" />
+          <Timer className="w-4 h-4 text-amber-300 shrink-0" />
           Phase Durations
         </span>
-        <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-open:rotate-180 transition" />
+        <ChevronDown className="w-4 h-4 text-slate-400 shrink-0 group-open:rotate-180 transition" />
       </summary>
 
       <div className="px-3 pb-3 space-y-3">

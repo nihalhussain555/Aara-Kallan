@@ -108,25 +108,23 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+    <div className="max-w-5xl mx-auto px-3 xs:px-4 sm:px-6 py-6 xs:py-8 sm:py-10 space-y-5 xs:space-y-6 sm:space-y-8">
       <div className="text-center space-y-2">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/25 text-amber-300 text-xs font-bold">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/25 text-amber-300 text-[11px] xs:text-xs font-bold">
           <Users className="w-3.5 h-3.5" />
           <span>Private Multiplayer • 4–10 Players</span>
         </div>
-        <h1 className="font-display text-3xl sm:text-4xl font-bold text-white">
-          Play with Friends
-        </h1>
-        <p className="text-slate-400 text-sm sm:text-base max-w-xl mx-auto">
+        <h1 className="font-display t-page font-bold text-white">Play with Friends</h1>
+        <p className="text-slate-400 text-[13px] sm:text-base max-w-xl mx-auto">
           Create a royal Durbar room and share your 6-character code, or enter a friend’s code to
           join their table.
         </p>
       </div>
 
       {/* Shared Player Identity Card */}
-      <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex-1 space-y-1.5">
+      <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="flex-1 space-y-1.5 min-w-0">
             <label
               htmlFor="friends-player-name"
               className="block text-xs font-bold uppercase tracking-wider text-amber-300"
@@ -140,15 +138,16 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
               value={playerName}
               onChange={(e) => setPlayerName(e.target.value)}
               placeholder="e.g :  Nihal ..."
-              className="w-full px-4 py-3 rounded-xl bg-slate-950/80 border border-white/15 text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400 transition"
+              autoComplete="nickname"
+              className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-slate-950/80 border border-white/15 text-base sm:text-[15px] text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400 transition"
             />
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 min-w-0">
             <span className="block text-xs font-bold uppercase tracking-wider text-amber-300">
               Choose Avatar
             </span>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5 sm:gap-2">
               {AVATAR_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
@@ -156,7 +155,8 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
                   onClick={() => setAvatar(opt.id)}
                   title={opt.label}
                   aria-label={opt.label}
-                  className={`p-1 rounded-2xl transition cursor-pointer ${
+                  aria-pressed={avatar === opt.id}
+                  className={`w-11 h-11 sm:w-auto sm:h-auto p-1 rounded-2xl grid place-items-center transition cursor-pointer ${
                     avatar === opt.id
                       ? 'ring-2 ring-amber-400 bg-amber-400/15 scale-105'
                       : 'opacity-70 hover:opacity-100'
@@ -180,19 +180,19 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
       </div>
 
       {/* Create & Join Panels */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 xs:gap-5 sm:gap-6">
         {/* Create Room */}
         <form
           onSubmit={handleCreateRoom}
-          className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-6 flex flex-col justify-between gap-5"
+          className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 sm:p-6 flex flex-col justify-between gap-5"
         >
           <div className="space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-400/15 border border-amber-400/35 flex items-center justify-center text-amber-300">
+              <div className="w-10 h-10 shrink-0 rounded-xl bg-amber-400/15 border border-amber-400/35 flex items-center justify-center text-amber-300">
                 <PlusCircle className="w-5 h-5" />
               </div>
-              <div>
-                <h2 className="font-display text-xl font-bold text-white">Create Private Room</h2>
+              <div className="min-w-0">
+                <h2 className="font-display t-card font-bold text-white">Create Private Room</h2>
                 <p className="text-xs text-slate-400">You become the host and control the match</p>
               </div>
             </div>
@@ -218,7 +218,7 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
                   <select
                     value={presetKey}
                     onChange={(e) => setPresetKey(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
+                    className="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-base sm:text-sm text-white focus:outline-none focus:border-amber-400"
                   >
                     {Object.values(SCORING_PRESETS).map((p) => (
                       <option key={p.key} value={p.key}>
@@ -239,7 +239,7 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
           <button
             type="submit"
             disabled={loadingAction !== null}
-            className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-50 transition cursor-pointer"
+            className="btn-action bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 hover:brightness-110 disabled:opacity-50 transition cursor-pointer"
           >
             {loadingAction === 'create' ? (
               <>
@@ -258,15 +258,15 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
         {/* Join Room */}
         <form
           onSubmit={handleJoinRoom}
-          className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-6 flex flex-col justify-between gap-5"
+          className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 sm:p-6 flex flex-col justify-between gap-5"
         >
           <div className="space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-cyan-400/15 border border-cyan-400/35 flex items-center justify-center text-cyan-300">
+              <div className="w-10 h-10 shrink-0 rounded-xl bg-cyan-400/15 border border-cyan-400/35 flex items-center justify-center text-cyan-300">
                 <LogIn className="w-5 h-5" />
               </div>
-              <div>
-                <h2 className="font-display text-xl font-bold text-white">Join Existing Room</h2>
+              <div className="min-w-0">
+                <h2 className="font-display t-card font-bold text-white">Join Existing Room</h2>
                 <p className="text-xs text-slate-400">Enter the 6-character code from your host</p>
               </div>
             </div>
@@ -286,8 +286,11 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
                 onChange={(e) =>
                   setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
                 }
-                placeholder="e.g., K7M9P2"
-                className="w-full px-4 py-4 rounded-xl bg-slate-950 border border-white/15 text-center font-display text-2xl font-extrabold tracking-[0.35em] text-amber-300 placeholder:text-slate-600 placeholder:tracking-normal placeholder:text-base focus:outline-none focus:border-cyan-400 uppercase"
+                placeholder="K7M9P2"
+                autoComplete="one-time-code"
+                autoCapitalize="characters"
+                spellCheck={false}
+                className="w-full px-2 xs:px-4 py-4 rounded-xl bg-slate-950 border border-white/15 text-center font-display text-[26px] xs:text-2xl sm:text-3xl font-extrabold tracking-[0.2em] sm:tracking-[0.35em] text-amber-300 placeholder:text-slate-600 placeholder:tracking-[0.15em] placeholder:text-lg sm:placeholder:text-2xl focus:outline-none focus:border-cyan-400 uppercase"
               />
               <p className="text-xs text-slate-400">
                 Rooms support 4 to 10 players. You can only join before the host starts the match.
@@ -298,7 +301,7 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
           <button
             type="submit"
             disabled={loadingAction !== null}
-            className="w-full py-3.5 rounded-xl bg-cyan-400/20 border border-cyan-400/50 text-cyan-200 font-extrabold text-sm flex items-center justify-center gap-2 hover:bg-cyan-400/30 disabled:opacity-50 transition cursor-pointer"
+            className="btn-action bg-cyan-400/20 border border-cyan-400/50 text-cyan-200 hover:bg-cyan-400/30 disabled:opacity-50 transition cursor-pointer"
           >
             {loadingAction === 'join' ? (
               <>

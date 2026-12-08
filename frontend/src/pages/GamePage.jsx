@@ -16,6 +16,8 @@ import {
   MessageSquare,
   Mic,
   MicOff,
+  Headphones,
+  VolumeX,
   Siren,
   ShieldCheck,
   X,
@@ -390,40 +392,97 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
   const identifyTarget = players.find((p) => p.id === selectedTargetId);
   const namedTarget = players.find((p) => p.id === identifyFx?.targetId);
 
+  const timerTone =
+    secondsLeft <= 5
+      ? 'bg-rose-500/25 border-rose-400/70 text-rose-100 animate-timer-alarm'
+      : secondsLeft <= warningSeconds
+      ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 animate-pulse'
+      : 'bg-slate-950/80 border-amber-400/30 text-amber-300';
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-7xl mx-auto px-3 xs:px-4 sm:px-6 py-3 xs:py-4 sm:py-6 space-y-4 xs:space-y-5 sm:space-y-6">
+      {/* Compact bar pinned under the header: on a phone the round, the live
+          countdown and the mic stay reachable while the court is scrolled. */}
+      {rs.phaseDeadline && (
+        <div className="lg:hidden sticky top-[var(--nav-h)] z-30 -mx-3 xs:-mx-4 px-3 xs:px-4 py-2 border-b border-amber-400/20 bg-[#060a16]/95 backdrop-blur-xl">
+          <div className="flex items-center gap-2">
+            <span className="px-2 py-1 rounded-lg bg-amber-400/15 border border-amber-400/40 font-display text-[11px] font-extrabold tracking-widest text-amber-300 whitespace-nowrap shrink-0">
+              R{rs.roundNumber}/{room.settings.totalRounds}
+            </span>
+            <span className="flex-1 min-w-0 text-[13px] font-semibold text-slate-300 truncate">
+              {PHASE_LABELS[rs.phase] || 'Royal Durbar'}
+            </span>
+            <span
+              title={`${PHASE_LABELS[rs.phase] || 'Phase'} countdown`}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-display font-bold t-timer tabular-nums shrink-0 ${timerTone}`}
+            >
+              <Clock className="w-4 h-4" />
+              <span>{formatClock(secondsLeft)}</span>
+            </span>
+            {voice.joined && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={toggleVoiceMic}
+                  aria-label={voice.micMuted ? 'Unmute microphone' : 'Mute microphone'}
+                  aria-pressed={!voice.micMuted}
+                  className={`w-11 h-11 rounded-xl border grid place-items-center transition ${
+                    voice.micMuted
+                      ? 'bg-rose-500/15 border-rose-400/50 text-rose-200'
+                      : 'bg-amber-400/20 border-amber-400/60 text-amber-200'
+                  }`}
+                >
+                  {voice.micMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleVoiceSpeaker}
+                  aria-label={voice.speakerMuted ? 'Unmute speakers' : 'Mute speakers'}
+                  aria-pressed={!voice.speakerMuted}
+                  className={`w-11 h-11 rounded-xl border grid place-items-center transition ${
+                    voice.speakerMuted
+                      ? 'bg-rose-500/15 border-rose-400/50 text-rose-200'
+                      : 'bg-white/5 border-white/15 text-slate-200'
+                  }`}
+                >
+                  {voice.speakerMuted ? (
+                    <VolumeX className="w-5 h-5" />
+                  ) : (
+                    <Headphones className="w-5 h-5" />
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Top Status Bar */}
-      <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 sm:p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="px-3 py-1 rounded-xl bg-amber-400/15 border border-amber-400/40 font-display text-xs font-extrabold tracking-widest text-amber-300">
-            Round {rs.roundNumber} of {room.settings.totalRounds}
-          </span>
-          <span className="px-2.5 py-1 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300 font-semibold">
-            {room.mode === 'ai'
-              ? `AI Mode (${(room.difficulty || 'medium').toUpperCase()})`
-              : `Room ${room.code}`}
-          </span>
-          <div>
-            <h1 className="font-display text-lg sm:text-xl font-bold text-white">
-              {phaseBanner.title}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-400">{phaseBanner.subtitle}</p>
+      <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-3.5 xs:p-4 sm:p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 sm:gap-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 w-full">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="px-2.5 py-1 rounded-xl bg-amber-400/15 border border-amber-400/40 font-display text-[11px] xs:text-xs font-extrabold tracking-widest text-amber-300 whitespace-nowrap">
+              Round {rs.roundNumber} of {room.settings.totalRounds}
+            </span>
+            <span className="px-2.5 py-1 rounded-xl bg-white/5 border border-white/10 text-[11px] xs:text-xs text-slate-300 font-semibold whitespace-nowrap">
+              {room.mode === 'ai'
+                ? `AI (${(room.difficulty || 'medium').toUpperCase()})`
+                : `Room ${room.code}`}
+            </span>
+          </div>
+          <div className="w-full min-w-0">
+            <h1 className="font-display t-phase font-bold text-white">{phaseBanner.title}</h1>
+            <p className="text-xs xs:text-sm text-slate-400">{phaseBanner.subtitle}</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 w-full lg:w-auto justify-between lg:justify-end">
+        <div className="flex items-center gap-2.5 xs:gap-3 w-full lg:w-auto justify-between lg:justify-end">
           {rs.phaseDeadline && (
             <div
               title={`${PHASE_LABELS[rs.phase] || 'Phase'} countdown`}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border font-display font-bold text-sm tabular-nums ${
-                secondsLeft <= 5
-                  ? 'bg-rose-500/25 border-rose-400/70 text-rose-100 animate-timer-alarm'
-                  : secondsLeft <= warningSeconds
-                  ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 animate-pulse'
-                  : 'bg-slate-950/80 border-amber-400/30 text-amber-300'
-              }`}
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl border font-display font-bold t-timer tabular-nums ${timerTone}`}
             >
-              <Clock className="w-4 h-4" />
+              <Clock className="w-4 h-4 shrink-0" />
               <span>{formatClock(secondsLeft)}</span>
             </div>
           )}
@@ -431,7 +490,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
           <button
             type="button"
             onClick={handleLeaveMatch}
-            className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 hover:text-rose-200 hover:border-rose-500/35 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+            className="px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 hover:text-rose-200 hover:border-rose-500/35 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" />
             Exit
@@ -458,31 +517,31 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
           {/* Police Public Clue Banner */}
           {clue && (
             <div
-              className={`rounded-2xl p-4 border flex items-center gap-3 animate-reveal-pop ${
+              className={`rounded-2xl p-3.5 sm:p-4 border flex items-start sm:items-center gap-2.5 sm:gap-3 animate-reveal-pop ${
                 clue.type === 'WARRANT'
                   ? 'bg-amber-500/10 border-amber-400/50 text-amber-100'
                   : 'bg-cyan-500/10 border-cyan-400/40 text-cyan-100'
               }`}
             >
               <Search className="w-5 h-5 text-amber-300 shrink-0" />
-              <div className="text-sm font-semibold">{clue.message}</div>
+              <div className="text-[13px] sm:text-sm font-semibold leading-snug">{clue.message}</div>
             </div>
           )}
 
           {/* Players Court Table */}
-          <div className="rounded-3xl bg-gradient-to-b from-[#0d162c]/95 to-[#070c18]/95 kasavu-border p-4 sm:p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-sm font-bold uppercase tracking-widest text-amber-300">
+          <div className="rounded-2xl xs:rounded-3xl bg-gradient-to-b from-[#0d162c]/95 to-[#070c18]/95 kasavu-border p-3 xs:p-4 sm:p-6">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between mb-3 sm:mb-4">
+              <h2 className="font-display text-[13px] sm:text-sm font-bold uppercase tracking-widest text-amber-300">
                 The Royal Court ({players.length} Players)
               </h2>
               {canSelectPlayer && (
-                <span className="text-xs px-2.5 py-1 rounded-full bg-amber-400/15 text-amber-200 border border-amber-400/30 animate-pulse">
+                <span className="text-[11px] sm:text-xs px-2.5 py-1 rounded-full bg-amber-400/15 text-amber-200 border border-amber-400/30 animate-pulse">
                   Tap a suspect card to select
                 </span>
               )}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
+            <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-3 md:grid-cols-4 gap-2.5 xs:gap-3 sm:gap-3.5">
               {players.map((p) => {
                 const isMe = p.id === room.viewerId;
                 const isRaja = p.id === rs.rajaId;
@@ -502,7 +561,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     type="button"
                     disabled={!selectable}
                     onClick={() => selectable && setSelectedTargetId(p.id)}
-                    className={`relative text-left rounded-2xl p-3.5 border transition-all flex flex-col justify-between gap-2.5 min-h-[168px] ${
+                    className={`relative text-left rounded-xl xs:rounded-2xl p-2.5 xs:p-3 border transition-all flex flex-col justify-between gap-2 min-h-[150px] sm:min-h-[168px] overflow-hidden ${
                       selected
                         ? 'bg-amber-400/20 border-amber-400 ring-2 ring-amber-400/60 scale-[1.02] cursor-pointer'
                         : selectable
@@ -515,7 +574,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     }`}
                   >
                     {/* Top Row */}
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start justify-between gap-1.5 xs:gap-2">
                       <span
                         className={`relative rounded-2xl ${
                           p.voiceEnabled && voice.speaking?.[p.id] ? 'animate-voice-speaking' : ''
@@ -539,12 +598,12 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                           </span>
                         )}
                       </span>
-                      <div className="flex flex-col items-end gap-1">
-                        <span className="font-display text-xs font-bold text-amber-300">
+                      <div className="flex flex-col items-end gap-1 min-w-0">
+                        <span className="font-display text-[11px] xs:text-xs font-bold text-amber-300 whitespace-nowrap">
                           {p.score ?? 0} pts
                         </span>
                         {isMe && (
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-200 font-bold">
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-200 font-bold whitespace-nowrap">
                             YOU
                           </span>
                         )}
@@ -552,8 +611,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     </div>
 
                     {/* Player Name */}
-                    <div>
-                      <p className="font-bold text-white text-sm truncate flex items-center gap-1">
+                    <div className="min-w-0">
+                      <p className="font-bold text-white text-[13px] xs:text-sm truncate flex items-center gap-1">
                         {p.name}
                         {isRaja && <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
                       </p>
@@ -566,33 +625,33 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     </div>
 
                     {/* Role / Status Pill */}
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5 min-w-0">
                       {isRevealedPhase && roleMeta ? (
                         <div
-                          className={`flex items-center gap-1.5 px-2 py-1 rounded-xl border text-xs font-bold animate-reveal-pop ${roleMeta.badge}`}
+                          className={`flex items-center gap-1.5 px-1.5 xs:px-2 py-1 rounded-xl border text-[11px] xs:text-xs font-bold animate-reveal-pop ${roleMeta.badge}`}
                         >
                           <RoleIllustration role={visibleRole} className="w-5 h-5 shrink-0" />
                           <span className="truncate">{roleMeta.name}</span>
                         </div>
                       ) : isRaja ? (
-                        <div className="px-2 py-1 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[11px] font-bold text-center">
+                        <div className="px-1.5 xs:px-2 py-1 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[10px] xs:text-[11px] font-bold text-center">
                           Raja Revealed
                         </div>
                       ) : (
-                        <div className="px-2 py-1 rounded-xl bg-slate-900/90 border border-white/10 text-slate-400 text-[11px] text-center">
+                        <div className="px-1.5 xs:px-2 py-1 rounded-xl bg-slate-900/90 border border-white/10 text-slate-400 text-[10px] xs:text-[11px] text-center">
                           {isMe ? 'Secret Held' : 'Identity Hidden'}
                         </div>
                       )}
 
                       {/* Clue / Action Markers */}
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap gap-1 min-w-0">
                         {isWarrant && !isRevealedPhase && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-bold">
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-bold">
                             Warrant
                           </span>
                         )}
                         {isCleared && !isRevealedPhase && (
-                          <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[10px] font-bold">
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[10px] font-bold">
                             Cleared
                           </span>
                         )}
@@ -600,22 +659,22 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                           (rs.phase === GAME_PHASES.COURT_ACTION ||
                             rs.phase === GAME_PHASES.POLICE_IDENTIFY) &&
                           p.hasActed && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold">
+                            <span className="status-marker px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold">
                               Alibi Set
                             </span>
                           )}
                         {isAccused && isRevealedPhase && (
-                          <span className="px-1.5 py-0.5 rounded bg-rose-500/30 border border-rose-400/50 text-rose-100 text-[10px] font-bold">
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-rose-500/30 border border-rose-400/50 text-rose-100 text-[10px] font-bold">
                             Accused
                           </span>
                         )}
                         {isNamedByPolice && isRevealedPhase && (
-                          <span className="px-1.5 py-0.5 rounded bg-cyan-500/25 border border-cyan-400/50 text-cyan-100 text-[10px] font-bold">
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-cyan-500/25 border border-cyan-400/50 text-cyan-100 text-[10px] font-bold">
                             Named by Police
                           </span>
                         )}
                         {roundScoreEntry && isRevealedPhase && (
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 text-[10px] font-bold">
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 text-[10px] font-bold">
                             +{roundScoreEntry.totalPoints}
                           </span>
                         )}
@@ -628,8 +687,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
           </div>
 
           {/* Your Secret Card + Interactive Action Console */}
-          <div className="rounded-3xl bg-[#0b1224]/95 kasavu-border p-5 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-            <div className="md:col-span-5 flex flex-col items-center gap-2.5">
+          <div className="rounded-2xl xs:rounded-3xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-6 items-center">
+            <div className="md:col-span-5 flex flex-col items-center gap-2">
               <RoleCard
                 role={rs.myRole}
                 revealed={cardVisible || isRevealedPhase}
@@ -640,25 +699,27 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
               <button
                 type="button"
                 onClick={() => setCardVisible((v) => !v)}
-                className="text-xs text-slate-400 hover:text-amber-300 flex items-center gap-1.5 cursor-pointer"
+                className="btn-inline text-[13px] text-slate-400 hover:text-amber-300 cursor-pointer"
               >
                 {cardVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 {cardVisible ? 'Hide Secret Card' : 'Peek at Secret Card'}
               </button>
             </div>
 
-            <div className="md:col-span-7 space-y-4">
+            <div className="md:col-span-7 space-y-4 min-w-0">
               <div className="space-y-1">
                 <span className="text-[11px] font-bold uppercase tracking-widest text-amber-300">
                   Your Role & Action
                 </span>
-                <h3 className="font-display text-2xl font-bold text-white flex items-center gap-2">
+                <h3 className="font-display t-card font-bold text-white flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span>{rs.myRoleMeta?.name || 'Player'}</span>
                   <span className="font-ml text-base text-amber-300">
                     {rs.myRoleMeta?.malayalam}
                   </span>
                 </h3>
-                <p className="text-sm text-slate-300">{rs.myRoleMeta?.description}</p>
+                <p className="text-[13px] sm:text-sm text-slate-300 leading-relaxed">
+                  {rs.myRoleMeta?.description}
+                </p>
               </div>
 
               {/* Private Intel Boxes */}
@@ -678,7 +739,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   type="button"
                   disabled={submitting}
                   onClick={handleRajaSummon}
-                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 hover:brightness-110 transition animate-pulse-gold cursor-pointer"
+                  className="btn-action bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 hover:brightness-110 transition animate-pulse-gold cursor-pointer"
                 >
                   <Crown className="w-4 h-4" />
                   Summon Court & Begin Investigation
@@ -692,7 +753,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                       type="button"
                       disabled={(players.length >= 5 && !selectedTargetId) || submitting}
                       onClick={handleMantriConsult}
-                      className="w-full py-3.5 rounded-xl bg-indigo-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-45 transition cursor-pointer"
+                      className="btn-action bg-indigo-400 text-slate-950 hover:brightness-110 disabled:opacity-45 transition cursor-pointer"
                     >
                       <Sparkles className="w-4 h-4" />
                       {players.length >= 5
@@ -710,7 +771,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                       type="button"
                       disabled={submitting}
                       onClick={handleDeclareAlibi}
-                      className="w-full py-3 rounded-xl bg-white/10 border border-amber-400/35 text-amber-200 font-bold text-sm flex items-center justify-center gap-2 hover:bg-white/15 transition cursor-pointer"
+                      className="btn-action bg-white/10 border border-amber-400/35 text-amber-200 hover:bg-white/15 transition cursor-pointer"
                     >
                       <CheckCircle2 className="w-4 h-4" />
                       Hold Poker Face / Declare Alibi
@@ -732,7 +793,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                       type="button"
                       disabled={!selectedTargetId || submitting || rs.expired}
                       onClick={handlePoliceIdentify}
-                      className="w-full py-4 rounded-xl bg-gradient-to-r from-cyan-400 via-teal-400 to-cyan-300 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-45 transition shadow-lg shadow-cyan-500/20 cursor-pointer"
+                      className="btn-action bg-gradient-to-r from-cyan-400 via-teal-400 to-cyan-300 text-slate-950 hover:brightness-110 disabled:opacity-45 transition shadow-lg shadow-cyan-500/20 cursor-pointer"
                     >
                       <Siren className="w-4 h-4" />
                       {selectedTargetId
@@ -772,7 +833,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                       type="button"
                       disabled={!selectedTargetId || submitting}
                       onClick={handleSubmitGuess}
-                      className="w-full py-4 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-45 transition shadow-lg shadow-amber-500/20 cursor-pointer"
+                      className="btn-action bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 text-slate-950 hover:brightness-110 disabled:opacity-45 transition shadow-lg shadow-amber-500/20 cursor-pointer"
                     >
                       <ShieldAlert className="w-4 h-4" />
                       {selectedTargetId
@@ -817,7 +878,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                       type="button"
                       disabled={submitting}
                       onClick={handleNextRound}
-                      className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 hover:brightness-110 transition cursor-pointer"
+                      className="btn-action bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 hover:brightness-110 transition cursor-pointer"
                     >
                       {rs.roundNumber >= room.settings.totalRounds
                         ? 'View Final Match Results'
@@ -836,8 +897,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
           {/* Detailed Round Score Breakdown during ROUND_RESULTS */}
           {rs.phase === GAME_PHASES.ROUND_RESULTS && rs.roundScores && (
-            <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-5 space-y-3 animate-reveal-pop">
-              <h3 className="font-display text-sm font-bold uppercase tracking-wider text-amber-300">
+            <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 space-y-3 animate-reveal-pop">
+              <h3 className="font-display text-[13px] xs:text-sm font-bold uppercase tracking-wider text-amber-300">
                 Round {rs.roundNumber} Score Breakdown
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -851,15 +912,19 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                       className="p-3 rounded-xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-white text-sm truncate">{p.name}</span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-white text-[13px] xs:text-sm truncate max-w-[45%]">
+                            {p.name}
+                          </span>
                           <span
-                            className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${roleUi.badge}`}
+                            className={`text-[10px] xs:text-[11px] px-2 py-0.5 rounded-full border font-bold whitespace-nowrap ${roleUi.badge}`}
                           >
                             {roleUi.name}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-400 truncate mt-0.5">{entry.reason}</p>
+                        <p className="text-[11px] text-slate-400 xs:truncate mt-0.5 leading-snug">
+                          {entry.reason}
+                        </p>
                       </div>
                       <span className="font-display font-bold text-amber-300 text-sm shrink-0">
                         +{entry.totalPoints}
@@ -896,7 +961,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
               <MessageSquare className="w-4 h-4" />
               Durbar Feed
             </h3>
-            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-64 xs:max-h-72 lg:max-h-56 overflow-y-auto overscroll-contain pr-1">
               {[...(rs.events || [])].reverse().map((evt) => (
                 <div
                   key={evt.id}
@@ -952,7 +1017,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
             }`}
           />
           <div
-            className={`relative rounded-3xl border-2 px-8 py-6 text-center backdrop-blur-md shadow-2xl animate-identify-pop ${
+            className={`relative w-full max-w-sm rounded-2xl xs:rounded-3xl border-2 px-5 xs:px-8 py-5 xs:py-6 text-center backdrop-blur-md shadow-2xl animate-identify-pop ${
               identifyFx?.correct
                 ? 'bg-emerald-950/90 border-emerald-400/70'
                 : 'bg-rose-950/90 border-rose-400/70'
@@ -970,7 +1035,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
             >
               {identifyFx?.correct ? 'CORRECT IDENTIFICATION!' : 'WRONG CALL!'}
             </p>
-            <p className="text-sm text-slate-200 mt-1.5 max-w-xs mx-auto">
+            <p className="text-[13px] sm:text-sm text-slate-200 mt-1.5 mx-auto">
               {identifyFx?.correct
                 ? `The Police named ${namedTarget?.name || 'the suspect'} — that IS the Kallan!`
                 : `${namedTarget?.name || 'That player'} is NOT the Kallan. The Kallan slips away this round!`}

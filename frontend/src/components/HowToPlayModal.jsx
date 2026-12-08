@@ -14,22 +14,23 @@ export default function HowToPlayModal({ open, onClose }) {
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-      <div className="relative w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl bg-[#0b1122] kasavu-border p-6 sm:p-8 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm">
+      {/* Sheet rises from the bottom on phones so it is reachable one-handed. */}
+      <div className="relative w-full max-w-2xl max-h-[90dvh] overflow-y-auto overscroll-contain rounded-t-3xl sm:rounded-2xl bg-[#0b1122] kasavu-border pt-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] px-4 xs:px-5 sm:p-8 shadow-2xl animate-sheet-up">
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer"
+          className="absolute top-3.5 right-3.5 w-11 h-11 grid place-items-center rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer"
           aria-label="Close rules"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-3 mb-2">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-2 pr-12">
           <span className="font-ml text-xs px-2.5 py-1 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30">
             കളി നിയമങ്ങൾ
           </span>
-          <h2 className="font-display text-2xl font-bold text-white">How to Play Aara Kallan</h2>
+          <h2 className="font-display t-section font-bold text-white">How to Play Aara Kallan</h2>
         </div>
         <p className="text-sm text-slate-300 mb-6">
           A modern online adaptation of the beloved Malayalam parlor game <strong>Kallan Police</strong>.

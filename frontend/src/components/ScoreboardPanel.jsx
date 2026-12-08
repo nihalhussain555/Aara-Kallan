@@ -7,14 +7,14 @@ export default function ScoreboardPanel({ players = [], roundHistory = [], curre
   const sorted = [...players].sort((a, b) => (b.score || 0) - (a.score || 0));
 
   return (
-    <div className="rounded-2xl bg-[#0a1020]/90 kasavu-border p-4 space-y-5">
+    <div className="rounded-2xl bg-[#0a1020]/90 kasavu-border p-3.5 xs:p-4 space-y-5">
       <div>
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="font-display text-sm font-bold tracking-wider text-amber-300 uppercase flex items-center gap-2">
-            <Trophy className="w-4 h-4" />
-            Royal Standings
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <h3 className="font-display text-sm font-bold tracking-wider text-amber-300 uppercase flex items-center gap-2 min-w-0">
+            <Trophy className="w-4 h-4 shrink-0" />
+            <span className="truncate">Royal Standings</span>
           </h3>
-          <span className="text-[11px] text-slate-400">{players.length} Players</span>
+          <span className="text-[11px] text-slate-400 shrink-0">{players.length} Players</span>
         </div>
 
         <div className="space-y-2">
@@ -39,13 +39,13 @@ export default function ScoreboardPanel({ players = [], roundHistory = [], curre
                   </span>
                   <AvatarBadge avatar={p.avatar} size="xs" isBot={p.isBot} />
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-semibold text-white truncate">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-sm font-semibold text-white truncate min-w-0">
                         {p.name}
                       </span>
                       {p.isHost && <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
                       {isMe && (
-                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-200 font-semibold">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200 font-semibold shrink-0">
                           You
                         </span>
                       )}
@@ -67,7 +67,7 @@ export default function ScoreboardPanel({ players = [], roundHistory = [], curre
             <History className="w-3.5 h-3.5 text-amber-400/80" />
             Round Log
           </h4>
-          <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+          <div className="space-y-2 max-h-48 overflow-y-auto overscroll-contain pr-1">
             {[...roundHistory].reverse().map((r) => {
               const kallan = players.find((p) => p.id === r.kallanId);
               const mantri = players.find((p) => p.id === r.mantriId);
@@ -76,10 +76,10 @@ export default function ScoreboardPanel({ players = [], roundHistory = [], curre
                   key={r.roundNumber}
                   className="p-2.5 rounded-xl bg-white/[0.025] border border-white/5 text-xs space-y-1"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-200">Round {r.roundNumber}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-200 shrink-0">Round {r.roundNumber}</span>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
                         r.caught
                           ? 'bg-emerald-500/20 text-emerald-300'
                           : 'bg-rose-500/20 text-rose-300'
@@ -88,7 +88,7 @@ export default function ScoreboardPanel({ players = [], roundHistory = [], curre
                       {r.caught ? 'Kallan Caught' : 'Kallan Escaped'}
                     </span>
                   </div>
-                  <p className="text-slate-400">
+                  <p className="text-slate-400 break-words">
                     <span className="text-indigo-300">{mantri?.name || 'Mantri'}</span> vs{' '}
                     <span className="text-rose-300">{kallan?.name || 'Kallan'}</span> (
                     {ROLE_UI.KALLAN.malayalam})

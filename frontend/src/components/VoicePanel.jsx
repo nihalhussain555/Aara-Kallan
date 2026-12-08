@@ -27,7 +27,7 @@ function ControlButton({ active, danger, busy, label, onClick, children }) {
       aria-label={label}
       title={label}
       aria-pressed={active}
-      className={`relative w-11 h-11 sm:w-10 sm:h-10 rounded-xl border grid place-items-center transition cursor-pointer disabled:opacity-45 disabled:cursor-default ${
+      className={`relative w-12 h-12 xs:w-11 xs:h-11 sm:w-10 sm:h-10 shrink-0 rounded-xl border grid place-items-center transition cursor-pointer disabled:opacity-45 disabled:cursor-default ${
         danger
           ? 'bg-rose-500/15 border-rose-400/50 text-rose-200 hover:bg-rose-500/25'
           : active
@@ -81,14 +81,14 @@ export default function VoicePanel({ voice, onEnable, onDisable, onToggleMic, on
           type="button"
           onClick={onEnable}
           disabled={busy}
-          className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 hover:brightness-110 transition cursor-pointer disabled:opacity-50"
+          className="btn-action bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 hover:brightness-110 transition cursor-pointer disabled:opacity-50"
         >
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mic className="w-4 h-4" />}
           {busy ? 'Starting microphone...' : 'Turn on voice chat'}
         </button>
       ) : (
         <>
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2 xs:gap-2.5 flex-wrap">
             <ControlButton
               active={!voice.micMuted}
               danger={voice.micMuted}
@@ -111,7 +111,7 @@ export default function VoicePanel({ voice, onEnable, onDisable, onToggleMic, on
               )}
             </ControlButton>
 
-            <label className="flex items-center gap-2 flex-1 min-w-[140px]">
+            <label className="flex items-center gap-2 flex-1 min-w-[128px] xs:min-w-[150px]">
               <Volume2 className="w-4 h-4 text-slate-400 shrink-0" />
               <input
                 type="range"
@@ -121,9 +121,9 @@ export default function VoicePanel({ voice, onEnable, onDisable, onToggleMic, on
                 value={voice.volume}
                 onChange={(e) => onVolume(Number(e.target.value))}
                 aria-label="Incoming voice volume"
-                className="w-full accent-amber-400 h-1.5 cursor-pointer"
+                className="w-full accent-amber-400 cursor-pointer"
               />
-              <span className="text-[11px] text-slate-400 tabular-nums w-8 text-right">
+              <span className="text-[11px] text-slate-400 tabular-nums w-8 text-right shrink-0">
                 {Math.round((voice.volume || 0) * 100)}%
               </span>
             </label>
@@ -131,7 +131,7 @@ export default function VoicePanel({ voice, onEnable, onDisable, onToggleMic, on
             <button
               type="button"
               onClick={onDisable}
-              className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 hover:text-rose-200 hover:border-rose-500/35 text-xs font-semibold transition cursor-pointer"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 hover:text-rose-200 hover:border-rose-500/35 text-xs font-semibold transition cursor-pointer"
             >
               Leave voice
             </button>

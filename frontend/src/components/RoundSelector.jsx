@@ -97,7 +97,8 @@ export default function RoundSelector({
         </div>
       )}
 
-      <div className="grid grid-cols-5 gap-1.5">
+      {/* Two tidy rows of three on a phone; one row once there is room. */}
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
         {ROUND_PRESETS.map((preset) => {
           const active = !customMode && value === preset;
           return (
@@ -106,7 +107,8 @@ export default function RoundSelector({
               type="button"
               disabled={disabled}
               onClick={() => handlePresetClick(preset)}
-              className={`py-2 px-1 rounded-xl border text-xs font-bold transition ${
+              aria-pressed={active}
+              className={`min-h-[40px] py-2 px-1 rounded-xl border text-xs font-bold transition ${
                 disabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
               } ${
                 active
@@ -123,7 +125,8 @@ export default function RoundSelector({
           type="button"
           disabled={disabled}
           onClick={handleCustomClick}
-          className={`py-2 px-1 rounded-xl border text-xs font-bold transition ${
+          aria-pressed={customMode}
+          className={`min-h-[40px] py-2 px-1 rounded-xl border text-xs font-bold transition ${
             disabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
           } ${
             customMode
@@ -150,14 +153,14 @@ export default function RoundSelector({
               onKeyDown={handleKeyDown}
               placeholder={`${MIN_ROUNDS}-${MAX_ROUNDS}`}
               aria-label="Custom number of rounds"
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400 disabled:opacity-70"
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400 disabled:opacity-70"
             />
             {requireExplicitApply && !disabled && (
               <button
                 type="button"
                 onClick={commitCustomValue}
                 disabled={Boolean(error)}
-                className="px-3 py-2 rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-200 text-xs font-bold hover:bg-amber-400/30 disabled:opacity-45 transition shrink-0 cursor-pointer"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-200 text-xs font-bold hover:bg-amber-400/30 disabled:opacity-45 transition shrink-0 cursor-pointer"
               >
                 Apply
               </button>

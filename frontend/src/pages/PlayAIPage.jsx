@@ -100,14 +100,14 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+    <div className="max-w-4xl mx-auto px-3 xs:px-4 sm:px-6 py-6 xs:py-8 sm:py-10 space-y-5 xs:space-y-6 sm:space-y-8">
       <div className="text-center space-y-2">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/25 text-amber-300 text-xs font-bold">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/25 text-amber-300 text-[11px] xs:text-xs font-bold">
           <Bot className="w-3.5 h-3.5" />
           <span>Solo Practice & Strategy • Zero External APIs</span>
         </div>
-        <h1 className="font-display text-3xl sm:text-4xl font-bold text-white">Play with AI</h1>
-        <p className="text-slate-400 text-sm sm:text-base max-w-xl mx-auto">
+        <h1 className="font-display t-page font-bold text-white">Play with AI</h1>
+        <p className="text-slate-400 text-[13px] sm:text-base max-w-xl mx-auto">
           Face off against Kerala-inspired AI personalities using the exact same Kallan Police
           rules as multiplayer.
         </p>
@@ -115,11 +115,11 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
 
       <form
         onSubmit={handleStartAIMatch}
-        className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-6 sm:p-8 space-y-6"
+        className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 sm:p-8 space-y-5 xs:space-y-6"
       >
         {/* Name & Avatar */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="space-y-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="space-y-2 min-w-0">
             <label
               htmlFor="ai-player-name"
               className="block text-xs font-bold uppercase tracking-wider text-amber-300"
@@ -133,23 +133,25 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
               value={playerName}
               onChange={(e) => setPlayerName(e.target.value)}
               placeholder="Enter your name..."
-              className="w-full px-4 py-3 rounded-xl bg-slate-950/80 border border-white/15 text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+              autoComplete="nickname"
+              className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-slate-950/80 border border-white/15 text-base sm:text-[15px] text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
             />
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-2 min-w-0">
             <span className="block text-xs font-bold uppercase tracking-wider text-amber-300">
               Your Avatar
             </span>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5 sm:gap-2">
               {AVATAR_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   title={opt.label}
                   aria-label={opt.label}
+                  aria-pressed={avatar === opt.id}
                   onClick={() => setAvatar(opt.id)}
-                  className={`p-1 rounded-2xl transition cursor-pointer ${
+                  className={`w-11 h-11 sm:w-auto sm:h-auto p-1 rounded-2xl grid place-items-center transition cursor-pointer ${
                     avatar === opt.id
                       ? 'ring-2 ring-amber-400 bg-amber-400/15 scale-105'
                       : 'opacity-70 hover:opacity-100'
@@ -167,20 +169,23 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
           <span className="block text-xs font-bold uppercase tracking-wider text-amber-300">
             Table Size (You + AI Opponents)
           </span>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 xs:grid-cols-4 gap-2 sm:gap-3">
             {[4, 6, 8, 10].map((count) => (
               <button
                 key={count}
                 type="button"
                 onClick={() => setPlayerCount(count)}
-                className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
+                aria-pressed={playerCount === count}
+                className={`p-2.5 xs:p-3 rounded-xl border text-left transition cursor-pointer ${
                   playerCount === count
                     ? 'bg-amber-400/15 border-amber-400 text-white'
                     : 'bg-slate-950/60 border-white/10 text-slate-400 hover:border-white/25'
                 }`}
               >
-                <div className="font-display text-xl font-bold text-amber-300">{count} Players</div>
-                <div className="text-xs text-slate-400 mt-0.5">
+                <div className="font-display text-[15px] xs:text-base sm:text-xl font-bold text-amber-300 whitespace-nowrap">
+                  {count} Players
+                </div>
+                <div className="text-[11px] xs:text-xs text-slate-400 mt-0.5 leading-snug">
                   {count === 4 ? '4 Core Roles' : `4 Core + ${count - 4} Praja`}
                 </div>
               </button>
@@ -193,7 +198,7 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
           <span className="block text-xs font-bold uppercase tracking-wider text-amber-300">
             AI Difficulty
           </span>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
             {DIFFICULTIES.map((diff) => {
               const Icon = diff.icon;
               const selected = difficulty === diff.id;
@@ -202,18 +207,19 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
                   key={diff.id}
                   type="button"
                   onClick={() => setDifficulty(diff.id)}
-                  className={`p-4 rounded-xl border text-left transition cursor-pointer ${
+                  aria-pressed={selected}
+                  className={`p-3.5 xs:p-4 rounded-xl border text-left transition cursor-pointer ${
                     selected
                       ? 'bg-amber-400/15 border-amber-400 text-white'
                       : 'bg-slate-950/60 border-white/10 text-slate-300 hover:border-white/25'
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <div className="flex items-center gap-2 font-bold text-white">
-                      <Icon className="w-4 h-4 text-amber-300" />
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center gap-2 font-bold text-white min-w-0">
+                      <Icon className="w-4 h-4 text-amber-300 shrink-0" />
                       {diff.label}
                     </div>
-                    <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-amber-200 font-semibold">
+                    <span className="text-[10px] xs:text-[11px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-amber-200 font-semibold whitespace-nowrap shrink-0">
                       {diff.badge}
                     </span>
                   </div>
@@ -225,8 +231,8 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
         </div>
 
         {/* Match Options */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-white/10">
-          <div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4 pt-2 border-t border-white/10">
+          <div className="min-w-0">
             <RoundSelector
               label="Number of Rounds"
               value={totalRounds}
@@ -237,14 +243,14 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
               }}
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
               Scoring Preset
             </label>
             <select
               value={presetKey}
               onChange={(e) => setPresetKey(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
+              className="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-base sm:text-sm text-white focus:outline-none focus:border-amber-400"
             >
               {Object.values(SCORING_PRESETS).map((p) => (
                 <option key={p.key} value={p.key}>
@@ -275,7 +281,7 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
         <button
           type="submit"
           disabled={loading}
-          className="w-full py-4 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 text-slate-950 font-extrabold text-base flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-50 transition shadow-xl shadow-amber-500/20 cursor-pointer"
+          className="btn-action btn-action-lg bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 text-slate-950 hover:brightness-110 disabled:opacity-50 transition shadow-xl shadow-amber-500/20 cursor-pointer"
         >
           {loading ? (
             <>

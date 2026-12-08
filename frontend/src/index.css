@@ -1,10 +1,42 @@
 @import "tailwindcss";
 
+/* Extra phone tier below Tailwind's `sm` (640px) so 4–5" screens get their own step. */
+@theme {
+  --breakpoint-xs: 30rem;
+}
+
 @layer base {
   :root {
+    color-scheme: dark;
     --font-display: 'Cinzel', Georgia, serif;
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-ml: 'Noto Sans Malayalam', 'Plus Jakarta Sans', sans-serif;
+
+    /* Height of the sticky header, notch included. Anything pinned under the
+       header uses this so the two never overlap or leave a gap. --nav-bar is the
+       chrome itself, before the safe-area padding the header adds on top. */
+    --nav-bar: 3.5rem;
+    --nav-h: calc(var(--nav-bar) + env(safe-area-inset-top, 0px));
+  }
+
+  @media (min-width: 640px) {
+    :root {
+      --nav-bar: 4rem;
+    }
+  }
+
+  html {
+    /* iOS Safari re-flows text on its own when this is missing, and zooms the
+       whole page when a focused control is under 16px — both cause the
+       horizontal scroll this layout must never produce. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    /* `clip` blocks sideways scrolling without creating a scroll container,
+       which `hidden` would do and silently break the sticky header and the
+       in-game countdown bar. `hidden` stays as the fallback. */
+    overflow-x: hidden;
+    overflow-x: clip;
+    scroll-padding-top: var(--nav-h);
   }
 
   body {
@@ -14,8 +46,54 @@
       radial-gradient(circle at 18% 12%, rgba(245, 197, 66, 0.08) 0%, transparent 42%),
       radial-gradient(circle at 84% 18%, rgba(30, 58, 138, 0.22) 0%, transparent 48%),
       radial-gradient(circle at 50% 90%, rgba(180, 83, 9, 0.09) 0%, transparent 50%);
-    min-height: 100vh;
+    min-height: 100dvh;
     overflow-x: hidden;
+    overflow-x: clip;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #root {
+    min-height: 100dvh;
+    isolation: isolate;
+  }
+
+  /* Kill the 300ms tap delay without blocking legitimate panning. */
+  a,
+  button,
+  [role='button'],
+  summary,
+  input[type='range'],
+  input[type='checkbox'] {
+    touch-action: manipulation;
+  }
+
+  /* Long-pressing a tappable card on Android otherwise raises the text
+     selection handles over the whole card. */
+  button,
+  summary {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* Any element whose text is meant to be copied (room codes) stays selectable. */
+  .selectable-code {
+    -webkit-user-select: all;
+    user-select: all;
+  }
+
+  img,
+  svg,
+  video {
+    max-width: 100%;
+  }
+
+  /* Grid/flex children must be allowed to shrink below their content width,
+     otherwise one long word forces the whole page wider than the viewport. */
+  .min-w-0,
+  [class*='grid-cols'] > *,
+  [class*='flex-1'] {
+    min-width: 0;
   }
 }
 
@@ -25,6 +103,98 @@
 
 .font-ml {
   font-family: var(--font-ml);
+}
+
+/* Fluid type scale: reads like a game UI on a 320px phone, keeps its weight on
+   a 1440px desktop, and never needs a fixed breakpoint to stay in bounds. */
+.t-hero {
+  font-size: clamp(2.1rem, 1.05rem + 4.6vw, 3.75rem);
+  line-height: 1.06;
+}
+
+.t-page {
+  font-size: clamp(1.6rem, 1.15rem + 2vw, 2.4rem);
+  line-height: 1.15;
+}
+
+.t-section {
+  font-size: clamp(1.35rem, 1.05rem + 1.4vw, 2.1rem);
+  line-height: 1.2;
+}
+
+.t-card {
+  font-size: clamp(1.05rem, 0.98rem + 0.5vw, 1.3rem);
+  line-height: 1.25;
+}
+
+/* Headline inside the game status bar — long strings ("… is the Raja!") stay on
+   one or two lines instead of pushing the timer off screen. */
+.t-phase {
+  font-size: clamp(1rem, 0.92rem + 0.5vw, 1.3rem);
+  line-height: 1.25;
+}
+
+/* Countdown is the single most important number during play. */
+.t-timer {
+  font-size: clamp(1.05rem, 0.95rem + 0.8vw, 1.55rem);
+}
+
+.t-roomcode {
+  font-size: clamp(1.7rem, 1.2rem + 3.2vw, 2.5rem);
+}
+
+/* Small status markers on player cards: a long label ("Named by Police") must
+   break inside its own pill instead of forcing the card wider. */
+.status-marker {
+  max-width: 100%;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+/* Full-width game actions (summon, question, identify, accuse, next round).
+   48px keeps the thumb target comfortable on a phone and lets a two-line label
+   such as "Identify X as the Kallan!" stay inside the button. */
+.btn-action {
+  width: 100%;
+  min-height: 3rem;
+  border-radius: 0.75rem;
+  padding: 0.6rem 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  text-align: center;
+  line-height: 1.25;
+  font-weight: 800;
+  font-size: 0.84rem;
+}
+
+@media (min-width: 640px) {
+  .btn-action {
+    font-size: 0.875rem;
+  }
+}
+
+/* Primary call-to-action (start AI match, play again): one step louder. */
+.btn-action-lg {
+  min-height: 3.25rem;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+@media (min-width: 640px) {
+  .btn-action-lg {
+    font-size: 1rem;
+  }
+}
+
+/* Secondary text button (peek toggles, leave voice) sized for touch. */
+.btn-inline {
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
 }
 
 /* Kerala Kasavu gold woven border motif */
@@ -48,6 +218,16 @@
     transparent 26px,
     transparent 34px
   );
+}
+
+/* Sticky bars need an opaque backdrop so scrolled content does not bleed
+   through the semi-transparent panel colour. */
+.sticky-bar {
+  position: sticky;
+  z-index: 30;
+  background-color: rgba(7, 12, 26, 0.94);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
 }
 
 /* 3D Card Flip */
@@ -101,6 +281,28 @@
   }
 }
 
+@keyframes menuIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes sheetUp {
+  0% {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .animate-float-slow {
   animation: floatSlow 4.5s ease-in-out infinite;
 }
@@ -111,6 +313,14 @@
 
 .animate-reveal-pop {
   animation: revealPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-menu-in {
+  animation: menuIn 0.18s ease-out forwards;
+}
+
+.animate-sheet-up {
+  animation: sheetUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* Police identification result flash */
@@ -195,6 +405,18 @@
   pointer-events: none;
 }
 
+/* Sliders are the phase-timer controls: the native track is far too thin for a
+   thumb to be hit with a thumb on a phone. */
+input[type='range'] {
+  height: 2rem;
+  cursor: pointer;
+}
+
+input[type='range']::-webkit-slider-thumb {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
 /* Custom sleek scrollbar */
 ::-webkit-scrollbar {
   width: 7px;
@@ -209,4 +431,36 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(245, 197, 66, 0.55);
+}
+
+/* Landscape phones (e.g. 844x390) have almost no vertical room: reclaim it by
+   dropping the decorative motion and shrinking the fixed-size role card. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .role-card {
+    width: min(12rem, 100%);
+    height: 15rem;
+  }
+
+  .role-card .role-art {
+    width: 4rem;
+    height: 4rem;
+  }
+}
+
+/* Touch devices: the idle floating card is continuous repainting for no gain. */
+@media (hover: none) {
+  .animate-float-slow {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

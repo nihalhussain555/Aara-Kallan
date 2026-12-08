@@ -141,7 +141,7 @@ function AppShell() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-[100dvh] flex flex-col overflow-x-clip">
       <Navbar
         onOpenRules={() => setRulesOpen(true)}
         muted={muted}
@@ -202,13 +202,15 @@ function AppShell() {
         </Routes>
       </main>
 
-      <footer className="border-t border-white/10 py-6 text-center text-xs text-slate-500">
+      <footer className="border-t border-white/10 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] text-center text-xs text-slate-500">
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>
             <strong className="text-amber-300 font-display tracking-wider">AARA KALLAN</strong> •{' '}
             <span className="font-ml text-amber-300/80">ആരാ കള്ളൻ?</span>
           </span>
-          <span>Catch the thief if you can! • Traditional Malayalam Kallan Police Online</span>
+          <span className="text-center sm:text-right">
+            Catch the thief if you can! • Traditional Malayalam Kallan Police Online
+          </span>
         </div>
       </footer>
 

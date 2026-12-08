@@ -79,9 +79,9 @@ export default function RoleCard({
   return (
     <div
       onClick={onTogglePeek}
-      className={`perspective-1000 select-none ${onTogglePeek ? 'cursor-pointer' : ''} ${
-        compact ? 'w-full h-36' : 'w-60 h-84 sm:w-64 sm:h-88'
-      }`}
+      className={`role-card perspective-1000 select-none shrink-0 ${
+        onTogglePeek ? 'cursor-pointer' : ''
+      } ${compact ? 'w-full h-36' : 'w-[min(15rem,100%)] h-[21rem] sm:w-64 sm:h-[22rem]'}`}
     >
       <div
         className={`relative w-full h-full transition-transform duration-700 preserve-3d ${
@@ -120,9 +120,9 @@ export default function RoleCard({
           <div className="flex flex-col items-center text-center my-auto">
             <RoleIllustration
               role={role}
-              className={compact ? 'w-14 h-14' : 'w-24 h-24 animate-float-slow'}
+              className={`role-art ${compact ? 'w-14 h-14' : 'w-24 h-24 animate-float-slow'}`}
             />
-            <h3 className={`font-display font-bold text-white tracking-wide ${compact ? 'text-base mt-1' : 'text-2xl mt-2'}`}>
+            <h3 className={`font-display font-bold text-white tracking-wide ${compact ? 'text-base mt-1' : 'text-xl sm:text-2xl mt-2'}`}>
               {ui.name}
             </h3>
             {!compact && (

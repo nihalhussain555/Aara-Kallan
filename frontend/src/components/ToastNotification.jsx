@@ -19,7 +19,7 @@ export default function ToastNotification({ toast, onDismiss }) {
   const Icon = iconMap[toast.type] || Info;
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 max-w-sm w-full px-4 sm:px-0">
+    <div className="fixed inset-x-0 bottom-0 z-[60] mx-auto w-full max-w-sm px-3 pb-[calc(0.9rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:right-5 sm:bottom-5 sm:px-0 sm:pb-0">
       <div
         className={`flex items-start gap-3 p-3.5 rounded-xl border shadow-2xl backdrop-blur-md animate-reveal-pop ${
           styles[toast.type] || styles.info
