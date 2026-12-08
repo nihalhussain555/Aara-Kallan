@@ -22,7 +22,7 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
 
   if (!room) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
+      <div className="max-w-xl mx-auto px-4 py-16 sm:py-20 text-center space-y-4">
         <Loader2 className="w-8 h-8 animate-spin text-amber-400 mx-auto" />
         <p className="text-slate-300 text-sm">Loading final match standings...</p>
       </div>
@@ -54,50 +54,50 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+    <div className="max-w-5xl mx-auto px-3.5 xs:px-4 sm:px-6 py-5 xs:py-8 sm:py-10 space-y-5 xs:space-y-6 sm:space-y-8">
       {/* Winner Hero */}
-      <div className="rounded-3xl bg-gradient-to-br from-amber-500/20 via-[#0e162e] to-[#070b18] kasavu-border p-8 text-center space-y-4">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-200 text-xs font-bold">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>
+      <div className="rounded-2xl xs:rounded-3xl bg-gradient-to-br from-amber-500/20 via-[#0e162e] to-[#070b18] kasavu-border p-5 xs:p-6 sm:p-8 text-center space-y-3.5 sm:space-y-4">
+        <div className="inline-flex items-center gap-2 max-w-full px-3 py-1.5 xs:px-3.5 xs:py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[11px] xs:text-xs font-bold">
+          <Sparkles className="w-3.5 h-3.5 shrink-0" />
+          <span className="min-w-0 leading-snug">
             Match Complete • {room.settings.totalRounds}{' '}
             {room.settings.totalRounds === 1 ? 'Round' : 'Rounds'} Played
           </span>
         </div>
 
         {winner && (
-          <div className="flex flex-col items-center gap-3 pt-2">
+          <div className="flex flex-col items-center gap-2.5 sm:gap-3 pt-1 sm:pt-2">
             <div className="relative">
               <AvatarBadge avatar={winner.avatar} size="xl" isBot={winner.isBot} />
               <div className="absolute -top-3 -right-3 w-9 h-9 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shadow-lg">
                 <Crown className="w-5 h-5" />
               </div>
             </div>
-            <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white">
+            <h1 className="font-display t-page font-extrabold text-white break-words max-w-full">
               {isTie
                 ? `Co-Winners: ${winners.map((w) => w.name).join(' & ')}!`
                 : `${winner.name} Wins!`}
             </h1>
-            <p className="font-ml text-lg text-amber-300 font-bold">
+            <p className="font-ml text-sm xs:text-base sm:text-lg text-amber-300 font-bold leading-snug">
               രാജസഭയിലെ വിജയി • {winner.totalScore} Total Points
             </p>
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row justify-center gap-3 pt-4">
+        <div className="flex flex-col sm:flex-row justify-center gap-2.5 sm:gap-3 pt-3 sm:pt-4">
           {isHost ? (
             <button
               type="button"
               disabled={busy}
               onClick={handlePlayAgain}
-              className="px-7 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 hover:brightness-110 transition cursor-pointer"
+              className="w-full sm:w-auto min-h-[52px] px-5 sm:px-7 py-3 sm:py-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-60 transition cursor-pointer"
             >
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
               Play Again ({room.settings.totalRounds}{' '}
               {room.settings.totalRounds === 1 ? 'Round' : 'Rounds'})
             </button>
           ) : (
-            <div className="px-5 py-3 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300 flex items-center justify-center">
+            <div className="w-full sm:w-auto min-h-[48px] px-4 sm:px-5 py-3 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300 flex items-center justify-center text-center leading-snug">
               Waiting for host to start a rematch ({room.settings.totalRounds}{' '}
               {room.settings.totalRounds === 1 ? 'Round' : 'Rounds'})...
             </div>
@@ -106,7 +106,7 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
           <button
             type="button"
             onClick={handleReturnHome}
-            className="px-7 py-3.5 rounded-xl bg-white/5 border border-white/15 text-slate-200 font-bold text-sm flex items-center justify-center gap-2 hover:bg-white/10 transition cursor-pointer"
+            className="w-full sm:w-auto min-h-[52px] px-5 sm:px-7 py-3 sm:py-3.5 rounded-xl bg-white/5 border border-white/15 text-slate-200 font-bold text-sm flex items-center justify-center gap-2 hover:bg-white/10 transition cursor-pointer"
           >
             <Home className="w-4 h-4" />
             Return to Home
@@ -115,11 +115,11 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
       </div>
 
       {/* Full Leaderboard + Individual Round Scores */}
-      <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-xl font-bold text-white flex items-center gap-2">
-            <Trophy className="w-5 h-5 text-amber-400" />
-            Final Standings & Role Summary
+      <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-lg xs:text-xl font-bold text-white flex items-center gap-2 min-w-0">
+            <Trophy className="w-5 h-5 shrink-0 text-amber-400" />
+            <span>Final Standings &amp; Role Summary</span>
           </h2>
         </div>
 
@@ -133,7 +133,7 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
             return (
               <div
                 key={entry.playerId}
-                className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                className={`p-3.5 xs:p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 ${
                   idx === 0
                     ? 'bg-amber-400/10 border-amber-400/50'
                     : isMe
@@ -141,9 +141,9 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                     : 'bg-white/[0.03] border-white/10'
                 }`}
               >
-                <div className="flex items-center gap-3.5">
+                <div className="flex items-center gap-2.5 xs:gap-3.5 min-w-0">
                   <div
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center font-display font-extrabold text-sm ${
+                    className={`w-8 h-8 xs:w-9 xs:h-9 shrink-0 rounded-xl flex items-center justify-center font-display font-extrabold text-sm ${
                       idx === 0
                         ? 'bg-amber-400 text-slate-950'
                         : idx === 1
@@ -156,21 +156,25 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                     #{idx + 1}
                   </div>
                   <AvatarBadge avatar={entry.avatar} size="md" isBot={entry.isBot} />
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-white text-base">{entry.name}</span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="font-bold text-white text-[15px] xs:text-base break-words min-w-0">
+                        {entry.name}
+                      </span>
                       {isMe && (
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-amber-400/20 text-amber-200 font-bold">
+                        <span className="text-[10px] px-2 py-0.5 rounded bg-amber-400/20 text-amber-200 font-bold shrink-0">
                           You
                         </span>
                       )}
                       {roleUi && (
-                        <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${roleUi.badge}`}>
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-full border font-bold whitespace-nowrap shrink-0 ${roleUi.badge}`}
+                        >
                           Final Role: {roleUi.name}
                         </span>
                       )}
                     </div>
-                    <div className="flex flex-wrap gap-3 text-xs text-slate-400 mt-1">
+                    <div className="flex flex-wrap gap-x-2.5 xs:gap-x-3 gap-y-0.5 text-[11px] xs:text-xs text-slate-400 mt-1 min-w-0">
                       <span>Raja: {entry.stats?.timesRaja || 0}</span>
                       <span>Mantri Catches: {entry.stats?.mantriCatches || 0}</span>
                       <span>Police Hits: {entry.stats?.policeHits || 0}</span>
@@ -179,11 +183,11 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                   </div>
                 </div>
 
-                <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1">
-                  <div className="font-display text-2xl font-extrabold text-amber-300">
+                <div className="flex sm:flex-col items-center sm:items-end justify-between gap-x-3 sm:gap-1 shrink-0 sm:pl-2">
+                  <div className="font-display text-xl xs:text-2xl font-extrabold text-amber-300 whitespace-nowrap">
                     {entry.totalScore} pts
                   </div>
-                  <div className="text-xs text-emerald-300 font-semibold">
+                  <div className="text-[11px] xs:text-xs text-emerald-300 font-semibold text-right">
                     Final Round: +{lastRoundScore}
                   </div>
                 </div>
@@ -195,9 +199,14 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
 
       {/* Round-by-Round Table */}
       {room.roundHistory?.length > 0 && (
-        <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-6 space-y-4">
-          <h3 className="font-display text-lg font-bold text-white">Round-by-Round Breakdown</h3>
-          <div className="overflow-auto max-h-96">
+        <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 sm:p-6 space-y-3 sm:space-y-4">
+          <h3 className="font-display text-base xs:text-lg font-bold text-white">
+            Round-by-Round Breakdown
+          </h3>
+          <p className="sm:hidden text-[11px] text-slate-500 -mt-1">
+            Swipe sideways to see every player’s scores.
+          </p>
+          <div className="overflow-x-auto overflow-y-auto max-h-[60dvh] sm:max-h-96 overscroll-x-contain">
             <table className="w-full text-left text-xs sm:text-sm border-collapse min-w-[560px]">
             <thead>
               <tr className="border-b border-white/10 text-slate-400">
