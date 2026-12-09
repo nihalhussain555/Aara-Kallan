@@ -1,37 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <radialGradient id="bg" cx="32%" cy="26%" r="88%">
-      <stop offset="0" stop-color="#16223f"/>
-      <stop offset="0.55" stop-color="#0a1020"/>
-      <stop offset="1" stop-color="#04060f"/>
-    </radialGradient>
+    <linearGradient id="cloth" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b3a2e"/>
+      <stop offset="0.62" stop-color="#0f201a"/>
+      <stop offset="1" stop-color="#0a1712"/>
+    </linearGradient>
     <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffe08a"/>
-      <stop offset="0.5" stop-color="#f5c542"/>
-      <stop offset="1" stop-color="#c2740a"/>
+      <stop offset="0" stop-color="#e6c98d"/>
+      <stop offset="0.5" stop-color="#c19a55"/>
+      <stop offset="1" stop-color="#8d6a30"/>
     </linearGradient>
-    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#b45309"/>
-      <stop offset="0.5" stop-color="#f0b429"/>
-      <stop offset="1" stop-color="#b45309"/>
-    </linearGradient>
-    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
-      <feGaussianBlur stdDeviation="1.125" result="b"/>
-      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
+    <radialGradient id="light" cx="50%" cy="6%" r="78%">
+      <stop offset="0" stop-color="#f4ebdd" stop-opacity="0.1"/>
+      <stop offset="1" stop-color="#f4ebdd" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect width="64" height="64" fill="url(#bg)"/>
-  <rect x="2.25" y="2.25" width="59.5" height="59.5" rx="12" fill="none" stroke="url(#gold)" stroke-width="0.625" opacity="0.85"/>
-  <g transform="translate(32 32) scale(0.75) translate(-32 -32)">
-    <g filter="url(#glow)">
-      <path d="M12 44L16 20L26 30L32 14L38 30L48 20L52 44H12Z" fill="url(#gold)" stroke="#ffe9a8" stroke-width="1.4" stroke-linejoin="round"/>
-      <rect x="12" y="45.5" width="40" height="4.5" rx="2.2" fill="url(#bar)"/>
-      <circle cx="32" cy="10.5" r="2.6" fill="#ffe08a"/>
-      <circle cx="16" cy="17" r="1.9" fill="#ffd966" opacity="0.9"/>
-      <circle cx="48" cy="17" r="1.9" fill="#ffd966" opacity="0.9"/>
-      <circle cx="32" cy="33" r="3.4" fill="#0a1020" opacity="0.55"/>
-      <text x="32" y="36.6" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif"
-        font-size="9" font-weight="700" fill="#ffe9a8">?</text>
-    </g>
+  <rect width="64" height="64" fill="url(#cloth)"/>
+  <rect width="64" height="64" fill="url(#light)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="11" fill="none" stroke="#a67f3f" stroke-width="0.75" opacity="0.7"/>
+  <g transform="translate(32 33) scale(0.74) translate(-32 -32)">
+    <path d="M12 44L16 20L26 30L32 14L38 30L48 20L52 44H12Z" fill="url(#gold)" stroke="#3d2d1a" stroke-width="0.9" stroke-linejoin="round"/>
+    <rect x="12" y="45.5" width="40" height="4.5" rx="2.2" fill="#8d6a30"/>
+    <circle cx="16" cy="17" r="1.9" fill="#e6c98d"/>
+    <circle cx="48" cy="17" r="1.9" fill="#e6c98d"/>
+    <circle cx="32" cy="10.5" r="2.6" fill="#e6c98d"/>
+    <circle cx="32" cy="33" r="6.4" fill="#1c3b30"/>
+    <text x="32" y="37.8" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif"
+      font-size="13" font-weight="700" fill="#f4ebdd">?</text>
   </g>
 </svg>

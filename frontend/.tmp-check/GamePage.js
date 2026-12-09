@@ -382,6 +382,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
   const fxPicked = players.find((p) => p.id === pickFx?.targetId);
   const timerTone = secondsLeft <= 5 ? "bg-burgundy-600/14 border-burgundy-600/60 text-burgundy-800 animate-timer-alarm" : secondsLeft <= warningSeconds ? "bg-gold-500/20 border-gold-600/60 text-gold-800" : "bg-parchment-2 border-gold-600/35 text-gold-800";
   const timerToneFelt = secondsLeft <= 5 ? "bg-burgundy-600/45 border-burgundy-200/60 text-burgundy-100 animate-timer-alarm" : secondsLeft <= warningSeconds ? "bg-gold-500/28 border-gold-400/65 text-gold-100" : "bg-forest-950/70 border-gold-600/35 text-gold-200";
+  const hasTicker = Boolean(rs.phaseDeadline);
   return /* @__PURE__ */ React.createElement("div", { className: "max-w-7xl mx-auto px-3 xs:px-4 sm:px-6 py-3 xs:py-4 sm:py-6 space-y-4 xs:space-y-5 sm:space-y-6" }, rs.phaseDeadline && /* @__PURE__ */ React.createElement("div", { className: "lg:hidden sticky top-[var(--nav-h)] z-30 -mx-3 xs:-mx-4 px-3 xs:px-4 py-2 border-b border-gold-600/25 bg-forest-800" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "chip chip-felt px-2 py-1 font-display text-[11px] font-extrabold tracking-widest whitespace-nowrap shrink-0" }, "R", rs.roundNumber, "/", room.settings.totalRounds), /* @__PURE__ */ React.createElement("span", { className: "flex-1 min-w-0 text-[13px] font-semibold text-ivory-200 truncate" }, PHASE_LABELS[rs.phase] || "Royal Durbar"), /* @__PURE__ */ React.createElement(
     "span",
     {
@@ -410,11 +411,20 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       className: `w-11 h-11 rounded-xl border grid place-items-center transition ${voice.speakerMuted ? "bg-forest-950/70 border-ivory-400/40 text-ivory-400" : "bg-gold-500/28 border-gold-400/65 text-gold-100"}`
     },
     voice.speakerMuted ? /* @__PURE__ */ React.createElement(VolumeX, { className: "w-5 h-5" }) : /* @__PURE__ */ React.createElement(Headphones, { className: "w-5 h-5" })
-  )))), /* @__PURE__ */ React.createElement("div", { className: "panel p-3.5 xs:p-4 sm:p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 sm:gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-x-3 gap-y-2 w-full" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "chip bg-gold-500/16 border-gold-600/45 text-gold-800 px-2.5 py-1 font-display text-[11px] xs:text-xs font-extrabold tracking-widest whitespace-nowrap" }, "Round ", rs.roundNumber, " of ", room.settings.totalRounds), /* @__PURE__ */ React.createElement("span", { className: "chip px-2.5 py-1 text-[11px] xs:text-xs text-ink-soft font-semibold whitespace-nowrap" }, room.mode === "ai" ? `AI (${(room.difficulty || "medium").toUpperCase()})` : `Room ${room.code}`)), /* @__PURE__ */ React.createElement("div", { className: "w-full min-w-0" }, /* @__PURE__ */ React.createElement("h1", { className: "font-display t-phase font-bold text-ink" }, phaseBanner.title), /* @__PURE__ */ React.createElement("p", { className: "text-xs xs:text-sm text-ink-muted" }, phaseBanner.subtitle))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 xs:gap-3 w-full lg:w-auto justify-between lg:justify-end" }, rs.phaseDeadline && /* @__PURE__ */ React.createElement(
+  )))), /* @__PURE__ */ React.createElement("div", { className: "panel p-3.5 xs:p-4 sm:p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 sm:gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-x-3 gap-y-2 w-full" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement(
+    "span",
+    {
+      className: `chip bg-gold-500/16 border-gold-600/45 text-gold-800 px-2.5 py-1 font-display text-[11px] xs:text-xs font-extrabold tracking-widest whitespace-nowrap ${hasTicker ? "hidden lg:inline-flex" : ""}`
+    },
+    "Round ",
+    rs.roundNumber,
+    " of ",
+    room.settings.totalRounds
+  ), /* @__PURE__ */ React.createElement("span", { className: "chip px-2.5 py-1 text-[11px] xs:text-xs text-ink-soft font-semibold whitespace-nowrap" }, room.mode === "ai" ? `AI (${(room.difficulty || "medium").toUpperCase()})` : `Room ${room.code}`)), /* @__PURE__ */ React.createElement("div", { className: "w-full min-w-0" }, /* @__PURE__ */ React.createElement("h1", { className: "font-display t-phase font-bold text-ink" }, phaseBanner.title), /* @__PURE__ */ React.createElement("p", { className: "text-xs xs:text-sm text-ink-muted" }, phaseBanner.subtitle))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 xs:gap-3 w-full lg:w-auto justify-between lg:justify-end" }, rs.phaseDeadline && /* @__PURE__ */ React.createElement(
     "div",
     {
       title: `${PHASE_LABELS[rs.phase] || "Phase"} countdown`,
-      className: `flex items-center gap-2 px-3 py-2 rounded-xl border font-display font-bold t-timer tabular-nums ${timerTone}`
+      className: `flex items-center gap-2 px-3 py-2 rounded-xl border font-display font-bold t-timer tabular-nums ${hasTicker ? "hidden lg:flex" : ""} ${timerTone}`
     },
     /* @__PURE__ */ React.createElement(Clock, { className: "w-4 h-4 shrink-0" }),
     /* @__PURE__ */ React.createElement("span", null, formatClock(secondsLeft))

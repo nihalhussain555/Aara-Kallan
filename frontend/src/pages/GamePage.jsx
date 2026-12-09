@@ -502,6 +502,10 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       ? 'bg-gold-500/28 border-gold-400/65 text-gold-100'
       : 'bg-forest-950/70 border-gold-600/35 text-gold-200';
 
+  // When the cloth ticker is up it already carries the round and the countdown, so
+  // the paper status bar drops its own copies rather than saying it twice.
+  const hasTicker = Boolean(rs.phaseDeadline);
+
   return (
     <div className="max-w-7xl mx-auto px-3 xs:px-4 sm:px-6 py-3 xs:py-4 sm:py-6 space-y-4 xs:space-y-5 sm:space-y-6">
       {/* Compact bar pinned under the header: on a phone the round, the live
@@ -564,7 +568,11 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       <div className="panel p-3.5 xs:p-4 sm:p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 sm:gap-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 w-full">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="chip bg-gold-500/16 border-gold-600/45 text-gold-800 px-2.5 py-1 font-display text-[11px] xs:text-xs font-extrabold tracking-widest whitespace-nowrap">
+            <span
+              className={`chip bg-gold-500/16 border-gold-600/45 text-gold-800 px-2.5 py-1 font-display text-[11px] xs:text-xs font-extrabold tracking-widest whitespace-nowrap ${
+                hasTicker ? 'hidden lg:inline-flex' : ''
+              }`}
+            >
               Round {rs.roundNumber} of {room.settings.totalRounds}
             </span>
             <span className="chip px-2.5 py-1 text-[11px] xs:text-xs text-ink-soft font-semibold whitespace-nowrap">
@@ -579,11 +587,13 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 xs:gap-3 w-full lg:w-auto justify-between lg:justify-end">
+        <div className="flex items-center gap-2.5 xs:gap-3 w-full lg:w-auto justify-end">
           {rs.phaseDeadline && (
             <div
               title={`${PHASE_LABELS[rs.phase] || 'Phase'} countdown`}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl border font-display font-bold t-timer tabular-nums ${timerTone}`}
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl border font-display font-bold t-timer tabular-nums ${
+                hasTicker ? 'hidden lg:flex' : ''
+              } ${timerTone}`}
             >
               <Clock className="w-4 h-4 shrink-0" />
               <span>{formatClock(secondsLeft)}</span>
