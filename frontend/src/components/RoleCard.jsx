@@ -2,114 +2,163 @@ import React from 'react';
 import { ROLE_UI, roleUiFor } from '../utils/constants';
 
 /**
- * Emblem for a host-authored role: the royal seal drawn in that role's own accent, so a
+ * The deck's artwork.
+ *
+ * Everything is drawn as a single-colour engraving in the rank's own ink on
+ * ivory paper — no fills fighting each other, no glow. A card is identified by
+ * three things in a fixed order: the corner index (initial + pip), the
+ * medallion, and the name band, exactly as a printed pack would be.
+ */
+
+/** Corner index letters, the way a deck labels a rank in the corner. */
+const RANK_INITIAL = { RAJA: 'R', RANI: 'Q', MANTRI: 'M', POLICE: 'P', KALLAN: 'K', PRAJA: 'C' };
+
+/** Tiny identifying mark under the corner initial. */
+function Pip({ role, className = 'h-3.5 w-3.5' }) {
+  // Solid marks, not hairline engravings: at 14px a stroke drawing is mush, while a
+  // printed pack's corner suit stays readable. Sub-paths listed after the outline are
+  // cut out as holes by the even-odd rule.
+  const marks = {
+    RAJA: 'M3.6 5.4 6.6 8 8 3.6l1.4 4.4 3-2.6 1 7.2H2.6Z',
+    RANI: 'M4 4.6h8l2.4 3.4L8 13.4 1.6 8Z',
+    MANTRI: 'M3.4 3.4h9.2v9.2H3.4Z M5.4 6h5.2v1.1H5.4Z M5.4 8.6h5.2v1.1H5.4Z M5.4 11.2h3.4v1.1H5.4Z',
+    POLICE: 'M8 2.2l5.2 2.2v4.2C13.2 12 8 13.8 8 13.8S2.8 12 2.8 8.6V4.4Z',
+    KALLAN:
+      'M2.6 5.2h10.8v3.6c0 3.2-2.6 4.8-5.4 4.8s-5.4-1.6-5.4-4.8Z M4.4 6.9 7.2 7.7 4.4 8.5Z M11.6 6.9 8.8 7.7 11.6 8.5Z',
+    PRAJA: 'M8 3.2a2.2 2.2 0 110 4.4 2.2 2.2 0 010-4.4Z M3.6 13.2c0-2.8 2-4.2 4.4-4.2s4.4 1.4 4.4 4.2Z',
+  };
+  return (
+    <svg viewBox="0 0 16 16" className={className} fill="currentColor" aria-hidden="true">
+      <path fillRule="evenodd" d={marks[role] || marks.PRAJA} />
+    </svg>
+  );
+}
+
+/**
+ * Emblem for a host-authored role: the royal seal drawn in that role's own ink, so a
  * custom chit is recognisable at a glance without pretending to be one of the five.
  */
-export function CustomRoleSeal({ className = 'w-20 h-20', accent = '#a78bfa' }) {
+export function CustomRoleSeal({ className = 'w-20 h-20', accent = '#79583f' }) {
   return (
-    <svg viewBox="0 0 96 96" className={className} fill="none">
-      <circle cx="48" cy="48" r="42" fill={accent} opacity="0.18" />
-      <path
-        d="M48 14L72 26V48C72 66 48 82 48 82C48 82 24 66 24 48V26L48 14Z"
-        fill="#0b1224"
-        stroke={accent}
-        strokeWidth="2.8"
-      />
-      <path
-        d="M48 30L60 44L48 66L36 44L48 30Z"
-        fill={accent}
-        opacity="0.25"
-        stroke={accent}
-        strokeWidth="2.2"
-        strokeLinejoin="round"
-      />
-      <circle cx="48" cy="45" r="4.5" fill={accent} />
+    <svg viewBox="0 0 96 96" className={className} fill="none" stroke={accent} strokeWidth="2.4" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="48" cy="48" r="40" strokeOpacity="0.35" strokeWidth="1.4" />
+      <path d="M48 18l22 9v20c0 15-22 26-22 26S26 62 26 47V27l22-9Z" fill={accent} fillOpacity="0.1" />
+      <path d="M48 34l9 12-9 17-9-17 9-12Z" fill={accent} fillOpacity="0.16" />
+      <circle cx="48" cy="47" r="3.4" fill={accent} stroke="none" />
     </svg>
   );
 }
 
 export function RoleIllustration({ role, className = 'w-20 h-20', customRoles = [] }) {
+  const accent = roleUiFor(role, customRoles)?.accent || '#856230';
+  const ink = '#292a27';
+
+  const common = {
+    fill: 'none',
+    stroke: accent,
+    strokeWidth: 2.4,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+  };
+
   switch (role) {
     case 'RAJA':
       return (
-        <svg viewBox="0 0 96 96" className={className} fill="none">
-          <circle cx="48" cy="48" r="42" fill="url(#rajaGlow)" opacity="0.3" />
-          <path d="M22 64L27 33L39 45L48 24L57 45L69 33L74 64H22Z" fill="#f5c542" stroke="#fef08a" strokeWidth="2.5" strokeLinejoin="round" />
-          <rect x="22" y="66" width="52" height="8" rx="4" fill="#b45309" stroke="#f5c542" strokeWidth="1.5" />
-          <circle cx="48" cy="21" r="4" fill="#fef08a" />
-          <circle cx="26" cy="31" r="3" fill="#fef08a" />
-          <circle cx="70" cy="31" r="3" fill="#fef08a" />
-          <circle cx="48" cy="54" r="4.5" fill="#dc2626" stroke="#fef08a" strokeWidth="1.5" />
-          <defs>
-            <radialGradient id="rajaGlow">
-              <stop offset="0%" stopColor="#f5c542" />
-              <stop offset="100%" stopColor="transparent" />
-            </radialGradient>
-          </defs>
+        <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
+          <g {...common}>
+            <path d="M25 66l4-32 11 12 8-21 8 21 11-12 4 32Z" fill={accent} fillOpacity="0.13" />
+            <path d="M25 70h46v6H25Z" fill={accent} fillOpacity="0.24" />
+            <circle cx="48" cy="22" r="3.4" />
+            <circle cx="29" cy="30" r="2.6" />
+            <circle cx="67" cy="30" r="2.6" />
+            <path d="M34 58c4-6 9-9 14-9s10 3 14 9" strokeOpacity="0.55" strokeWidth="1.8" />
+            <circle cx="48" cy="52" r="4.6" fill={accent} fillOpacity="0.4" />
+          </g>
+          <path d="M40 76h16" stroke={ink} strokeOpacity="0.35" strokeWidth="1.6" strokeLinecap="round" />
         </svg>
       );
     case 'RANI':
       return (
-        <svg viewBox="0 0 96 96" className={className} fill="none">
-          <circle cx="48" cy="48" r="42" fill="#ec4899" opacity="0.22" />
-          <path d="M24 60L28 32L39 42L48 24L57 42L68 32L72 60H24Z" fill="#f472b6" stroke="#fbcfe8" strokeWidth="2.4" strokeLinejoin="round" />
-          <rect x="24" y="62" width="48" height="7" rx="3.5" fill="#831843" stroke="#fbcfe8" strokeWidth="1.5" />
-          <circle cx="48" cy="21" r="3.6" fill="#fbcfe8" />
-          <circle cx="27" cy="29" r="2.8" fill="#fbcfe8" />
-          <circle cx="69" cy="29" r="2.8" fill="#fbcfe8" />
-          <path d="M36 74C36 68 41 66 48 66C55 66 60 68 60 74" stroke="#f9a8d4" strokeWidth="2.4" strokeLinecap="round" />
-          <circle cx="48" cy="47" r="5" fill="#a21caf" stroke="#fbcfe8" strokeWidth="1.8" />
+        <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
+          <g {...common}>
+            <path d="M48 30c7 9 11 16 11 22a11 11 0 01-22 0c0-6 4-13 11-22Z" fill={accent} fillOpacity="0.13" />
+            <path d="M29 41c8 4 13 12 14 21M67 41c-8 4-13 12-14 21" strokeOpacity="0.75" />
+            <path d="M36 26l4-8 8 6 8-6 4 8" strokeOpacity="0.85" />
+            <circle cx="48" cy="19" r="2.8" fill={accent} fillOpacity="0.35" />
+            <path d="M26 72h44" />
+            <path d="M33 78h30" strokeOpacity="0.45" strokeWidth="1.8" />
+          </g>
         </svg>
       );
     case 'MANTRI':
       return (
-        <svg viewBox="0 0 96 96" className={className} fill="none">
-          <circle cx="48" cy="48" r="42" fill="#4f46e5" opacity="0.22" />
-          <path d="M26 30H70V70C70 73 67 76 64 76H32C29 76 26 73 26 70V30Z" fill="#1e1b4b" stroke="#818cf8" strokeWidth="2.5" />
-          <path d="M22 30C22 23 28 20 34 20H62C68 20 74 23 74 30H22Z" fill="#6366f1" />
-          <path d="M35 42H61M35 51H57M35 60H50" stroke="#c7d2fe" strokeWidth="2.5" strokeLinecap="round" />
-          <circle cx="63" cy="63" r="9" fill="#f5c542" stroke="#fef08a" strokeWidth="2" />
-          <path d="M60 63L62 65.5L66.5 60.5" stroke="#1e1b4b" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
+          <g {...common}>
+            <rect x="26" y="24" width="44" height="52" rx="4" fill={accent} fillOpacity="0.1" />
+            <path d="M34 37h28M34 45h24M34 53h15" strokeWidth="2" strokeOpacity="0.7" />
+            <circle cx="58" cy="64" r="10" fill={accent} fillOpacity="0.2" />
+            <path d="M54 64l3.4 3.4L65 60" strokeWidth="2.2" />
+          </g>
         </svg>
       );
     case 'POLICE':
       return (
-        <svg viewBox="0 0 96 96" className={className} fill="none">
-          <circle cx="48" cy="48" r="42" fill="#06b6d4" opacity="0.2" />
-          <path d="M48 16L74 26V47C74 63 48 79 48 79C48 79 22 63 22 47V26L48 16Z" fill="#0f172a" stroke="#22d3ee" strokeWidth="2.8" />
-          <circle cx="45" cy="44" r="11" stroke="#67e8f9" strokeWidth="2.8" fill="#164e63" />
-          <path d="M53 52L63 62" stroke="#f5c542" strokeWidth="4" strokeLinecap="round" />
-          <circle cx="45" cy="44" r="4" fill="#22d3ee" />
+        <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
+          <g {...common}>
+            <path d="M48 18l24 9v20c0 15-24 25-24 25S24 62 24 47V27l24-9Z" fill={accent} fillOpacity="0.1" />
+            <circle cx="44" cy="43" r="11" fill={accent} fillOpacity="0.14" />
+            <path d="M52 51l10 10" strokeWidth="3.4" />
+            <path d="M39 43h10" strokeOpacity="0.6" strokeWidth="1.8" />
+            <path d="M40 66h16" strokeOpacity="0.5" strokeWidth="1.8" />
+          </g>
         </svg>
       );
     case 'KALLAN':
       return (
-        <svg viewBox="0 0 96 96" className={className} fill="none">
-          <circle cx="48" cy="48" r="42" fill="#e11d48" opacity="0.24" />
-          <path d="M26 42C26 27 36 18 48 18C60 18 70 27 70 42V66C70 72 62 77 48 77C34 77 26 72 26 66V42Z" fill="#1f1218" stroke="#fb7185" strokeWidth="2.5" />
-          <path d="M24 38H72V50C66 53 60 54 48 54C36 54 30 53 24 50V38Z" fill="#090d16" />
-          <path d="M35 43L43 45L35 47Z" fill="#fb7185" />
-          <path d="M61 43L53 45L61 47Z" fill="#fb7185" />
-          <path d="M34 62C40 67 56 67 62 62" stroke="#fda4af" strokeWidth="2.2" strokeLinecap="round" />
+        <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
+          <g {...common}>
+            <path d="M28 44c0-14 9-24 20-24s20 10 20 24v13c0 9-9 15-20 15s-20-6-20-15Z" fill={accent} fillOpacity="0.1" />
+            <path d="M28 41c6 3.6 12 5.4 20 5.4s14-1.8 20-5.4" strokeWidth="3" />
+            <path d="M38 46.5l6 1.3-6 1.5Z" fill={accent} fillOpacity="0.85" strokeWidth="1.2" />
+            <path d="M58 46.5l-6 1.3 6 1.5Z" fill={accent} fillOpacity="0.85" strokeWidth="1.2" />
+            <path d="M40 64c5 3 11 3 16 0" strokeOpacity="0.55" strokeWidth="1.8" />
+          </g>
+          <g {...common} strokeWidth="2">
+            <circle cx="67" cy="75" r="6.5" fill={accent} fillOpacity="0.18" />
+            <path d="M64 75h6" strokeWidth="1.6" strokeOpacity="0.85" />
+            <circle cx="54" cy="81" r="4" fill={accent} fillOpacity="0.12" strokeWidth="1.8" strokeOpacity="0.6" />
+          </g>
         </svg>
       );
     case 'PRAJA':
       return (
-        <svg viewBox="0 0 96 96" className={className} fill="none">
-          <circle cx="48" cy="48" r="42" fill="#10b981" opacity="0.2" />
-          <circle cx="48" cy="34" r="12" fill="#34d399" stroke="#a7f3d0" strokeWidth="2" />
-          <path d="M26 74C26 58 36 50 48 50C60 50 70 58 70 74" fill="#065f46" stroke="#34d399" strokeWidth="2.4" strokeLinecap="round" />
-          <path d="M48 20L53 26L48 24L43 26L48 20Z" fill="#f5c542" />
+        <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
+          <g {...common}>
+            <circle cx="48" cy="34" r="12" fill={accent} fillOpacity="0.12" />
+            <path d="M27 76c0-14 9-23 21-23s21 9 21 23" fill={accent} fillOpacity="0.08" />
+            <path d="M48 22c3-4 8-5 8-5s0 6-4 8" strokeOpacity="0.7" strokeWidth="1.8" />
+          </g>
+          <path d="M22 76h52" stroke={accent} strokeOpacity="0.45" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       );
     default:
-      return (
-        <CustomRoleSeal
-          className={className}
-          accent={roleUiFor(role, customRoles)?.accent}
-        />
-      );
+      return <CustomRoleSeal className={className} accent={accent} />;
   }
+}
+
+/** Rank initial + pip, printed in the corner the way a deck does it. */
+function CardIndex({ role, name, ink, className = '' }) {
+  const initial = RANK_INITIAL[role] || (name || '?').charAt(0).toUpperCase();
+  return (
+    <div className={`flex flex-col items-center leading-none ${className}`}>
+      <span className="font-display text-[15px] font-extrabold" style={{ color: ink }}>
+        {initial}
+      </span>
+      <span style={{ color: ink }} className="mt-0.5 block">
+        <Pip role={role} />
+      </span>
+    </div>
+  );
 }
 
 /**
@@ -124,43 +173,87 @@ export function RoleCardFace({
   rolePoints = null,
 }) {
   const ui = roleUiFor(role, customRoles, rolePoints) || ROLE_UI.PRAJA;
+  const ink = ui.accent;
 
   return (
     <div
-      className={`${className} rounded-2xl border ${ui.border} bg-gradient-to-br ${ui.gradient} p-4 shadow-2xl flex flex-col items-center justify-between overflow-hidden`}
+      className={`chit ${className} bg-gradient-to-br ${ui.gradient} px-2.5 py-2 flex flex-col overflow-hidden`}
     >
-      <div className="w-full flex items-center justify-between text-[10px] uppercase tracking-widest font-bold">
-        <span className={`px-2 py-0.5 rounded-full border ${ui.badge}`}>{ui.name}</span>
-        {ui.isCustom ? (
-          <span className="text-slate-400">Host role</span>
-        ) : (
-          <span className="font-ml text-amber-200/90 font-semibold normal-case">{ui.malayalam}</span>
-        )}
+      <div className="flex items-start justify-between">
+        <CardIndex role={role} name={ui.name} ink={ink} />
+        <div className="flex flex-col items-end gap-0.5 pt-0.5">
+          <span className="kicker text-[0.6rem] tracking-[0.12em]">{ui.name}</span>
+          {ui.isCustom ? (
+            <span className="text-[10px] text-ink-muted">Host role</span>
+          ) : (
+            <span className="font-ml text-[11px] font-semibold leading-none" style={{ color: ink }}>
+              {ui.malayalam}
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-col items-center text-center my-auto">
-        <RoleIllustration
-          role={role}
-          customRoles={customRoles}
-          className={`role-art ${compact ? 'w-14 h-14' : 'w-24 h-24 animate-float-slow'}`}
-        />
-        <h3 className={`font-display font-bold text-white tracking-wide ${compact ? 'text-base mt-1' : 'text-xl sm:text-2xl mt-2'}`}>
+        {/* Medallion: two gold rules, the same on every card, so the ink colour
+            inside is the only thing that varies across the pack. */}
+        <div className="relative grid place-items-center rounded-full border border-gold-600/45 p-1.5">
+          <div className="grid place-items-center rounded-full border border-gold-600/25">
+            <RoleIllustration
+              role={role}
+              customRoles={customRoles}
+              className={`role-art ${compact ? 'w-12 h-12' : 'w-[5.5rem] h-[5.5rem] sm:w-24 sm:h-24 animate-float-slow'}`}
+            />
+          </div>
+        </div>
+        <h3
+          className={`font-display font-bold tracking-wide ${compact ? 'text-sm mt-1' : 'text-lg sm:text-xl mt-1.5'}`}
+          style={{ color: ink }}
+        >
           {ui.name}
         </h3>
         {!compact && (
           <>
-            <p className="text-xs font-semibold text-amber-300/90 mt-0.5">{ui.subtitle}</p>
-            <p className="text-xs text-slate-300 mt-2.5 leading-relaxed line-clamp-3">
+            <p className="text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink-muted mt-0.5">
+              {ui.subtitle}
+            </p>
+            <p className="text-[11px] text-ink-soft mt-2 leading-snug line-clamp-3 px-0.5">
               {ui.description}
             </p>
           </>
         )}
       </div>
 
-      <div className="w-full pt-2 border-t border-white/10 flex items-center justify-between text-[11px]">
-        <span className="text-slate-400">Reward</span>
-        <span className="font-semibold text-amber-300">{ui.pointsLabel}</span>
+      <div className="w-full pt-1.5 rule flex items-center justify-between gap-2 text-[10px]">
+        <span className="text-ink-muted uppercase tracking-[0.1em]">Reward</span>
+        <span className="font-semibold text-right" style={{ color: ink }}>
+          {ui.pointsLabel}
+        </span>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The sealed side: cloth, not paper. A face-down chit belongs to the table, so
+ * it is green with gold trim, and it flips to ivory paper when it is turned.
+ */
+function CardBack({ hiddenLabel, peekHint }) {
+  return (
+    <div className="seat-hidden backface-hidden absolute inset-0 rounded-[10px] p-2.5 flex flex-col items-center justify-between overflow-hidden shadow-card">
+      <div className="w-full h-1 rounded-full kasavu-stripe opacity-90" />
+      <div className="flex flex-col items-center text-center gap-2 my-auto">
+        <div className="grid place-items-center w-14 h-14 rounded-full border border-gold-500/45 bg-forest-800/70">
+          <span className="font-display text-2xl font-bold text-gold-300">?</span>
+        </div>
+        <p className="font-ml text-sm font-bold text-gold-200">ആരാ കള്ളൻ?</p>
+        <p className="text-[10px] uppercase tracking-[0.2em] text-ivory-300/70 font-semibold">
+          {hiddenLabel}
+        </p>
+        {peekHint && (
+          <span className="chip chip-felt mt-1">{peekHint}</span>
+        )}
+      </div>
+      <div className="w-full h-1 rounded-full kasavu-stripe opacity-90" />
     </div>
   );
 }
@@ -187,25 +280,8 @@ export default function RoleCard({
           revealed ? 'rotate-y-180' : ''
         }`}
       >
-        {/* Card Back (Mystery Seal) */}
-        <div className="absolute inset-0 backface-hidden rounded-2xl border border-amber-400/40 bg-gradient-to-br from-[#0c1428] via-[#080d1a] to-[#04060e] p-3 shadow-2xl flex flex-col items-center justify-between overflow-hidden">
-          <div className="w-full h-1.5 rounded-full kasavu-stripe opacity-80" />
-          <div className="flex flex-col items-center text-center gap-2 my-auto">
-            <div className="w-14 h-14 rounded-full border border-amber-400/40 bg-amber-400/10 flex items-center justify-center shadow-inner">
-              <span className="font-display text-2xl font-bold text-amber-300">?</span>
-            </div>
-            <p className="font-ml text-sm font-bold text-amber-300/90">ആരാ കള്ളൻ?</p>
-            <p className="text-[11px] uppercase tracking-[0.2em] text-slate-400 font-semibold">
-              {hiddenLabel}
-            </p>
-            {peekHint && (
-              <span className="mt-1 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-[10px] text-amber-200">
-                {peekHint}
-              </span>
-            )}
-          </div>
-          <div className="w-full h-1.5 rounded-full kasavu-stripe opacity-80" />
-        </div>
+        {/* Both faces stay mounted: the flip needs something to turn away from. */}
+        <CardBack hiddenLabel={hiddenLabel} peekHint={peekHint} />
 
         {/* Card Front (Revealed Role) */}
         <RoleCardFace

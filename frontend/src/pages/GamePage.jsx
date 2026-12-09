@@ -53,16 +53,19 @@ const PICK_LOCK_MS = 1400;
 const SWAP_FX_MS = 1500;
 const RESULT_FX_MS = 2200;
 
+/* The feed sits on the cloth rail beside the scoreboard, so its lines are tinted
+   cloth rather than paper: forest resolved the rung, burgundy lost it, gold is a
+   turn, brown is a bot talking. */
 const FEED_TONES = {
-  caught: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200',
-  escaped: 'bg-rose-500/10 border-rose-500/30 text-rose-200',
-  found: 'bg-emerald-500/10 border-emerald-400/30 text-emerald-100',
-  search: 'bg-rose-500/10 border-rose-500/25 text-rose-100',
-  turn: 'bg-amber-400/10 border-amber-400/30 text-amber-100',
-  police: 'bg-cyan-500/10 border-cyan-400/30 text-cyan-100',
-  raja: 'bg-amber-400/10 border-amber-400/30 text-amber-200',
-  quip: 'bg-indigo-500/10 border-indigo-400/25 text-indigo-200 italic',
-  system: 'bg-white/[0.02] border-white/5 text-slate-300',
+  caught: 'bg-forest-500/22 border-forest-400/40 text-forest-100',
+  escaped: 'bg-burgundy-600/28 border-burgundy-400/45 text-burgundy-100',
+  found: 'bg-forest-500/18 border-forest-400/35 text-forest-200',
+  search: 'bg-burgundy-600/20 border-burgundy-400/35 text-burgundy-200',
+  turn: 'bg-gold-500/14 border-gold-600/40 text-gold-100',
+  police: 'bg-charcoal-600/40 border-ivory-400/25 text-ivory-200',
+  raja: 'bg-gold-500/18 border-gold-500/50 text-gold-100',
+  quip: 'bg-brown-600/30 border-brown-400/35 text-brown-100 italic',
+  system: 'bg-forest-950/50 border-gold-600/15 text-ivory-300/80',
 };
 
 export default function GamePage({ room, onRoomCleared, showToast }) {
@@ -369,9 +372,9 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
   if (!room || !rs) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
-        <Loader2 className="w-8 h-8 animate-spin text-amber-400 mx-auto" />
-        <p className="text-slate-300 text-sm">Loading the royal Durbar...</p>
+      <div className="max-w-xl mx-auto px-4 py-20 panel p-6 text-center space-y-4">
+        <Loader2 className="w-8 h-8 animate-spin text-gold-600 mx-auto" />
+        <p className="text-ink-soft text-sm">Loading the royal Durbar...</p>
       </div>
     );
   }
@@ -482,29 +485,39 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
   const fxChooser = players.find((p) => p.id === pickFx?.chooserId);
   const fxPicked = players.find((p) => p.id === pickFx?.targetId);
 
+  // One countdown reads on two surfaces: the paper status bar and the cloth bar
+  // pinned under the header on a phone. Gold while there is time, brass when it is
+  // tight, and the burgundy alarm only in the last five seconds.
   const timerTone =
     secondsLeft <= 5
-      ? 'bg-rose-500/25 border-rose-400/70 text-rose-100 animate-timer-alarm'
+      ? 'bg-burgundy-600/14 border-burgundy-600/60 text-burgundy-800 animate-timer-alarm'
       : secondsLeft <= warningSeconds
-      ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 animate-pulse'
-      : 'bg-slate-950/80 border-amber-400/30 text-amber-300';
+      ? 'bg-gold-500/20 border-gold-600/60 text-gold-800'
+      : 'bg-parchment-2 border-gold-600/35 text-gold-800';
+
+  const timerToneFelt =
+    secondsLeft <= 5
+      ? 'bg-burgundy-600/45 border-burgundy-200/60 text-burgundy-100 animate-timer-alarm'
+      : secondsLeft <= warningSeconds
+      ? 'bg-gold-500/28 border-gold-400/65 text-gold-100'
+      : 'bg-forest-950/70 border-gold-600/35 text-gold-200';
 
   return (
     <div className="max-w-7xl mx-auto px-3 xs:px-4 sm:px-6 py-3 xs:py-4 sm:py-6 space-y-4 xs:space-y-5 sm:space-y-6">
       {/* Compact bar pinned under the header: on a phone the round, the live
           countdown and the mic stay reachable while the court is scrolled. */}
       {rs.phaseDeadline && (
-        <div className="lg:hidden sticky top-[var(--nav-h)] z-30 -mx-3 xs:-mx-4 px-3 xs:px-4 py-2 border-b border-amber-400/20 bg-[#060a16]/95 backdrop-blur-xl">
+        <div className="lg:hidden sticky top-[var(--nav-h)] z-30 -mx-3 xs:-mx-4 px-3 xs:px-4 py-2 border-b border-gold-600/25 bg-forest-800">
           <div className="flex items-center gap-2">
-            <span className="px-2 py-1 rounded-lg bg-amber-400/15 border border-amber-400/40 font-display text-[11px] font-extrabold tracking-widest text-amber-300 whitespace-nowrap shrink-0">
+            <span className="chip chip-felt px-2 py-1 font-display text-[11px] font-extrabold tracking-widest whitespace-nowrap shrink-0">
               R{rs.roundNumber}/{room.settings.totalRounds}
             </span>
-            <span className="flex-1 min-w-0 text-[13px] font-semibold text-slate-300 truncate">
+            <span className="flex-1 min-w-0 text-[13px] font-semibold text-ivory-200 truncate">
               {PHASE_LABELS[rs.phase] || 'Royal Durbar'}
             </span>
             <span
               title={`${PHASE_LABELS[rs.phase] || 'Phase'} countdown`}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-display font-bold t-timer tabular-nums shrink-0 ${timerTone}`}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-display font-bold t-timer tabular-nums shrink-0 ${timerToneFelt}`}
             >
               <Clock className="w-4 h-4" />
               <span>{formatClock(secondsLeft)}</span>
@@ -518,8 +531,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   aria-pressed={!voice.micMuted}
                   className={`w-11 h-11 rounded-xl border grid place-items-center transition ${
                     voice.micMuted
-                      ? 'bg-rose-500/15 border-rose-400/50 text-rose-200'
-                      : 'bg-amber-400/20 border-amber-400/60 text-amber-200'
+                      ? 'bg-forest-950/70 border-ivory-400/40 text-ivory-400'
+                      : 'bg-gold-500/28 border-gold-400/65 text-gold-100'
                   }`}
                 >
                   {voice.micMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
@@ -531,8 +544,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   aria-pressed={!voice.speakerMuted}
                   className={`w-11 h-11 rounded-xl border grid place-items-center transition ${
                     voice.speakerMuted
-                      ? 'bg-white/5 border-white/15 text-slate-200'
-                      : 'bg-amber-400/20 border-amber-400/60 text-amber-200'
+                      ? 'bg-forest-950/70 border-ivory-400/40 text-ivory-400'
+                      : 'bg-gold-500/28 border-gold-400/65 text-gold-100'
                   }`}
                 >
                   {voice.speakerMuted ? (
@@ -548,21 +561,21 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       )}
 
       {/* Top Status Bar */}
-      <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-3.5 xs:p-4 sm:p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 sm:gap-4">
+      <div className="panel p-3.5 xs:p-4 sm:p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 sm:gap-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 w-full">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="px-2.5 py-1 rounded-xl bg-amber-400/15 border border-amber-400/40 font-display text-[11px] xs:text-xs font-extrabold tracking-widest text-amber-300 whitespace-nowrap">
+            <span className="chip bg-gold-500/16 border-gold-600/45 text-gold-800 px-2.5 py-1 font-display text-[11px] xs:text-xs font-extrabold tracking-widest whitespace-nowrap">
               Round {rs.roundNumber} of {room.settings.totalRounds}
             </span>
-            <span className="px-2.5 py-1 rounded-xl bg-white/5 border border-white/10 text-[11px] xs:text-xs text-slate-300 font-semibold whitespace-nowrap">
+            <span className="chip px-2.5 py-1 text-[11px] xs:text-xs text-ink-soft font-semibold whitespace-nowrap">
               {room.mode === 'ai'
                 ? `AI (${(room.difficulty || 'medium').toUpperCase()})`
                 : `Room ${room.code}`}
             </span>
           </div>
           <div className="w-full min-w-0">
-            <h1 className="font-display t-phase font-bold text-white">{phaseBanner.title}</h1>
-            <p className="text-xs xs:text-sm text-slate-400">{phaseBanner.subtitle}</p>
+            <h1 className="font-display t-phase font-bold text-ink">{phaseBanner.title}</h1>
+            <p className="text-xs xs:text-sm text-ink-muted">{phaseBanner.subtitle}</p>
           </div>
         </div>
 
@@ -580,7 +593,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
           <button
             type="button"
             onClick={handleLeaveMatch}
-            className="px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 hover:text-rose-200 hover:border-rose-500/35 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0"
+            className="btn-inline btn-paper px-3 rounded-xl text-xs font-semibold gap-1.5 hover:border-burgundy-500/60 hover:text-burgundy-700 cursor-pointer shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" />
             Exit
@@ -590,7 +603,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
       {/* The ladder itself: which rung was found, which is being hunted, which is still sealed. */}
       {ladder.length > 0 && (
-        <div className="rounded-2xl bg-[#0b1224]/80 border border-white/10 p-3 xs:p-3.5 overflow-x-auto">
+        <div className="panel p-3 xs:p-3.5 overflow-x-auto">
           <div className="flex items-center gap-1.5 xs:gap-2 min-w-max">
             {ladder.map((roleId, index) => {
               const ui = roleUiFor(roleId, customRoles, rolePoints);
@@ -600,15 +613,15 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
               return (
                 <React.Fragment key={`${roleId}-${index}`}>
                   {index > 0 && (
-                    <ArrowRight className="w-3 h-3 text-slate-600 shrink-0" aria-hidden="true" />
+                    <ArrowRight className="w-3 h-3 text-ink/35 shrink-0" aria-hidden="true" />
                   )}
                   <div
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] xs:text-xs font-bold whitespace-nowrap transition ${
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] xs:text-xs font-bold whitespace-nowrap transition ${
                       hunting
-                        ? 'bg-amber-400/20 border-amber-400/60 text-amber-100 animate-pulse-gold'
+                        ? 'bg-gold-500/20 border-gold-600/60 text-gold-800 animate-pulse-gold'
                         : found
-                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
-                        : 'bg-white/[0.03] border-white/10 text-slate-400'
+                        ? 'bg-forest-500/12 border-forest-500/45 text-forest-800'
+                        : 'bg-parchment-2 border-ink/12 text-ink-muted'
                     }`}
                   >
                     <RoleIllustration
@@ -618,7 +631,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     />
                     <span>{ui?.name || roleId}</span>
                     {found && holder && (
-                      <span className="text-[10px] font-semibold text-emerald-300/90">
+                      <span className="text-[10px] font-semibold text-forest-700">
                         · {holder.name}
                       </span>
                     )}
@@ -650,34 +663,34 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
           {/* Police Patrol Warrant on the final rung */}
           {clue && (
             <div
-              className={`rounded-2xl p-3.5 sm:p-4 border flex items-start sm:items-center gap-2.5 sm:gap-3 animate-reveal-pop ${
+              className={`panel p-3.5 sm:p-4 flex items-start sm:items-center gap-2.5 sm:gap-3 animate-reveal-pop ${
                 clue.type === 'WARRANT'
-                  ? 'bg-amber-500/10 border-amber-400/50 text-amber-100'
-                  : 'bg-cyan-500/10 border-cyan-400/40 text-cyan-100'
+                  ? 'bg-gold-100 border-gold-600/60 text-gold-900'
+                  : 'bg-forest-500/10 border-forest-500/45 text-forest-800'
               }`}
             >
-              <Search className="w-5 h-5 text-amber-300 shrink-0" />
+              <Search className="w-5 h-5 text-gold-700 shrink-0" />
               <div className="text-[13px] sm:text-sm font-semibold leading-snug">{clue.message}</div>
             </div>
           )}
 
           {/* Players Court Table */}
           <div
-            className={`rounded-2xl xs:rounded-3xl bg-gradient-to-b from-[#0d162c]/95 to-[#070c18]/95 kasavu-border p-3 xs:p-4 sm:p-6 ${
+            className={`rounded-2xl xs:rounded-3xl panel-felt shadow-lift p-3 xs:p-4 sm:p-6 ${
               dealPhase ? 'order-4' : ''
             }`}
           >
             <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between mb-3 sm:mb-4">
-              <h2 className="font-display text-[13px] sm:text-sm font-bold uppercase tracking-widest text-amber-300">
+              <h2 className="font-display text-[13px] sm:text-sm font-bold uppercase tracking-widest text-gold-300">
                 The Royal Court ({players.length} Players)
               </h2>
               {iAmChooser && !gridFrozen && (
-                <span className="text-[11px] sm:text-xs px-2.5 py-1 rounded-full bg-amber-400/15 text-amber-200 border border-amber-400/30 animate-pulse">
+                <span className="chip chip-felt text-[11px] sm:text-xs px-2.5 py-1 rounded-full font-bold">
                   Tap a sealed chit to search it
                 </span>
               )}
               {iAmChooser && gridFrozen && (
-                <span className="text-[11px] sm:text-xs px-2.5 py-1 rounded-full bg-cyan-400/10 text-cyan-200 border border-cyan-400/30 flex items-center gap-1.5">
+                <span className="chip chip-felt text-[11px] sm:text-xs px-2.5 py-1 rounded-full">
                   <ArrowLeftRight className="w-3.5 h-3.5 animate-spin" />
                   The court reacts...
                 </span>
@@ -708,20 +721,22 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     disabled={!eligible}
                     onClick={() => eligible && setSelectedTargetId(p.id)}
                     aria-pressed={selected}
-                    className={`relative text-left rounded-xl xs:rounded-2xl p-2.5 xs:p-3 border transition-all flex flex-col justify-between gap-2 min-h-[150px] sm:min-h-[168px] overflow-hidden ${
+                    className={`seat relative text-left p-2.5 xs:p-3 flex flex-col justify-between gap-2 min-h-[150px] sm:min-h-[168px] overflow-hidden ${
                       swapping ? 'animate-swap-slide' : ''
                       } ${
                       selected
-                        ? 'bg-amber-400/20 border-amber-400 ring-2 ring-amber-400/60 scale-[1.02] cursor-pointer'
+                        ? 'seat-picked border-gold-600 ring-2 ring-gold-500/40 scale-[1.02] cursor-pointer'
                         : beingSearched
-                        ? 'animate-search-pulse bg-rose-950/40 border-rose-400/70'
+                        ? 'animate-search-pulse seat-search border-burgundy-600/60'
+                        : isChooser
+                        ? `${thinking ? 'animate-thinking' : 'animate-turn-glow'} seat-turn border-gold-600/70`
                         : eligible
-                        ? 'bg-[#101a35] border-amber-400/35 hover:border-amber-300 hover:bg-[#152244] cursor-pointer'
+                        ? 'cursor-pointer border-gold-600/55 hover:border-gold-600 hover:shadow-lift hover:-translate-y-0.5'
                         : found
-                        ? 'bg-emerald-500/10 border-emerald-400/40'
+                        ? 'seat-found border-forest-500/50'
                         : isRaja && !isRevealedPhase
-                        ? 'bg-amber-500/10 border-amber-400/50'
-                        : 'bg-white/[0.03] border-white/10'
+                        ? 'seat-raja border-gold-600/50'
+                        : 'seat-quiet'
                     }`}
                   >
                     {/* Top Row */}
@@ -737,8 +752,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                             title={p.micMuted ? 'Microphone muted' : 'Microphone live'}
                             className={`absolute -bottom-1.5 -left-1.5 w-4.5 h-4.5 p-0.5 rounded-md border grid place-items-center ${
                               p.micMuted
-                                ? 'bg-slate-900 border-white/15 text-slate-500'
-                                : 'bg-emerald-500/25 border-emerald-400/60 text-emerald-200'
+                                ? 'bg-ivory-100 border-ink/25 text-ink-muted'
+                                : 'bg-forest-500/18 border-forest-500/60 text-forest-800'
                             }`}
                           >
                             {p.micMuted ? (
@@ -750,11 +765,11 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                         )}
                       </span>
                       <div className="flex flex-col items-end gap-1 min-w-0">
-                        <span className="font-display text-[11px] xs:text-xs font-bold text-amber-300 whitespace-nowrap">
+                        <span className="font-display text-[11px] xs:text-xs font-bold text-gold-700 tnum whitespace-nowrap">
                           {p.score ?? 0} pts
                         </span>
                         {isMe && (
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-200 font-bold whitespace-nowrap">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-gold-500/22 border border-gold-600/50 text-gold-800 font-bold whitespace-nowrap">
                             YOU
                           </span>
                         )}
@@ -763,11 +778,11 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
                     {/* Player Name */}
                     <div className="min-w-0">
-                      <p className="font-bold text-white text-[13px] xs:text-sm truncate flex items-center gap-1">
-                        {isRaja && <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+                      <p className="font-bold text-ink text-[13px] xs:text-sm truncate flex items-center gap-1">
+                        {isRaja && <Crown className="w-3.5 h-3.5 text-gold-600 shrink-0" />}
                         <span className="truncate">{p.name}</span>
                       </p>
-                      <p className="text-[10px] text-slate-400 truncate flex items-center gap-1">
+                      <p className="text-[10px] text-ink-muted truncate flex items-center gap-1">
                         {p.isBot ? (
                           <>
                             <Bot className="w-3 h-3" /> AI · {p.personality}
@@ -775,7 +790,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                         ) : p.connected ? (
                           'Online'
                         ) : (
-                          <span className="text-rose-300 font-semibold">Reconnecting...</span>
+                          <span className="text-burgundy-700 font-semibold">Reconnecting...</span>
                         )}
                       </p>
                     </div>
@@ -784,7 +799,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     <div className="space-y-1.5 min-w-0">
                       {roleMeta ? (
                         <div
-                          className={`flex items-center gap-1.5 px-1.5 xs:px-2 py-1 rounded-xl border text-[11px] xs:text-xs font-bold animate-reveal-pop ${roleMeta.badge}`}
+                          className={`flex items-center gap-1.5 px-1.5 xs:px-2 py-1 rounded-lg border text-[11px] xs:text-xs font-bold animate-reveal-pop ${roleMeta.badge}`}
                         >
                           <RoleIllustration
                             role={visibleRole}
@@ -794,15 +809,15 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                           <span className="truncate">{roleMeta.name}</span>
                         </div>
                       ) : isRaja ? (
-                        <div className="px-1.5 xs:px-2 py-1 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[10px] xs:text-[11px] font-bold text-center">
+                        <div className="px-1.5 xs:px-2 py-1 rounded-lg bg-gold-500/18 border border-gold-600/50 text-gold-800 text-[10px] xs:text-[11px] font-bold text-center">
                           The Raja
                         </div>
                       ) : (
                         <div
-                          className={`px-1.5 xs:px-2 py-1 rounded-xl border text-[10px] xs:text-[11px] text-center ${
+                          className={`px-1.5 xs:px-2 py-1 rounded-lg border text-[10px] xs:text-[11px] text-center ${
                             eligible
-                              ? 'bg-amber-400/10 border-amber-400/35 text-amber-100 font-semibold'
-                              : 'bg-slate-900/90 border-white/10 text-slate-400'
+                              ? 'bg-gold-500/14 border-gold-600/55 text-gold-800 font-semibold'
+                              : 'bg-parchment-2 border-ink/12 text-ink-muted'
                           }`}
                         >
                           {isMe
@@ -815,7 +830,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                           {/* The chit tag is the server's own card id + seat, so a swap is
                               visibly a different card moving, not a repaint. */}
                           {card && (
-                            <span className="block text-[9px] font-mono text-slate-500 truncate">
+                            <span className="block text-[9px] font-mono text-ink-muted/80 truncate">
                               Seat #{card.position + 1} · chit {card.id.slice(-4)}
                             </span>
                           )}
@@ -825,37 +840,46 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                       {/* Live markers */}
                       <div className="flex flex-wrap gap-1 min-w-0">
                         {isChooser && !found && (
-                          <span className="status-marker px-1.5 py-0.5 rounded bg-amber-400/25 border border-amber-400/50 text-amber-100 text-[10px] font-bold flex items-center gap-1">
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-gold-500/22 border border-gold-600/55 text-gold-800 text-[10px] font-bold flex items-center gap-1">
                             <Search className="w-3 h-3" /> Searching
                           </span>
                         )}
                         {thinking && (
-                          <span className="status-marker px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-indigo-100 text-[10px] font-bold flex items-center gap-1">
-                            <Loader2 className="w-3 h-3 animate-spin" /> Thinking
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-brown-500/12 border border-brown-500/40 text-brown-700 text-[10px] font-bold flex items-center gap-1">
+                            <span className="flex items-center gap-[3px]" aria-hidden="true">
+                              {[0, 1, 2].map((dot) => (
+                                <span
+                                  key={dot}
+                                  className="w-1 h-1 rounded-full bg-current animate-dot-pulse"
+                                  style={{ animationDelay: `${dot * 0.18}s` }}
+                                />
+                              ))}
+                            </span>
+                            Thinking
                           </span>
                         )}
                         {isWarrant && !isRevealedPhase && (
-                          <span className="status-marker px-1.5 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-bold">
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-burgundy-600/12 border border-burgundy-500/45 text-burgundy-800 text-[10px] font-bold">
                             Warrant
                           </span>
                         )}
                         {selected && (
-                          <span className="status-marker px-1.5 py-0.5 rounded bg-amber-400/30 border border-amber-300/60 text-amber-50 text-[10px] font-bold">
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-gold-500/85 border border-gold-600 text-[#211813] text-[10px] font-bold">
                             Selected
                           </span>
                         )}
                         {swapping && (
-                          <span className="status-marker px-1.5 py-0.5 rounded bg-cyan-500/25 border border-cyan-400/50 text-cyan-100 text-[10px] font-bold">
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-forest-500/14 border border-forest-500/45 text-forest-800 text-[10px] font-bold">
                             Chit Moved
                           </span>
                         )}
                         {isSearching && !isChooser && p.hasActed && (
-                          <span className="status-marker px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold">
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-forest-500/10 border border-forest-500/35 text-forest-700 text-[10px] font-semibold">
                             Alibi Set
                           </span>
                         )}
                         {roundScoreEntry && isRevealedPhase && (
-                          <span className="status-marker px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 text-[10px] font-bold">
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-gold-500/22 border border-gold-600/50 text-gold-800 text-[10px] font-bold">
                             +{roundScoreEntry.totalPoints}
                           </span>
                         )}
@@ -869,7 +893,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
           {/* Your Secret Card + Interactive Action Console */}
           <div
-            className={`rounded-2xl xs:rounded-3xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-6 items-center ${
+            className={`panel p-4 xs:p-5 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-6 items-center ${
               dealPhase ? 'order-1' : ''
             }`}
           >
@@ -894,7 +918,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                 />
               )}
               {dealPhase && (
-                <p className="text-[11px] uppercase tracking-[0.18em] font-bold text-slate-400">
+                <p className="text-[11px] uppercase tracking-[0.18em] font-bold text-gold-700">
                   {rs.roleRevealCount || 0} / {rs.roleRevealRequired || players.length} chits opened
                 </p>
               )}
@@ -902,22 +926,22 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
             <div className="md:col-span-7 space-y-4 min-w-0">
               <div className="space-y-1">
-                <span className="text-[11px] font-bold uppercase tracking-widest text-amber-300">
+                <span className="text-[11px] font-bold uppercase tracking-widest text-gold-700">
                   {dealPhase && !rs.myRoleRevealed ? 'Your Role' : 'Your Role & Action'}
                 </span>
-                <h3 className="font-display t-card font-bold text-white flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <h3 className="font-display t-card font-bold text-ink flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   {dealPhase && !rs.myRoleRevealed ? (
-                    <span className="font-ml text-lg text-amber-200/80">മുദ്രയിലുള്ള ചീത്ത്</span>
+                    <span className="font-ml text-lg text-gold-600">മുദ്രയിലുള്ള ചീത്ത്</span>
                   ) : (
                     <>
                       <span>{rs.myRoleMeta?.name || 'Player'}</span>
-                      <span className="font-ml text-base text-amber-300">
+                      <span className="font-ml text-base text-gold-700">
                         {rs.myRoleMeta?.malayalam}
                       </span>
                     </>
                   )}
                 </h3>
-                <p className="text-[13px] sm:text-sm text-slate-300 leading-relaxed">
+                <p className="text-[13px] sm:text-sm text-ink-soft leading-relaxed">
                   {dealPhase && !rs.myRoleRevealed
                     ? customRoles.length > 0
                       ? 'Sealed under silver foil. Scratch the card above — this Durbar also deals the host’s custom roles.'
@@ -932,7 +956,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   type="button"
                   disabled={submitting}
                   onClick={handleRajaSummon}
-                  className="btn-action bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 hover:brightness-110 transition animate-pulse-gold cursor-pointer"
+                  className="btn-action btn-gold animate-pulse-gold cursor-pointer"
                 >
                   <Crown className="w-4 h-4" />
                   Summon Court & Hunt the Rani
@@ -945,7 +969,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     type="button"
                     disabled={!selectedTargetId || submitting || gridFrozen}
                     onClick={handleOpenSearch}
-                    className="btn-action bg-gradient-to-r from-cyan-400 via-teal-400 to-cyan-300 text-slate-950 hover:brightness-110 disabled:opacity-45 transition shadow-lg shadow-cyan-500/20 cursor-pointer"
+                    className="btn-action btn-gold disabled:opacity-45 cursor-pointer"
                   >
                     {rs.phase === GAME_PHASES.POLICE_IDENTIFY ? (
                       <Siren className="w-4 h-4" />
@@ -956,7 +980,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                       ? `Search ${pickedTarget?.name || 'this chit'} for the ${targetMeta?.name || 'rank'}`
                       : 'Select a Sealed Chit Above'}
                   </button>
-                  <p className="text-[11px] text-slate-400 text-center">
+                  <p className="text-[11px] text-ink-muted text-center">
                     {candidateIds.length} chit{candidateIds.length === 1 ? '' : 's'} left to search ·
                     a wrong pick shuffles {cardSwaps} chit{cardSwaps === 1 ? '' : 's'} and costs you
                     nothing but time.
@@ -966,14 +990,14 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
               {isSearching && !iAmChooser && (
                 <div className="space-y-2.5">
-                  <div className="p-3.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 text-xs text-center space-y-1">
+                  <div className="panel-inset p-3.5 text-ink-soft text-xs text-center space-y-1">
                     {gridFrozen ? (
-                      <p className="flex items-center justify-center gap-2 font-semibold text-cyan-200">
+                      <p className="flex items-center justify-center gap-2 font-semibold text-gold-800">
                         <ArrowLeftRight className="w-4 h-4 animate-spin" />
                         Wrong chit — sealed cards are changing hands.
                       </p>
                     ) : chooser?.isBot ? (
-                      <p className="flex items-center justify-center gap-2 font-semibold text-indigo-200">
+                      <p className="flex items-center justify-center gap-2 font-semibold text-brown-700">
                         <Loader2 className="w-4 h-4 animate-spin" />
                         {chooser.name} is searching for the {targetMeta?.name || 'rank'}...
                       </p>
@@ -990,14 +1014,14 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                       type="button"
                       disabled={submitting}
                       onClick={handleDeclareAlibi}
-                      className="btn-action bg-white/10 border border-amber-400/35 text-amber-200 hover:bg-white/15 transition cursor-pointer"
+                      className="btn-action btn-paper cursor-pointer"
                     >
                       <CheckCircle2 className="w-4 h-4" />
                       Hold Poker Face / Declare Alibi
                     </button>
                   )}
                   {me?.hasActed && (
-                    <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-xs font-semibold text-center">
+                    <div className="p-3 rounded-lg bg-forest-500/12 border border-forest-500/45 text-forest-800 text-xs font-semibold text-center">
                       Alibi locked in!
                     </div>
                   )}
@@ -1005,12 +1029,12 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
               )}
 
               {rs.phase === GAME_PHASES.ROUND_RESULTS && (
-                <div className="space-y-3 pt-2 border-t border-white/10">
+                <div className="space-y-3 pt-3 border-t border-ink/12">
                   <div
-                    className={`p-3.5 rounded-xl border text-sm font-bold ${
+                    className={`p-3.5 rounded-lg border text-sm font-bold ${
                       caughtThisRound
-                        ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-200'
-                        : 'bg-rose-500/15 border-rose-400/45 text-rose-200'
+                        ? 'bg-forest-500/12 border-forest-500/50 text-forest-800'
+                        : 'bg-burgundy-600/10 border-burgundy-500/45 text-burgundy-800'
                     }`}
                   >
                     {caughtThisRound
@@ -1021,7 +1045,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   </div>
 
                   {rs.roundNumber < room.settings.totalRounds && (
-                    <div className="p-3 rounded-xl bg-amber-400/10 border border-amber-400/30 text-amber-200 text-xs font-semibold text-center">
+                    <div className="p-3 rounded-lg bg-gold-500/12 border border-gold-600/45 text-gold-800 text-xs font-semibold text-center">
                       Round {rs.roundNumber + 1} of {room.settings.totalRounds} starting
                       automatically in {secondsLeft}s...
                     </div>
@@ -1032,7 +1056,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                       type="button"
                       disabled={submitting}
                       onClick={handleNextRound}
-                      className="btn-action bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 hover:brightness-110 transition cursor-pointer"
+                      className="btn-action btn-gold cursor-pointer"
                     >
                       {rs.roundNumber >= room.settings.totalRounds
                         ? 'View Final Match Results'
@@ -1040,7 +1064,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   ) : (
-                    <p className="text-xs text-slate-400 text-center">
+                    <p className="text-xs text-ink-muted text-center">
                       Preparing Round {rs.roundNumber + 1} of {room.settings.totalRounds}...
                     </p>
                   )}
@@ -1051,8 +1075,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
           {/* The audit trail of this round's hunt */}
           {(d?.selectionHistory?.length > 0 || isRevealedPhase) && (
-            <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 space-y-3">
-              <h3 className="font-display text-[13px] xs:text-sm font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
+            <div className="panel p-4 xs:p-5 space-y-3">
+              <h3 className="font-display text-[13px] xs:text-sm font-bold uppercase tracking-wider text-gold-700 flex items-center gap-2">
                 <Sparkles className="w-4 h-4" />
                 Rank Hunt — Round {rs.roundNumber}
               </h3>
@@ -1064,19 +1088,19 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   return (
                     <div
                       key={`${step.stepIndex}-${step.at}-${i}`}
-                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/[0.03] border border-white/10 text-[12px]"
+                      className="panel-inset flex items-center justify-between gap-2 p-2.5 text-[12px]"
                     >
-                      <span className="min-w-0 truncate text-slate-300">
-                        <span className="font-bold text-white">{by?.name || 'Court'}</span>{' '}
+                      <span className="min-w-0 truncate text-ink-soft">
+                        <span className="font-bold text-ink">{by?.name || 'Court'}</span>{' '}
                         searched{' '}
-                        <span className="font-bold text-white">{whom?.name || 'a seat'}</span>{' '}
+                        <span className="font-bold text-ink">{whom?.name || 'a seat'}</span>{' '}
                         for the {hunted?.name || step.role}
                       </span>
                       <span
                         className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                           step.correct
-                            ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
-                            : 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                            ? 'bg-forest-500/16 border-forest-500/45 text-forest-800'
+                            : 'bg-burgundy-600/12 border-burgundy-500/40 text-burgundy-800'
                         }`}
                       >
                         {step.correct ? 'FOUND' : `MISS · ${step.swaps?.length || 0} swap`}
@@ -1085,7 +1109,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   );
                 })}
                 {(d?.selectionHistory || []).length === 0 && (
-                  <p className="text-xs text-slate-500">No chit has been turned over yet.</p>
+                  <p className="text-xs text-ink-muted">No chit has been turned over yet.</p>
                 )}
               </div>
             </div>
@@ -1093,8 +1117,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
           {/* Detailed Round Score Breakdown during ROUND_RESULTS */}
           {rs.phase === GAME_PHASES.ROUND_RESULTS && rs.roundScores && (
-            <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 space-y-3 animate-reveal-pop">
-              <h3 className="font-display text-[13px] xs:text-sm font-bold uppercase tracking-wider text-amber-300">
+            <div className="panel p-4 xs:p-5 space-y-3 animate-reveal-pop">
+              <h3 className="font-display text-[13px] xs:text-sm font-bold uppercase tracking-wider text-gold-700">
                 Round {rs.roundNumber} Score Breakdown
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1105,11 +1129,11 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   return (
                     <div
                       key={p.id}
-                      className="p-3 rounded-xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-2"
+                      className="panel-inset p-3 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-white text-[13px] xs:text-sm truncate max-w-[45%]">
+                          <span className="font-bold text-ink text-[13px] xs:text-sm truncate max-w-[45%]">
                             {p.name}
                           </span>
                           <span
@@ -1118,11 +1142,11 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                             {roleUi.name}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-400 xs:truncate mt-0.5 leading-snug">
+                        <p className="text-[11px] text-ink-muted xs:truncate mt-0.5 leading-snug">
                           {entry.reason}
                         </p>
                       </div>
-                      <span className="font-display font-bold text-amber-300 text-sm shrink-0">
+                      <span className="font-display font-bold text-gold-800 tnum text-sm shrink-0">
                         +{entry.totalPoints}
                       </span>
                     </div>
@@ -1152,8 +1176,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
             currentViewerId={room.viewerId}
           />
 
-          <div className="rounded-2xl bg-[#0a1020]/90 kasavu-border p-4 space-y-3">
-            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
+          <div className="panel-felt p-4 space-y-3">
+            <h3 className="kicker-felt flex items-center gap-2">
               <MessageSquare className="w-4 h-4" />
               Durbar Feed
             </h3>
@@ -1161,7 +1185,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
               {[...(rs.events || [])].reverse().map((evt) => (
                 <div
                   key={evt.id}
-                  className={`p-2.5 rounded-xl text-xs leading-relaxed border ${
+                  className={`p-2.5 rounded-md text-xs leading-relaxed border ${
                     FEED_TONES[evt.type] || FEED_TONES.system
                   }`}
                 >
@@ -1175,7 +1199,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
       <ConfirmDialog
         open={confirmPick}
-        tone="cyan"
+        tone="amber"
         busy={submitting}
         title={`Search ${pickedTarget?.name || 'this chit'}?`}
         description={
@@ -1189,11 +1213,11 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
         onCancel={() => setConfirmPick(false)}
       >
         {pickedTarget && (
-          <div className="flex items-center gap-3 p-3 rounded-xl bg-cyan-500/10 border border-cyan-400/40">
+          <div className="panel-inset flex items-center gap-3 p-3">
             <AvatarBadge avatar={pickedTarget.avatar} size="md" isBot={pickedTarget.isBot} />
             <div className="min-w-0">
-              <p className="font-bold text-white text-sm truncate">{pickedTarget.name}</p>
-              <p className="text-[11px] text-slate-400">
+              <p className="font-bold text-ink text-sm truncate">{pickedTarget.name}</p>
+              <p className="text-[11px] text-ink-muted">
                 {pickedTarget.id === room.viewerId ? 'You' : 'Royal court member'}
               </p>
             </div>
@@ -1205,29 +1229,29 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center px-4">
           <div
             className={`absolute inset-0 animate-fx-fade ${
-              pickFx.correct ? 'bg-emerald-500/15' : 'bg-rose-500/15'
+              pickFx.correct ? 'bg-forest-500/22' : 'bg-burgundy-600/22'
             }`}
           />
           <div
-            className={`relative w-full max-w-sm rounded-2xl xs:rounded-3xl border-2 px-5 xs:px-8 py-5 xs:py-6 text-center backdrop-blur-md shadow-2xl animate-identify-pop ${
+            className={`panel-felt relative w-full max-w-sm rounded-2xl xs:rounded-3xl border-2 px-5 xs:px-8 py-5 xs:py-6 text-center shadow-lift animate-identify-pop ${
               pickFx.correct
-                ? 'bg-emerald-950/90 border-emerald-400/70'
-                : 'bg-rose-950/90 border-rose-400/70'
+                ? 'bg-forest-700/97 border-gold-500/70'
+                : 'bg-burgundy-800/97 border-burgundy-300/55'
             }`}
           >
             {pickFx.correct ? (
-              <ShieldCheck className="w-11 h-11 mx-auto mb-3 text-emerald-300" />
+              <ShieldCheck className="w-11 h-11 mx-auto mb-3 text-gold-300" />
             ) : (
-              <ShieldAlert className="w-11 h-11 mx-auto mb-3 text-rose-300" />
+              <ShieldAlert className="w-11 h-11 mx-auto mb-3 text-burgundy-200" />
             )}
             <p
               className={`font-display text-xl sm:text-2xl font-black tracking-wide ${
-                pickFx.correct ? 'text-emerald-200' : 'text-rose-200'
+                pickFx.correct ? 'text-gold-200' : 'text-burgundy-100'
               }`}
             >
               {pickFx.correct ? 'RANK FOUND!' : 'WRONG CHIT!'}
             </p>
-            <p className="text-[13px] sm:text-sm text-slate-200 mt-1.5 mx-auto">
+            <p className="text-[13px] sm:text-sm text-ivory-200 mt-1.5 mx-auto">
               {pickFx.correct ? (
                 <>
                   {fxPicked?.name || 'That player'} is the{' '}

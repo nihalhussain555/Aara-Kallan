@@ -4,7 +4,6 @@ import {
   BellRing,
   BookOpen,
   Bot,
-  Crown,
   Download,
   Menu,
   Users,
@@ -60,44 +59,60 @@ export default function Navbar({
   const roomHref = activeRoom ? ROOM_PATH(activeRoom) : null;
 
   const drawerLinkClass = (path) =>
-    `flex items-center gap-3 px-4 py-3.5 rounded-xl text-base font-semibold transition-colors ${
+    `flex items-center gap-3 px-3.5 py-3.5 rounded-lg text-base font-semibold transition-colors ${
       location.pathname === path
-        ? 'bg-amber-400/15 text-amber-200 border border-amber-400/35'
-        : 'text-slate-200 border border-transparent hover:bg-white/5'
+        ? 'bg-gold-500/14 text-gold-200 border border-gold-600/40'
+        : 'text-ivory-200 border border-transparent hover:bg-forest-700/60'
     }`;
 
   const navLinkClass = (path) =>
-    `px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
+    `px-3 py-1.5 rounded-md text-sm font-semibold transition-colors flex items-center gap-1.5 ${
       location.pathname === path
-        ? 'bg-amber-400/15 text-amber-300 border border-amber-400/35'
-        : 'text-slate-300 hover:text-amber-200 hover:bg-white/5'
+        ? 'bg-gold-500/14 text-gold-200 border border-gold-600/40'
+        : 'text-ivory-300/80 border border-transparent hover:text-gold-200 hover:bg-forest-700/50'
     }`;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-amber-400/20 bg-[#050814] sm:bg-[#050814]/90 backdrop-blur-xl pt-[env(safe-area-inset-top,0px)]">
+    <header className="sticky top-0 z-40 bg-forest-900 pt-[env(safe-area-inset-top,0px)]">
       <div className="max-w-7xl mx-auto px-3 xs:px-4 sm:px-6 h-[var(--nav-bar)] flex items-center justify-between gap-2">
-        <Link to="/" className="flex items-center gap-2 group shrink-0 min-w-0">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 p-0.5 shadow-lg shadow-amber-500/20 group-hover:scale-105 transition-transform shrink-0">
-            <div className="w-full h-full rounded-[10px] bg-[#080d1a] flex items-center justify-center">
-              <Crown className="w-5 h-5 text-amber-400" />
-            </div>
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="font-display text-base sm:text-lg font-extrabold tracking-wider text-white whitespace-nowrap">
+        <Link to="/" className="flex items-center gap-2.5 group shrink-0 min-w-0">
+          {/* Brand mark: the same crown silhouette the boot splash prints, laid on
+              a felt tile with a brass edge — not a gradient app icon. */}
+          <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-[9px] bg-forest-950 border border-gold-600/55 grid place-items-center shrink-0 group-hover:border-gold-500/80 transition-colors">
+            <svg viewBox="0 0 64 64" className="w-5 h-5 sm:w-6 sm:h-6" aria-hidden="true">
+              <defs>
+                <linearGradient id="nav-brass" x1="0" y1="0" x2="0.8" y2="1">
+                  <stop offset="0" stopColor="#e0c287" />
+                  <stop offset="0.55" stopColor="#c19a55" />
+                  <stop offset="1" stopColor="#856230" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M12 44L16 20L26 30L32 14L38 30L48 20L52 44H12Z"
+                fill="url(#nav-brass)"
+                stroke="#856230"
+                strokeWidth="1.6"
+                strokeLinejoin="round"
+              />
+              <rect x="12" y="46.5" width="40" height="4" rx="1" fill="#856230" />
+            </svg>
+          </span>
+          <span className="min-w-0">
+            <span className="flex items-center gap-2">
+              <span className="font-display text-base sm:text-lg font-bold tracking-[0.13em] text-ivory-100 whitespace-nowrap">
                 AARA KALLAN
               </span>
-              <span className="hidden lg:inline font-ml text-xs px-2 py-0.5 rounded-full bg-amber-400/10 text-amber-300 border border-amber-400/25 whitespace-nowrap">
+              <span className="hidden lg:inline font-ml text-xs px-2 py-0.5 rounded-md bg-forest-800 text-gold-300 border border-gold-600/30 whitespace-nowrap">
                 ആരാ കള്ളൻ?
               </span>
-            </div>
-            <p className="text-[11px] text-slate-400 -mt-0.5 hidden lg:block whitespace-nowrap">
+            </span>
+            <p className="text-[11px] text-ivory-300/60 -mt-0.5 hidden lg:block whitespace-nowrap">
               Catch the thief if you can!
             </p>
-          </div>
+          </span>
         </Link>
 
-        <nav className="hidden lg:flex items-center gap-1.5 whitespace-nowrap">
+        <nav className="hidden lg:flex items-center gap-1 whitespace-nowrap">
           <Link to="/" className={navLinkClass('/')}>
             Home
           </Link>
@@ -112,7 +127,7 @@ export default function Navbar({
           <button
             type="button"
             onClick={onOpenRules}
-            className="px-3 py-1.5 rounded-lg text-sm font-medium text-slate-300 hover:text-amber-200 hover:bg-white/5 transition-colors flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-1.5 rounded-md text-sm font-semibold text-ivory-300/80 border border-transparent hover:text-gold-200 hover:bg-forest-700/50 transition-colors flex items-center gap-1.5 cursor-pointer"
           >
             <BookOpen className="w-4 h-4" />
             Rules
@@ -124,24 +139,24 @@ export default function Navbar({
           {activeRoom && (
             <Link
               to={roomHref}
-              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-semibold hover:bg-amber-400/25 transition-colors whitespace-nowrap"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-gold-500/16 border border-gold-600/45 text-gold-200 text-xs font-bold hover:bg-gold-500/26 transition-colors whitespace-nowrap"
             >
               Room {activeRoom.code}
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           )}
 
-          <div className="hidden lg:flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-white/10 bg-white/5 text-slate-300">
-            <BellRing className="w-4 h-4" aria-hidden="true" />
+          <div className="hidden lg:flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-gold-600/30 bg-forest-800 text-ivory-200">
+            <BellRing className="w-4 h-4 text-gold-400" aria-hidden="true" />
             <select
               value={alertSeconds}
               onChange={(event) => onAlertSecondsChange(Number(event.target.value))}
               aria-label="Countdown alert interval"
               title="Countdown alerts"
-              className="bg-transparent text-sm font-semibold outline-none cursor-pointer text-slate-200"
+              className="bg-transparent text-sm font-semibold outline-none cursor-pointer text-ivory-100"
             >
               {ALERT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value} className="bg-[#0b1226]">
+                <option key={option.value} value={option.value} className="bg-forest-800">
                   {option.label}
                 </option>
               ))}
@@ -152,7 +167,7 @@ export default function Navbar({
             type="button"
             onClick={onInstall}
             hidden={!canInstall}
-            className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-bold hover:bg-amber-400/25 transition-colors cursor-pointer whitespace-nowrap"
+            className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-gold-500/16 border border-gold-600/45 text-gold-200 text-xs font-bold hover:bg-gold-500/26 transition-colors cursor-pointer whitespace-nowrap"
             title="Install Aara Kallan as an app"
           >
             <Download className="w-4 h-4 shrink-0" />
@@ -161,10 +176,10 @@ export default function Navbar({
 
           {/* Phones get the full-width offline banner instead, so the header stays clear. */}
           <span
-            className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold whitespace-nowrap ${
+            className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-bold whitespace-nowrap ${
               online
-                ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
-                : 'border-rose-400/40 bg-rose-500/15 text-rose-200'
+                ? 'border-forest-500/50 bg-forest-500/20 text-forest-200'
+                : 'border-burgundy-500/55 bg-burgundy-600/25 text-burgundy-200'
             }`}
             title={online ? 'Connected' : 'No internet connection'}
           >
@@ -177,7 +192,7 @@ export default function Navbar({
             onClick={onToggleMute}
             aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
             title={muted ? 'Sound Off' : 'Sound On'}
-            className="w-11 h-11 sm:w-auto sm:h-auto p-2 rounded-lg border border-white/10 bg-white/5 text-slate-300 hover:text-amber-300 hover:border-amber-400/30 transition-colors cursor-pointer grid place-items-center"
+            className="w-11 h-11 sm:w-10 sm:h-10 p-2 rounded-md btn-ghost-felt text-ivory-200 hover:text-gold-200 transition-colors cursor-pointer grid place-items-center"
           >
             {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
           </button>
@@ -185,7 +200,7 @@ export default function Navbar({
           <button
             type="button"
             onClick={() => setMenuOpen((open) => !open)}
-            className="lg:hidden w-11 h-11 p-2 rounded-lg border border-white/10 bg-white/5 text-slate-200 hover:text-amber-300 hover:border-amber-400/30 transition-colors cursor-pointer grid place-items-center"
+            className="lg:hidden w-11 h-11 p-2 rounded-md btn-ghost-felt text-ivory-100 hover:text-gold-200 transition-colors cursor-pointer grid place-items-center"
             aria-label={menuOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={menuOpen}
             aria-controls="mobile-nav"
@@ -195,26 +210,29 @@ export default function Navbar({
         </div>
       </div>
 
+      {/* The rim of the table, drawn under the chrome. */}
+      <div className="h-[3px] wood-rail" />
+
       {menuOpen && (
         <>
           <div
-            className="lg:hidden fixed inset-x-0 top-[var(--nav-h)] bottom-0 bg-slate-950/70 backdrop-blur-sm"
+            className="lg:hidden fixed inset-x-0 top-[var(--nav-h)] bottom-0 bg-forest-950/75"
             onClick={() => setMenuOpen(false)}
             aria-hidden="true"
           />
           <div
             id="mobile-nav"
-            className="lg:hidden absolute inset-x-0 top-[var(--nav-h)] z-50 animate-menu-in"
+            className="lg:hidden absolute inset-x-0 top-[calc(var(--nav-h)+3px)] z-50 animate-menu-in"
           >
-            <div className="mx-2 xs:mx-3 rounded-2xl bg-[#0a1124] kasavu-border p-2.5 space-y-1.5 shadow-2xl max-h-[calc(100dvh-var(--nav-h)-1rem)] overflow-y-auto overscroll-contain">
+            <div className="mx-2 xs:mx-3 panel-felt p-2.5 space-y-1.5 shadow-lift max-h-[calc(100dvh-var(--nav-h)-1.5rem)] overflow-y-auto overscroll-contain">
               {roomHref && (
                 <Link to={roomHref} className={drawerLinkClass(location.pathname)}>
-                  <span className="w-8 h-8 rounded-lg bg-amber-400/15 border border-amber-400/40 grid place-items-center shrink-0">
-                    <ArrowRight className="w-4 h-4 text-amber-300" />
+                  <span className="w-8 h-8 rounded-md bg-gold-500/16 border border-gold-600/45 grid place-items-center shrink-0">
+                    <ArrowRight className="w-4 h-4 text-gold-300" />
                   </span>
                   <span className="flex-1 min-w-0">
                     Back to Room
-                    <span className="block font-display text-xs tracking-[0.2em] text-amber-300/90">
+                    <span className="block font-display text-xs tracking-[0.2em] text-gold-300/90">
                       {activeRoom.code}
                     </span>
                   </span>
@@ -222,20 +240,20 @@ export default function Navbar({
               )}
 
               <Link to="/" className={drawerLinkClass('/')}>
-                <span className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 grid place-items-center shrink-0">
-                  <Home className="w-4 h-4 text-amber-300" />
+                <span className="w-8 h-8 rounded-md bg-forest-800 border border-gold-600/25 grid place-items-center shrink-0">
+                  <Home className="w-4 h-4 text-gold-300" />
                 </span>
                 Home
               </Link>
               <Link to="/friends" className={drawerLinkClass('/friends')}>
-                <span className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 grid place-items-center shrink-0">
-                  <Users className="w-4 h-4 text-amber-300" />
+                <span className="w-8 h-8 rounded-md bg-forest-800 border border-gold-600/25 grid place-items-center shrink-0">
+                  <Users className="w-4 h-4 text-gold-300" />
                 </span>
                 Play with Friends
               </Link>
               <Link to="/ai" className={drawerLinkClass('/ai')}>
-                <span className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 grid place-items-center shrink-0">
-                  <Bot className="w-4 h-4 text-amber-300" />
+                <span className="w-8 h-8 rounded-md bg-forest-800 border border-gold-600/25 grid place-items-center shrink-0">
+                  <Bot className="w-4 h-4 text-gold-300" />
                 </span>
                 Play with AI
               </Link>
@@ -245,10 +263,10 @@ export default function Navbar({
                   setMenuOpen(false);
                   onOpenRules();
                 }}
-                className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-base font-semibold text-slate-200 border border-transparent hover:bg-white/5 transition-colors cursor-pointer text-left"
+                className="w-full flex items-center gap-3 px-3.5 py-3.5 rounded-lg text-base font-semibold text-ivory-200 border border-transparent hover:bg-forest-700/60 transition-colors cursor-pointer text-left"
               >
-                <span className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 grid place-items-center shrink-0">
-                  <BookOpen className="w-4 h-4 text-amber-300" />
+                <span className="w-8 h-8 rounded-md bg-forest-800 border border-gold-600/25 grid place-items-center shrink-0">
+                  <BookOpen className="w-4 h-4 text-gold-300" />
                 </span>
                 How to Play
               </button>
@@ -260,28 +278,28 @@ export default function Navbar({
                     setMenuOpen(false);
                     onInstall();
                   }}
-                  className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-base font-semibold text-amber-200 bg-amber-400/10 border border-amber-400/35 hover:bg-amber-400/20 transition-colors cursor-pointer text-left"
+                  className="w-full flex items-center gap-3 px-3.5 py-3.5 rounded-lg text-base font-semibold text-gold-200 bg-gold-500/12 border border-gold-600/35 hover:bg-gold-500/22 transition-colors cursor-pointer text-left"
                 >
-                  <span className="w-8 h-8 rounded-lg bg-amber-400/15 border border-amber-400/40 grid place-items-center shrink-0">
-                    <Download className="w-4 h-4 text-amber-300" />
+                  <span className="w-8 h-8 rounded-md bg-gold-500/16 border border-gold-600/45 grid place-items-center shrink-0">
+                    <Download className="w-4 h-4 text-gold-300" />
                   </span>
                   Install app
                 </button>
               )}
 
-              <div className="pt-1.5 mt-1.5 border-t border-white/10 flex items-center justify-between gap-3 px-1">
-                <span className="flex items-center gap-2 text-sm font-semibold text-slate-300 min-w-0">
-                  <BellRing className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+              <div className="pt-2 mt-2 border-t border-gold-600/25 flex items-center justify-between gap-3 px-1">
+                <span className="flex items-center gap-2 text-sm font-semibold text-ivory-200 min-w-0">
+                  <BellRing className="w-4 h-4 text-gold-400 shrink-0" aria-hidden="true" />
                   Countdown alerts
                 </span>
                 <select
                   value={alertSeconds}
                   onChange={(event) => onAlertSecondsChange(Number(event.target.value))}
                   aria-label="Countdown alert interval"
-                  className="rounded-xl bg-slate-950 border border-amber-400/30 px-3 py-2 text-base font-semibold text-amber-200 outline-none cursor-pointer"
+                  className="rounded-md bg-forest-950 border border-gold-600/35 px-3 py-2 text-base font-semibold text-gold-200 outline-none cursor-pointer"
                 >
                   {ALERT_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value} className="bg-[#0b1226]">
+                    <option key={option.value} value={option.value} className="bg-forest-800">
                       {option.label}
                     </option>
                   ))}

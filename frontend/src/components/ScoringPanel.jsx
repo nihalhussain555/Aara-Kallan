@@ -60,13 +60,13 @@ export default function ScoringPanel({
   }
 
   return (
-    <details className="group rounded-xl bg-slate-950/70 border border-white/10">
-      <summary className="cursor-pointer list-none px-3.5 min-h-[44px] py-3 flex items-center justify-between gap-2 text-[13px] font-bold text-slate-200 select-none">
+    <details className="group panel-inset">
+      <summary className="cursor-pointer list-none px-3 min-h-[44px] py-2.5 flex items-center justify-between gap-2 text-[13px] font-bold text-ink select-none">
         <span className="flex items-center gap-2">
-          <Scale className="w-4 h-4 text-amber-300 shrink-0" />
+          <Scale className="w-4 h-4 text-gold-700 shrink-0" />
           Rank Points & Swaps
         </span>
-        <ChevronDown className="w-4 h-4 text-slate-400 shrink-0 group-open:rotate-180 transition" />
+        <ChevronDown className="w-4 h-4 text-ink-muted shrink-0 group-open:rotate-180 transition" />
       </summary>
 
       <div className="px-3 pb-3 space-y-3.5">
@@ -76,7 +76,7 @@ export default function ScoringPanel({
             return (
               <div key={role} className="flex items-center gap-2">
                 <span
-                  className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-bold shrink-0 w-[74px] justify-center ${ROLE_UI[role].badge}`}
+                  className={`chip w-[74px] justify-center shrink-0 ${ROLE_UI[role].badge}`}
                 >
                   {ROLE_UI[role].name}
                 </span>
@@ -98,9 +98,9 @@ export default function ScoringPanel({
                         commit(role, e.currentTarget.value);
                       }
                     }}
-                    className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-950 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400 disabled:opacity-70"
+                    className="field text-sm min-h-[40px] px-2.5 py-1.5"
                   />
-                  <p className="text-[10px] text-slate-500 mt-0.5 leading-snug">{RANK_HINT[role]}</p>
+                  <p className="text-[10px] text-ink-muted mt-0.5 leading-snug">{RANK_HINT[role]}</p>
                 </div>
               </div>
             );
@@ -108,7 +108,7 @@ export default function ScoringPanel({
         </div>
 
         <div>
-          <span className="block text-[11px] font-semibold text-slate-400 mb-1.5">
+          <span className="kicker text-[11px] tracking-normal mb-1.5">
             Chits shuffled after a wrong search
           </span>
           <div className="grid grid-cols-3 gap-1.5">
@@ -119,13 +119,7 @@ export default function ScoringPanel({
                 disabled={disabled || count < CARD_SWAP_LIMITS.min || count > CARD_SWAP_LIMITS.max}
                 onClick={() => onChange({ cardSwaps: count })}
                 aria-pressed={swapChoices === count}
-                className={`min-h-[40px] rounded-xl border text-xs font-bold flex items-center justify-center gap-1 transition ${
-                  disabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
-                } ${
-                  swapChoices === count
-                    ? 'bg-amber-400/20 border-amber-400 text-amber-200'
-                    : 'bg-slate-950 border-white/15 text-slate-300 hover:border-white/30'
-                }`}
+                className="btn-choice min-h-[40px]"
               >
                 <Repeat className="w-3.5 h-3.5 shrink-0" />
                 {count}
@@ -135,11 +129,11 @@ export default function ScoringPanel({
         </div>
 
         {customRoles.length > 0 && (
-          <p className="text-[10px] text-slate-500 leading-relaxed">
+          <p className="text-[10px] text-ink-muted leading-relaxed">
             Your custom roles price themselves — edit their points in the Custom Roles panel.
           </p>
         )}
-        <p className="text-[10px] text-slate-500 leading-relaxed">
+        <p className="text-[10px] text-ink-muted leading-relaxed">
           Only the server scores a round, and it pays each discovery once even if a client retries.
         </p>
       </div>

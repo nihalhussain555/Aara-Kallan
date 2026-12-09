@@ -31,13 +31,13 @@ export default function PhaseTimerSelector({
   keys = DEFAULT_KEYS,
 }) {
   return (
-    <details className="group rounded-xl bg-slate-950/70 border border-white/10">
-      <summary className="cursor-pointer list-none px-3.5 min-h-[44px] py-3 flex items-center justify-between gap-2 text-[13px] font-bold text-slate-200 select-none">
+    <details className="group panel-inset">
+      <summary className="cursor-pointer list-none px-3 min-h-[44px] py-2.5 flex items-center justify-between gap-2 text-[13px] font-bold text-ink select-none">
         <span className="flex items-center gap-2">
-          <Timer className="w-4 h-4 text-amber-300 shrink-0" />
+          <Timer className="w-4 h-4 text-gold-700 shrink-0" />
           Phase Durations
         </span>
-        <ChevronDown className="w-4 h-4 text-slate-400 shrink-0 group-open:rotate-180 transition" />
+        <ChevronDown className="w-4 h-4 text-ink-muted shrink-0 group-open:rotate-180 transition" />
       </summary>
 
       <div className="px-3 pb-3 space-y-3">
@@ -48,10 +48,10 @@ export default function PhaseTimerSelector({
           return (
             <div key={key}>
               <div className="flex items-center justify-between text-[11px] mb-1">
-                <label htmlFor={`timer-${key}`} className="text-slate-400 font-semibold">
+                <label htmlFor={`timer-${key}`} className="text-ink-soft font-semibold">
                   {limit.label}
                 </label>
-                <span className="font-display font-bold text-amber-300 tabular-nums">{value}s</span>
+                <span className="font-display font-bold text-gold-800 tnum">{value}s</span>
               </div>
               <input
                 id={`timer-${key}`}
@@ -64,12 +64,12 @@ export default function PhaseTimerSelector({
                 onChange={(e) =>
                   onChange({ phaseTimers: { ...settings?.phaseTimers, [key]: Number(e.target.value) } })
                 }
-                className="w-full accent-amber-400 disabled:opacity-50 cursor-pointer"
+                className="w-full accent-gold-600 cursor-pointer"
               />
             </div>
           );
         })}
-        <p className="text-[10px] text-slate-500 leading-relaxed">
+        <p className="text-[10px] text-ink-muted leading-relaxed">
           Timers are owned by the server, so every player counts down the same clock and a
           refresh never restarts a phase.
         </p>

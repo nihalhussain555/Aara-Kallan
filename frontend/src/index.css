@@ -1,22 +1,288 @@
 @import "tailwindcss";
 
+/* ============================================================================
+   Aara Kallan design system
+   ----------------------------------------------------------------------------
+   One table, two families of surface: the room is dark cloth and wood, the
+   things on it are ivory paper. Seats, chits, panels and score sheets are
+   printed from the same parchment and inked with the same charcoal, so a screen
+   never has more than one background tone competing with the felt.
+   Every hue the app can emit is remapped below, which keeps a stray Tailwind
+   colour landing inside this palette instead of the framework default.
+   ========================================================================== */
+
 /* Extra phone tier below Tailwind's `sm` (640px) so 4–5" screens get their own step. */
 @theme {
   --breakpoint-xs: 30rem;
+
+  /* --- the six palette colours ------------------------------------------- */
+  --color-ivory-50: #fbf7ef;
+  --color-ivory-100: #f4ebdd; /* warm ivory */
+  --color-ivory-200: #eadfcc;
+  --color-ivory-300: #dccdb2;
+  --color-ivory-400: #c9b593;
+
+  --color-forest-100: #dfe9e2;
+  --color-forest-200: #b7ccc0;
+  --color-forest-300: #86a896;
+  --color-forest-400: #558069;
+  --color-forest-500: #2f5c48;
+  --color-forest-600: #244b3c; /* forest green */
+  --color-forest-700: #1c3b30;
+  --color-forest-800: #152c24;
+  --color-forest-900: #0f201a;
+  --color-forest-950: #0a1712;
+
+  --color-burgundy-100: #eedadd;
+  --color-burgundy-200: #ddb9be;
+  --color-burgundy-300: #c08d95;
+  --color-burgundy-400: #a0646d;
+  --color-burgundy-500: #864c55;
+  --color-burgundy-600: #702f38; /* deep burgundy */
+  --color-burgundy-700: #59252c;
+  --color-burgundy-800: #421c21;
+  --color-burgundy-900: #2b1317;
+
+  --color-gold-100: #f7ebd0;
+  --color-gold-200: #eed9ac;
+  --color-gold-300: #e0c287;
+  --color-gold-400: #d0ac6a;
+  --color-gold-500: #c19a55; /* antique gold */
+  --color-gold-600: #a67f3f;
+  --color-gold-700: #856230;
+  --color-gold-800: #5f4626;
+  --color-gold-900: #3d2d1a;
+
+  --color-charcoal-100: #d8d8d4;
+  --color-charcoal-200: #b3b4ae;
+  --color-charcoal-300: #8d8f88;
+  --color-charcoal-400: #6b6d66;
+  --color-charcoal-500: #4a4c46;
+  --color-charcoal-600: #292a27; /* charcoal */
+  --color-charcoal-700: #201f1c;
+  --color-charcoal-800: #171613;
+  --color-charcoal-900: #101010;
+
+  --color-brown-100: #ece0d5;
+  --color-brown-200: #d5bfa9;
+  --color-brown-300: #b99a7c;
+  --color-brown-400: #9c7857;
+  --color-brown-500: #79583f; /* natural brown */
+  --color-brown-600: #624635;
+  --color-brown-700: #4a3529;
+  --color-brown-800: #33241d;
+  --color-brown-900: #211813;
+
+  /* --- semantic aliases the markup is written against --------------------- */
+  --color-parchment: #f4ebdd;
+  --color-parchment-2: #eadfcc; /* recessed: inputs, insets, ruled blocks */
+  --color-parchment-3: #dccdb2; /* pressed / disabled parchment */
+  --color-ink: #292a27;
+  --color-ink-soft: #4e5049;
+  --color-ink-muted: #75776f;
+
+  /* --- Tailwind's defaults, re-inked into this palette --------------------
+     The markup was authored against the stock scales, so the scales themselves
+     are retuned rather than trusting one sweep of find-and-replace: an
+     unmigrated `slate` now reads as warm charcoal-green, an unmigrated `amber`
+     as antique gold, and no `cyan` or `violet` on screen can glow neon. */
+  --color-slate-50: #f4ebdd;
+  --color-slate-100: #eaddc5;
+  --color-slate-200: #d3c2a4;
+  --color-slate-300: #b6a586;
+  --color-slate-400: #96896f;
+  --color-slate-500: #7a7360;
+  --color-slate-600: #5c5f52;
+  --color-slate-700: #40493f;
+  --color-slate-800: #244b3c;
+  --color-slate-900: #152c24;
+  --color-slate-950: #0f201a;
+
+  --color-amber-50: #fbf5e8;
+  --color-amber-100: #f5e7c9;
+  --color-amber-200: #ebd3a0;
+  --color-amber-300: #debb78;
+  --color-amber-400: #cfaa63;
+  --color-amber-500: #c19a55;
+  --color-amber-600: #a67f3f;
+  --color-amber-700: #856230;
+  --color-amber-800: #5f4626;
+  --color-amber-900: #3d2d1a;
+  --color-amber-950: #241b10;
+
+  --color-yellow-50: #fbf5e8;
+  --color-yellow-100: #f5e7c9;
+  --color-yellow-200: #ebd3a0;
+  --color-yellow-300: #debb78;
+  --color-yellow-400: #cfaa63;
+  --color-yellow-500: #c19a55;
+  --color-yellow-600: #a67f3f;
+  --color-yellow-700: #856230;
+  --color-yellow-800: #5f4626;
+  --color-yellow-900: #3d2d1a;
+
+  --color-rose-50: #f7eced;
+  --color-rose-100: #eedadd;
+  --color-rose-200: #ddb9be;
+  --color-rose-300: #c08d95;
+  --color-rose-400: #a0646d;
+  --color-rose-500: #864c55;
+  --color-rose-600: #702f38;
+  --color-rose-700: #59252c;
+  --color-rose-800: #421c21;
+  --color-rose-900: #2b1317;
+  --color-rose-950: #1b0c0f;
+
+  --color-red-50: #f7eced;
+  --color-red-100: #eedadd;
+  --color-red-200: #ddb9be;
+  --color-red-300: #c08d95;
+  --color-red-400: #a0646d;
+  --color-red-500: #864c55;
+  --color-red-600: #702f38;
+  --color-red-700: #59252c;
+  --color-red-800: #421c21;
+  --color-red-900: #2b1317;
+
+  --color-emerald-50: #eaf1ec;
+  --color-emerald-100: #d6e3da;
+  --color-emerald-200: #b0c8b8;
+  --color-emerald-300: #86a896;
+  --color-emerald-400: #5d8a70;
+  --color-emerald-500: #3f7355;
+  --color-emerald-600: #2f5c48;
+  --color-emerald-700: #24463a;
+  --color-emerald-800: #1a332b;
+  --color-emerald-900: #12241e;
+  --color-emerald-950: #0b1714;
+
+  --color-green-50: #eaf1ec;
+  --color-green-100: #d6e3da;
+  --color-green-200: #b0c8b8;
+  --color-green-300: #86a896;
+  --color-green-400: #5d8a70;
+  --color-green-500: #3f7355;
+  --color-green-600: #2f5c48;
+  --color-green-700: #24463a;
+
+  --color-lime-100: #e9ecda;
+  --color-lime-200: #cfd4ae;
+  --color-lime-300: #b0b884;
+  --color-lime-400: #919a66;
+  --color-lime-500: #76814f;
+  --color-lime-600: #5d6740;
+
+  --color-cyan-50: #e9f0f1;
+  --color-cyan-100: #d0e0e2;
+  --color-cyan-200: #a8c3c7;
+  --color-cyan-300: #7fa3a9;
+  --color-cyan-400: #5d868d;
+  --color-cyan-500: #466d75;
+  --color-cyan-600: #375860;
+  --color-cyan-700: #2a444b;
+  --color-cyan-800: #1f3339;
+  --color-cyan-900: #16242a;
+
+  --color-teal-50: #e9f0f1;
+  --color-teal-100: #d0e0e2;
+  --color-teal-200: #a8c3c7;
+  --color-teal-300: #7fa3a9;
+  --color-teal-400: #5d868d;
+  --color-teal-500: #466d75;
+  --color-teal-600: #375860;
+  --color-teal-700: #2a444b;
+
+  --color-sky-50: #e9eef2;
+  --color-sky-100: #cfdbe3;
+  --color-sky-200: #a8bcc9;
+  --color-sky-300: #809aab;
+  --color-sky-400: #5f7a8c;
+  --color-sky-500: #486274;
+  --color-sky-600: #38505f;
+  --color-sky-700: #2b3d49;
+
+  --color-blue-50: #ebeef3;
+  --color-blue-100: #d3dae5;
+  --color-blue-200: #adb9cb;
+  --color-blue-300: #8796ae;
+  --color-blue-400: #667893;
+  --color-blue-500: #4d5e78;
+  --color-blue-600: #3c4a60;
+  --color-blue-700: #2e3849;
+
+  --color-indigo-50: #ecedf3;
+  --color-indigo-100: #d6d9e5;
+  --color-indigo-200: #b0b6ca;
+  --color-indigo-300: #8a91ac;
+  --color-indigo-400: #6a7190;
+  --color-indigo-500: #515875;
+  --color-indigo-600: #40465e;
+  --color-indigo-700: #31364a;
+  --color-indigo-800: #242837;
+  --color-indigo-900: #191c27;
+
+  /* Purple was the loudest thing in the old palette. It now reads as wine, so a
+     custom role stays distinguishable without a neon violet halo. */
+  --color-violet-50: #f2ecee;
+  --color-violet-100: #e2d5da;
+  --color-violet-200: #c6adb6;
+  --color-violet-300: #a68894;
+  --color-violet-400: #876a77;
+  --color-violet-500: #6b515e;
+  --color-violet-600: #57414c;
+  --color-violet-700: #43333c;
+  --color-purple-100: #e2d5da;
+  --color-purple-300: #a68894;
+  --color-purple-400: #876a77;
+  --color-purple-500: #6b515e;
+  --color-purple-600: #57414c;
+  --color-fuchsia-50: #f4edee;
+  --color-fuchsia-100: #e6d3d7;
+  --color-fuchsia-200: #cfa9b1;
+  --color-fuchsia-300: #b18b95;
+  --color-fuchsia-400: #936a75;
+  --color-fuchsia-500: #77505c;
+  --color-fuchsia-600: #61414b;
+  --color-pink-50: #f7eced;
+  --color-pink-100: #eedadd;
+  --color-pink-200: #ddb9be;
+  --color-pink-300: #c08d95;
+  --color-pink-400: #a0646d;
+  --color-pink-500: #864c55;
+  --color-pink-600: #702f38;
+  --color-pink-700: #59252c;
+
+  --color-orange-50: #f8efe6;
+  --color-orange-100: #ecdccd;
+  --color-orange-200: #d6ba9f;
+  --color-orange-300: #bd9a79;
+  --color-orange-400: #a17c5b;
+  --color-orange-500: #866345;
+  --color-orange-600: #79583f;
+  --color-orange-700: #5c4331;
+
+  --color-zinc-800: #2a2b27;
+  --color-zinc-900: #1b1c19;
+
+  --font-display: 'Cinzel', 'Iowan Old Style', Georgia, serif;
+  --font-sans: 'Karla', 'Segoe UI', system-ui, sans-serif;
+  --font-ml: 'Noto Sans Malayalam', 'Karla', sans-serif;
 }
 
 @layer base {
   :root {
-    color-scheme: dark;
-    --font-display: 'Cinzel', Georgia, serif;
-    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    --font-ml: 'Noto Sans Malayalam', 'Plus Jakarta Sans', sans-serif;
-
-    /* Height of the sticky header, notch included. Anything pinned under the
-       header uses this so the two never overlap or leave a gap. --nav-bar is the
-       chrome itself, before the safe-area padding the header adds on top. */
+    /* Every control lives on paper, so native widgets (selects, spinners, autofill)
+       want light chrome even though the room around them is dark cloth. */
+    color-scheme: light;
     --nav-bar: 3.5rem;
     --nav-h: calc(var(--nav-bar) + env(safe-area-inset-top, 0px));
+
+    /* A chit's shadow is the only lifting in this system: short, tight and
+       warm-black, so it reads as paper on cloth instead of a UI float. */
+    --shadow-card: 0 2px 3px rgba(10, 23, 18, 0.45), 0 10px 22px -12px rgba(10, 23, 18, 0.6);
+    --shadow-lift: 0 3px 5px rgba(10, 23, 18, 0.5), 0 18px 34px -16px rgba(10, 23, 18, 0.72);
+    --hair: rgba(133, 98, 48, 0.42);
+    --hair-ink: rgba(41, 42, 39, 0.13);
   }
 
   @media (min-width: 640px) {
@@ -41,21 +307,41 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #050814;
+    color: var(--color-ivory-100);
+    background-color: #0f201a;
+    /* Card-table cloth: one overhead light pool, the woven nap of the felt, and
+       the table falling into shadow at the bottom. No coloured bloom. */
     background-image:
-      radial-gradient(circle at 18% 12%, rgba(245, 197, 66, 0.08) 0%, transparent 42%),
-      radial-gradient(circle at 84% 18%, rgba(30, 58, 138, 0.22) 0%, transparent 48%),
-      radial-gradient(circle at 50% 90%, rgba(180, 83, 9, 0.09) 0%, transparent 50%);
+      radial-gradient(92% 60% at 50% -10%, rgba(244, 235, 221, 0.085) 0%, rgba(244, 235, 221, 0) 66%),
+      repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.013) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.055) 0 1px, transparent 1px 3px),
+      linear-gradient(180deg, #16302699 0%, #0f201a 48%, #08130f 100%);
+    background-attachment: fixed;
     min-height: 100dvh;
     overflow-x: hidden;
     overflow-x: clip;
     overscroll-behavior-y: none;
     -webkit-tap-highlight-color: transparent;
+    line-height: 1.5;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: 0.015em;
   }
 
   #root {
     min-height: 100dvh;
     isolation: isolate;
+  }
+
+  ::selection {
+    background: rgba(193, 154, 85, 0.38);
+    color: #fbf7ef;
   }
 
   /* Kill the 300ms tap delay without blocking legitimate panning. */
@@ -95,34 +381,64 @@
   [class*='flex-1'] {
     min-width: 0;
   }
+
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
 }
 
-.font-display {
-  font-family: var(--font-display);
+@layer components {
+
+/* ---------------------------------------------------------------- typography */
+
+/* A card game labels things in small engraved caps: the rank of a player, the
+   name of a phase. Real letter-spacing, and never a gradient through the text. */
+/* `.font-display` / `.font-ml` are generated from the --font-* theme tokens. */
+
+/* Score columns must line up down the page. */
+.shadow-card {
+  box-shadow: var(--shadow-card);
 }
 
-.font-ml {
-  font-family: var(--font-ml);
+.shadow-lift {
+  box-shadow: var(--shadow-lift);
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
 }
 
 /* Fluid type scale: reads like a game UI on a 320px phone, keeps its weight on
    a 1440px desktop, and never needs a fixed breakpoint to stay in bounds. */
 .t-hero {
-  font-size: clamp(2.1rem, 1.05rem + 4.6vw, 3.75rem);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(2.1rem, 1.05rem + 4.4vw, 3.5rem);
   line-height: 1.06;
+  letter-spacing: 0.02em;
 }
 
 .t-page {
-  font-size: clamp(1.6rem, 1.15rem + 2vw, 2.4rem);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(1.6rem, 1.15rem + 2vw, 2.3rem);
   line-height: 1.15;
+  letter-spacing: 0.015em;
 }
 
 .t-section {
-  font-size: clamp(1.35rem, 1.05rem + 1.4vw, 2.1rem);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(1.35rem, 1.05rem + 1.4vw, 1.95rem);
   line-height: 1.2;
+  letter-spacing: 0.015em;
 }
 
 .t-card {
+  font-weight: 700;
   font-size: clamp(1.05rem, 0.98rem + 0.5vw, 1.3rem);
   line-height: 1.25;
 }
@@ -130,17 +446,25 @@
 /* Headline inside the game status bar — long strings ("… is the Raja!") stay on
    one or two lines instead of pushing the timer off screen. */
 .t-phase {
+  font-family: var(--font-display);
+  font-weight: 700;
   font-size: clamp(1rem, 0.92rem + 0.5vw, 1.3rem);
   line-height: 1.25;
 }
 
 /* Countdown is the single most important number during play. */
 .t-timer {
+  font-family: var(--font-display);
+  font-weight: 700;
   font-size: clamp(1.05rem, 0.95rem + 0.8vw, 1.55rem);
+  font-variant-numeric: tabular-nums;
 }
 
 .t-roomcode {
+  font-family: var(--font-display);
+  font-weight: 800;
   font-size: clamp(1.7rem, 1.2rem + 3.2vw, 2.5rem);
+  letter-spacing: 0.14em;
 }
 
 /* Small status markers on player cards: a long label ("Named by Police") must
@@ -151,13 +475,186 @@
   overflow-wrap: anywhere;
 }
 
+/* ----------------------------------------------------------------- surfaces */
+
+/* The printed sheet: ivory paper, charcoal ink, one gold hairline, and the
+   smallest shadow that separates paper from cloth. This absorbs the twenty-odd
+   hand-assembled `rounded-2xl bg-[#0b1224]/95 kasavu-border` wrappers, so a
+   panel on the lobby and a panel on the scoresheet cannot drift apart. */
+.panel {
+  position: relative;
+  background-color: var(--color-parchment);
+  background-image: linear-gradient(180deg, rgba(255, 253, 248, 0.75) 0%, rgba(244, 235, 221, 0) 34%);
+  color: var(--color-ink);
+  border: 1px solid var(--hair);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-card);
+}
+
+/* Nested blocks inside a panel: recessed paper, hair-thin ink edge. */
+.panel-inset {
+  background-color: var(--color-parchment-2);
+  border: 1px solid var(--hair-ink);
+  border-radius: 0.5rem;
+}
+
+/* Surfaces that should recede into the room instead of sitting on it — the
+   scoreboard rail, the voice meter — stay cloth, trimmed in gold. */
+.panel-felt {
+  background-color: rgba(21, 44, 36, 0.94);
+  color: var(--color-ivory-100);
+  border: 1px solid rgba(193, 154, 85, 0.34);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-card);
+}
+
+/* Playing cards are not app cards: a chit gets the tight corner of a printed
+   sheet and the shadow of something lying on a table. */
+.chit {
+  position: relative;
+  background-color: var(--color-parchment);
+  color: var(--color-ink);
+  border: 1px solid var(--hair);
+  border-radius: 0.5rem;
+  box-shadow: var(--shadow-card);
+}
+
+.seat {
+  position: relative;
+  background-color: var(--color-parchment);
+  color: var(--color-ink);
+  border: 1px solid rgba(133, 98, 48, 0.32);
+  border-radius: 0.625rem;
+  box-shadow: 0 1px 2px rgba(10, 23, 18, 0.4);
+  transition:
+    transform 0.14s ease,
+    box-shadow 0.14s ease,
+    border-color 0.14s ease,
+    background-color 0.14s ease;
+}
+
+/* A seat whose occupant is out, waiting, or whose chit has not been dealt. */
+.seat-quiet {
+  background-color: #e6d9c2;
+  border-color: rgba(41, 42, 39, 0.12);
+  color: var(--color-ink-muted);
+  box-shadow: none;
+}
+
+/* Seat states. A translucent utility background would replace the seat's own paper
+   and let the dark cloth read through, so each tint is mixed into the paper and stays
+   opaque. Order matters: these come after .seat and are overridden by utilities. */
+.seat-turn {
+  background-color: color-mix(in oklab, var(--color-gold-500) 17%, var(--color-parchment));
+}
+.seat-picked {
+  background-color: var(--color-gold-200);
+}
+.seat-search {
+  background-color: color-mix(in oklab, var(--color-burgundy-500) 16%, var(--color-parchment));
+}
+.seat-found {
+  background-color: color-mix(in oklab, var(--color-forest-500) 14%, var(--color-parchment));
+}
+.seat-raja {
+  background-color: color-mix(in oklab, var(--color-gold-500) 22%, var(--color-parchment));
+}
+
+/* The back of a card that has not been turned yet. */
+.seat-hidden {
+  background-color: #1c3b30;
+  background-image:
+    repeating-linear-gradient(45deg, rgba(193, 154, 85, 0.11) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(-45deg, rgba(193, 154, 85, 0.11) 0 1px, transparent 1px 6px);
+  color: var(--color-gold-200);
+  border-color: rgba(193, 154, 85, 0.34);
+}
+
+/* Tallies, tags and status pills drawn on paper. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 100%;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.375rem;
+  border: 1px solid rgba(41, 42, 39, 0.15);
+  background-color: rgba(41, 42, 39, 0.05);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--color-ink-soft);
+}
+
+.chip-felt {
+  border-color: rgba(193, 154, 85, 0.32);
+  background-color: rgba(193, 154, 85, 0.13);
+  color: var(--color-gold-200);
+}
+
+/* Section labels — the single most repeated string in the old markup. */
+.kicker,
+.kicker-felt {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.kicker {
+  color: var(--color-gold-700);
+}
+
+.kicker-felt {
+  color: var(--color-gold-300);
+}
+
+.rule {
+  border: 0;
+  border-top: 1px solid var(--hair-ink);
+}
+
+.rule-felt {
+  border: 0;
+  border-top: 1px solid rgba(193, 154, 85, 0.24);
+}
+
+/* Text inputs, on paper: 44px to hit, 16px so iOS never zooms to focus. */
+.field {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.5rem;
+  background-color: #fbf7ef;
+  border: 1px solid rgba(41, 42, 39, 0.24);
+  color: var(--color-ink);
+  font-size: 1rem;
+  transition:
+    border-color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.field::placeholder {
+  color: rgba(117, 119, 111, 0.9);
+}
+
+.field:focus {
+  outline: none;
+  border-color: var(--color-gold-600);
+  box-shadow: 0 0 0 2px rgba(193, 154, 85, 0.3);
+}
+
+/* ------------------------------------------------------------------ buttons */
+
 /* Full-width game actions (summon, question, identify, accuse, next round).
    48px keeps the thumb target comfortable on a phone and lets a two-line label
    such as "Identify X as the Kallan!" stay inside the button. */
 .btn-action {
   width: 100%;
   min-height: 3rem;
-  border-radius: 0.75rem;
+  border-radius: 0.625rem;
   padding: 0.6rem 0.85rem;
   display: flex;
   align-items: center;
@@ -165,27 +662,14 @@
   gap: 0.5rem;
   text-align: center;
   line-height: 1.25;
-  font-weight: 800;
-  font-size: 0.84rem;
-}
-
-@media (min-width: 640px) {
-  .btn-action {
-    font-size: 0.875rem;
-  }
+  font-weight: 700;
+  font-size: clamp(0.84rem, 0.8rem + 0.3vw, 0.9rem);
 }
 
 /* Primary call-to-action (start AI match, play again): one step louder. */
 .btn-action-lg {
   min-height: 3.25rem;
-  font-size: 0.95rem;
-  font-weight: 800;
-}
-
-@media (min-width: 640px) {
-  .btn-action-lg {
-    font-size: 1rem;
-  }
+  font-size: 0.97rem;
 }
 
 /* Secondary text button (peek toggles, leave voice) sized for touch. */
@@ -197,30 +681,167 @@
   gap: 0.4rem;
 }
 
-/* Kerala Kasavu gold woven border motif */
+/* Segmented options (round counts, swap counts, timer presets). One class for the
+   whole family of "pick a number" button rows, selected state carried by the
+   aria-pressed the markup already sets. */
+.btn-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.4rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(41, 42, 39, 0.17);
+  background-color: #fbf7ef;
+  color: var(--color-ink-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.btn-choice:hover:not(:disabled) {
+  border-color: rgba(133, 98, 48, 0.5);
+  background-color: var(--color-parchment-2);
+}
+
+.btn-choice[aria-pressed='true'] {
+  background-color: rgba(193, 154, 85, 0.24);
+  border-color: rgba(133, 98, 48, 0.65);
+  color: var(--color-gold-800);
+  box-shadow: inset 0 1px 2px rgba(10, 23, 18, 0.12);
+}
+
+.btn-choice:disabled {
+  opacity: 0.55;
+}
+
+/* The same row when it sits on cloth instead of paper. */
+.btn-choice-felt {
+  border-color: rgba(193, 154, 85, 0.3);
+  background-color: rgba(10, 23, 18, 0.55);
+  color: var(--color-ivory-200);
+}
+
+.btn-choice-felt:hover:not(:disabled) {
+  border-color: rgba(193, 154, 85, 0.6);
+  background-color: rgba(193, 154, 85, 0.12);
+}
+
+.btn-choice-felt[aria-pressed='true'] {
+  background-color: rgba(193, 154, 85, 0.26);
+  border-color: rgba(193, 154, 85, 0.75);
+  color: var(--color-gold-100);
+  box-shadow: inset 0 1px 0 rgba(244, 235, 221, 0.14);
+}
+
+/* On cloth: an outline that only fills when it is offered. */
+.btn-ghost-felt {
+  border: 1px solid rgba(193, 154, 85, 0.34);
+  background-color: transparent;
+  color: var(--color-ivory-100);
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.btn-ghost-felt:hover:not(:disabled) {
+  background-color: rgba(193, 154, 85, 0.13);
+  border-color: rgba(193, 154, 85, 0.6);
+}
+
+/* On paper: the secondary action inside a panel. */
+.btn-paper {
+  border: 1px solid rgba(41, 42, 39, 0.22);
+  background-color: #fbf7ef;
+  color: var(--color-ink-soft);
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.btn-paper:hover:not(:disabled) {
+  background-color: var(--color-ivory-200);
+  border-color: var(--color-gold-600);
+}
+
+/* Gold is the only filled button in the game: brass on cloth, ink on brass. */
+.btn-gold {
+  background-color: var(--color-gold-500);
+  color: #211813;
+  border: 1px solid var(--color-gold-600);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.5);
+  transition:
+    background-color 0.14s ease,
+    transform 0.08s ease;
+}
+
+.btn-gold:hover:not(:disabled) {
+  background-color: var(--color-gold-400);
+}
+
+.btn-gold:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-danger {
+  background-color: var(--color-burgundy-600);
+  color: var(--color-ivory-100);
+  border: 1px solid var(--color-burgundy-700);
+  transition: background-color 0.14s ease;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background-color: var(--color-burgundy-500);
+}
+
+button:disabled,
+[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+/* ------------------------------------------------------ Kerala kasavu trim */
+
+/* The name the markup already uses everywhere — now the gold hairline alone, so
+   it can trim a surface without also painting it navy. */
 .kasavu-border {
-  position: relative;
-  border: 1px solid rgba(245, 197, 66, 0.35);
-  box-shadow:
-    0 12px 40px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 226, 138, 0.14);
+  border: 1px solid var(--hair);
 }
 
 .kasavu-stripe {
   background-image: repeating-linear-gradient(
     90deg,
-    rgba(245, 197, 66, 0.75) 0px,
-    rgba(245, 197, 66, 0.75) 14px,
-    rgba(255, 243, 196, 0.3) 14px,
-    rgba(255, 243, 196, 0.3) 18px,
-    rgba(212, 160, 23, 0.85) 18px,
-    rgba(212, 160, 23, 0.85) 26px,
+    rgba(193, 154, 85, 0.9) 0px,
+    rgba(193, 154, 85, 0.9) 14px,
+    rgba(250, 244, 232, 0.4) 14px,
+    rgba(250, 244, 232, 0.4) 18px,
+    rgba(133, 98, 48, 0.95) 18px,
+    rgba(133, 98, 48, 0.95) 26px,
     transparent 26px,
     transparent 34px
   );
 }
 
-/* 3D Card Flip */
+/* The wood the cloth is stretched over: a thin rail along the frame, so the
+   room reads as a table rather than a page with a dark background. */
+.wood-rail {
+  background-color: #4a3529;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 236, 205, 0.05) 0 2px,
+      rgba(0, 0, 0, 0.15) 2px 5px,
+      rgba(255, 236, 205, 0.02) 5px 9px
+    ),
+    linear-gradient(180deg, #79583f 0%, #4a3529 100%);
+}
+
+/* ------------------------------------------------------------- 3D flip */
+
 .perspective-1000 {
   perspective: 1100px;
 }
@@ -238,31 +859,37 @@
   transform: rotateY(180deg);
 }
 
+}
+
+/* ------------------------------------------------------------ animations */
+
 @keyframes floatSlow {
-  0%, 100% {
+  0%,
+  100% {
     transform: translateY(0px);
   }
   50% {
-    transform: translateY(-6px);
+    transform: translateY(-5px);
   }
 }
 
 @keyframes pulseGold {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(245, 197, 66, 0.4);
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(193, 154, 85, 0.45);
   }
   50% {
-    box-shadow: 0 0 0 10px rgba(245, 197, 66, 0);
+    box-shadow: 0 0 0 8px rgba(193, 154, 85, 0);
   }
 }
 
 @keyframes revealPop {
   0% {
-    transform: scale(0.85);
+    transform: scale(0.88);
     opacity: 0;
   }
   65% {
-    transform: scale(1.04);
+    transform: scale(1.03);
     opacity: 1;
   }
   100% {
@@ -303,6 +930,82 @@
 
 .animate-reveal-pop {
   animation: revealPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Scratch-to-reveal: the foil peels, the chit turns over, one gold burst fires.
+   Perspective is inline in each transform because the card clips its own
+   contents, and a wrapper `perspective` would be lost at the edge. */
+@keyframes foilLift {
+  0% {
+    transform: perspective(700px) rotateX(0deg) translateY(0) scale(1);
+    opacity: 1;
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    transform: perspective(700px) rotateX(-64deg) translateY(-16%) scale(1.05);
+    opacity: 0;
+  }
+}
+
+@keyframes chitFlip {
+  0% {
+    transform: perspective(900px) rotateY(-86deg) scale(0.92);
+    opacity: 0;
+  }
+  55% {
+    transform: perspective(900px) rotateY(9deg) scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: perspective(900px) rotateY(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes revealBurst {
+  0% {
+    transform: scale(0.35) rotate(0deg);
+    opacity: 0.95;
+  }
+  70% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(1.6) rotate(28deg);
+    opacity: 0;
+  }
+}
+
+@keyframes revealRing {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+.animate-foil-lift {
+  transform-origin: 50% 0%;
+  animation: foilLift 0.52s cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+
+.animate-chit-flip {
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+  animation: chitFlip 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-reveal-burst {
+  animation: revealBurst 0.72s ease-out forwards;
+}
+
+.animate-reveal-ring {
+  animation: revealRing 0.6s ease-out forwards;
 }
 
 .animate-menu-in {
@@ -349,20 +1052,20 @@
   animation: fxFade 2.6s ease-out forwards;
 }
 
-/* Final-seconds countdown alarm on the phase timer pill */
+/* Final-seconds alarm on the phase timer pill — burgundy, not neon red. */
 @keyframes timerAlarm {
   0%,
   100% {
     transform: scale(1);
-    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0);
+    box-shadow: 0 0 0 0 rgba(112, 47, 56, 0);
   }
   25% {
-    transform: scale(1.07) rotate(-1.5deg);
-    box-shadow: 0 0 18px 2px rgba(244, 63, 94, 0.55);
+    transform: scale(1.06) rotate(-1.2deg);
+    box-shadow: 0 0 14px 1px rgba(112, 47, 56, 0.5);
   }
   75% {
-    transform: scale(1.07) rotate(1.5deg);
-    box-shadow: 0 0 18px 2px rgba(244, 63, 94, 0.55);
+    transform: scale(1.06) rotate(1.2deg);
+    box-shadow: 0 0 14px 1px rgba(112, 47, 56, 0.5);
   }
 }
 
@@ -374,15 +1077,15 @@
 @keyframes voiceSpeaking {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55);
+    box-shadow: 0 0 0 0 rgba(208, 172, 106, 0.5);
   }
   50% {
-    box-shadow: 0 0 0 7px rgba(52, 211, 153, 0);
+    box-shadow: 0 0 0 6px rgba(208, 172, 106, 0);
   }
 }
 
 .animate-voice-speaking {
-  border-radius: 1rem;
+  border-radius: 0.625rem;
   animation: voiceSpeaking 1s ease-out infinite;
 }
 
@@ -399,36 +1102,88 @@
    Both are driven by a server event, so every screen animates the same beat. */
 @keyframes searchPulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(251, 113, 133, 0.7);
+    box-shadow: 0 0 0 0 rgba(160, 100, 109, 0.7);
   }
   100% {
-    box-shadow: 0 0 0 12px rgba(251, 113, 133, 0);
+    box-shadow: 0 0 0 12px rgba(160, 100, 109, 0);
   }
 }
 
 @keyframes swapSlide {
   0% {
     transform: translateX(-14%) rotate(-3deg) scale(0.94);
-    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0);
+    box-shadow: 0 0 0 0 rgba(193, 154, 85, 0);
   }
   40% {
     transform: translateX(10%) rotate(2deg) scale(1.04);
-    box-shadow: 0 0 0 6px rgba(34, 211, 238, 0.45);
+    box-shadow: 0 0 0 6px rgba(193, 154, 85, 0.4);
   }
   100% {
     transform: translateX(0) rotate(0) scale(1);
-    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0);
+    box-shadow: 0 0 0 0 rgba(193, 154, 85, 0);
   }
 }
 
 @keyframes foundGlow {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0);
+    box-shadow: 0 0 0 0 rgba(85, 128, 105, 0);
   }
   50% {
-    box-shadow: 0 0 22px 3px rgba(52, 211, 153, 0.5);
+    box-shadow: 0 0 18px 2px rgba(85, 128, 105, 0.45);
   }
+}
+
+/* It is somebody's turn. A slow gold edge on the chooser's seat says so without
+   a glowing outline fighting the paper texture. */
+@keyframes turnGlow {
+  0%,
+  100% {
+    box-shadow:
+      0 1px 2px rgba(10, 23, 18, 0.4),
+      0 0 0 0 rgba(193, 154, 85, 0.5);
+  }
+  50% {
+    box-shadow:
+      0 1px 2px rgba(10, 23, 18, 0.4),
+      0 0 0 5px rgba(193, 154, 85, 0.24);
+  }
+}
+
+.animate-turn-glow {
+  animation: turnGlow 2.2s ease-in-out infinite;
+}
+
+/* A bot working something out: the seat rocks a hair, and its dots stagger. */
+@keyframes thinking {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(-0.5deg);
+  }
+}
+
+@keyframes dotPulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+.animate-thinking {
+  animation: thinking 1.7s ease-in-out infinite;
+}
+
+.animate-dot-pulse {
+  animation: dotPulse 1.2s ease-in-out infinite;
 }
 
 .animate-search-pulse {
@@ -448,6 +1203,7 @@
 input[type='range'] {
   height: 2rem;
   cursor: pointer;
+  accent-color: var(--color-gold-600);
 }
 
 input[type='range']::-webkit-slider-thumb {
@@ -461,14 +1217,14 @@ input[type='range']::-webkit-slider-thumb {
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.6);
+  background: rgba(15, 32, 26, 0.7);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(245, 197, 66, 0.32);
+  background: rgba(193, 154, 85, 0.34);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(245, 197, 66, 0.55);
+  background: rgba(208, 172, 106, 0.6);
 }
 
 /* Landscape phones (e.g. 844x390) have almost no vertical room: reclaim it by

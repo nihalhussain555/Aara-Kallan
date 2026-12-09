@@ -4,11 +4,12 @@ import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react'
 export default function ToastNotification({ toast, onDismiss }) {
   if (!toast) return null;
 
+  // Notices are slipped laid on the cloth, so they are cloth-dark with one coloured edge.
   const styles = {
-    error: 'bg-rose-950/95 border-rose-500/50 text-rose-100',
-    success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100',
-    warning: 'bg-amber-950/95 border-amber-400/60 text-amber-100',
-    info: 'bg-slate-900/95 border-amber-400/50 text-amber-100',
+    error: 'bg-burgundy-900/95 border-burgundy-500/65 text-burgundy-100',
+    success: 'bg-forest-900/95 border-forest-500/60 text-forest-100',
+    warning: 'bg-gold-900/95 border-gold-600/65 text-gold-100',
+    info: 'border-gold-600/45 text-ivory-100',
   };
 
   const iconMap = {
@@ -21,7 +22,7 @@ export default function ToastNotification({ toast, onDismiss }) {
   return (
     <div className="fixed inset-x-0 bottom-0 z-[60] mx-auto w-full max-w-sm px-3 pb-[calc(0.9rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:right-5 sm:bottom-5 sm:px-0 sm:pb-0">
       <div
-        className={`flex items-start gap-3 p-3.5 rounded-xl border shadow-2xl backdrop-blur-md animate-reveal-pop ${
+        className={`panel-felt flex items-start gap-3 p-3.5 rounded-lg shadow-lift animate-reveal-pop ${
           styles[toast.type] || styles.info
         }`}
       >
@@ -30,7 +31,7 @@ export default function ToastNotification({ toast, onDismiss }) {
         <button
           type="button"
           onClick={onDismiss}
-          className="text-white/60 hover:text-white cursor-pointer"
+          className="text-ivory-300/70 hover:text-ivory-50 cursor-pointer shrink-0"
           aria-label="Dismiss notification"
         >
           <X className="w-4 h-4" />

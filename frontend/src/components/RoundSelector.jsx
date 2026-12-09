@@ -90,8 +90,8 @@ export default function RoundSelector({
     <div className="space-y-2">
       {label && (
         <div className="flex items-center justify-between">
-          <label className="block text-xs text-slate-400">{label}</label>
-          <span className="text-[11px] font-semibold text-amber-300">
+          <label className="kicker">{label}</label>
+          <span className="text-[11px] font-bold text-gold-800 tnum">
             {value} {value === 1 ? 'Round' : 'Rounds'}
           </span>
         </div>
@@ -108,13 +108,7 @@ export default function RoundSelector({
               disabled={disabled}
               onClick={() => handlePresetClick(preset)}
               aria-pressed={active}
-              className={`min-h-[40px] py-2 px-1 rounded-xl border text-xs font-bold transition ${
-                disabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
-              } ${
-                active
-                  ? 'bg-amber-400/20 border-amber-400 text-amber-200'
-                  : 'bg-slate-950 border-white/15 text-slate-300 hover:border-white/30'
-              }`}
+              className="btn-choice"
             >
               {preset}
             </button>
@@ -126,13 +120,7 @@ export default function RoundSelector({
           disabled={disabled}
           onClick={handleCustomClick}
           aria-pressed={customMode}
-          className={`min-h-[40px] py-2 px-1 rounded-xl border text-xs font-bold transition ${
-            disabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
-          } ${
-            customMode
-              ? 'bg-amber-400/20 border-amber-400 text-amber-200'
-              : 'bg-slate-950 border-white/15 text-slate-300 hover:border-white/30'
-          }`}
+          className="btn-choice"
         >
           Custom
         </button>
@@ -153,23 +141,23 @@ export default function RoundSelector({
               onKeyDown={handleKeyDown}
               placeholder={`${MIN_ROUNDS}-${MAX_ROUNDS}`}
               aria-label="Custom number of rounds"
-              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400 disabled:opacity-70"
+              className="field min-h-[44px]"
             />
             {requireExplicitApply && !disabled && (
               <button
                 type="button"
                 onClick={commitCustomValue}
                 disabled={Boolean(error)}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-200 text-xs font-bold hover:bg-amber-400/30 disabled:opacity-45 transition shrink-0 cursor-pointer"
+                className="btn-gold min-h-[44px] px-3.5 rounded-lg text-xs shrink-0"
               >
                 Apply
               </button>
             )}
           </div>
           {error ? (
-            <p className="text-[11px] text-rose-300 font-medium">{error}</p>
+            <p className="text-[11px] text-burgundy-700 font-semibold">{error}</p>
           ) : (
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-ink-muted">
               Enter between {MIN_ROUNDS} and {MAX_ROUNDS} rounds.
             </p>
           )}

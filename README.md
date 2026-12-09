@@ -26,7 +26,7 @@ Aara Kallan is a real-time multiplayer and AI-powered browser adaptation of the 
   - The role is never in the DOM before the threshold is reached, and only the *opened* flag is broadcast — the secret itself stays server-side. A `role_reveal` event validates the player and their assigned role.
   - The deal phase holds until every chit is open (with one bounded grace for an AFK player), so nobody enters the Durbar knowing only half the table. Reveal percentage, per-player state across refresh, and AI auto-reveal are all handled.
   - A **Chit Scratch** countdown (8–30s) is in the phase timer settings, and the mute control in the header silences the scratch rasp.
-  - The open threshold (60 % of the foil) is a single constant: `SCRATCH_REVEAL_AT` in `frontend/src/utils/constants.js`.
+  - The open threshold is **exactly 50 % of the foil's surface area** — the chit flips itself open the instant coverage crosses it, so the player never has to clear the rest. It is a single constant: `SCRATCH_REVEAL_AT` in `frontend/src/utils/constants.js`.
 - **Resilience & Anti-Cheat:**
   - Guest play with zero mandatory login.
   - Per-tab `sessionStorage` reconnection tokens (`reconnect` Socket.IO event) for seamless refresh/disconnect recovery.

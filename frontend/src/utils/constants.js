@@ -92,10 +92,11 @@ export const ROLE_POINTS_PRESETS = {
 };
 
 /**
- * How much of the foil has to be ground away before a chit springs open (0–1).
- * Purely a feel parameter: the server only ever learns that the card was opened.
+ * How much of the foil has to be ground away before a chit springs open (0–1), measured as
+ * scratchable *surface area* rather than stroke length or pointer distance. Purely a feel
+ * parameter: the server only ever learns that the card was opened.
  */
-export const SCRATCH_REVEAL_AT = 0.6;
+export const SCRATCH_REVEAL_AT = 0.5;
 
 export const DEFAULT_PHASE_TIMERS = Object.fromEntries(
   Object.entries(PHASE_TIMER_LIMITS).map(([k, v]) => [k, v.default])
@@ -111,16 +112,23 @@ export const PHASE_LABELS = {
   GAME_OVER: 'Match Complete',
 };
 
+/**
+ * Per-rank styling for the deck. Every chit is the same ivory paper: a rank is
+ * told apart by the ink it is printed in, not by a coloured background. So
+ * `gradient` is a paper wash carrying the hue, `border`/`badge` are the inked
+ * trim, and `accent` is the hex handed to the SVG seals and the scratch coating.
+ * The six ranks are spread across the six palette colours, one each.
+ */
 export const ROLE_UI = {
   RAJA: {
     id: ROLES.RAJA,
     name: 'Raja',
     malayalam: 'രാജാവ്',
     subtitle: 'Sovereign King',
-    gradient: 'from-amber-500/25 via-yellow-600/15 to-slate-900',
-    border: 'border-amber-400/60',
-    badge: 'bg-amber-400/20 text-amber-300 border-amber-400/40',
-    accent: '#f5c542',
+    gradient: 'from-gold-100 via-parchment to-parchment-2',
+    border: 'border-gold-600/55',
+    badge: 'bg-gold-500/15 text-gold-800 border-gold-600/45',
+    accent: '#a67f3f',
     defaultPoints: DEFAULT_ROLE_POINTS.RAJA,
     rewardKind: 'find',
     foundRole: ROLES.RANI,
@@ -133,10 +141,10 @@ export const ROLE_UI = {
     malayalam: 'റാണി',
     title: 'Queen of the Court',
     subtitle: 'Queen of the Court',
-    gradient: 'from-pink-500/25 via-fuchsia-800/15 to-slate-900',
-    border: 'border-pink-400/60',
-    badge: 'bg-pink-400/20 text-pink-200 border-pink-400/40',
-    accent: '#f472b6',
+    gradient: 'from-burgundy-100 via-parchment to-parchment-2',
+    border: 'border-burgundy-500/55',
+    badge: 'bg-burgundy-600/12 text-burgundy-700 border-burgundy-500/40',
+    accent: '#702f38',
     defaultPoints: DEFAULT_ROLE_POINTS.RANI,
     rewardKind: 'find',
     foundRole: ROLES.MANTRI,
@@ -148,10 +156,10 @@ export const ROLE_UI = {
     name: 'Mantri',
     malayalam: 'മന്ത്രി',
     subtitle: 'Royal Minister',
-    gradient: 'from-indigo-500/25 via-blue-700/15 to-slate-900',
-    border: 'border-indigo-400/60',
-    badge: 'bg-indigo-400/20 text-indigo-300 border-indigo-400/40',
-    accent: '#818cf8',
+    gradient: 'from-indigo-50 via-parchment to-parchment-2',
+    border: 'border-indigo-400/55',
+    badge: 'bg-indigo-500/12 text-indigo-700 border-indigo-400/40',
+    accent: '#40465e',
     defaultPoints: DEFAULT_ROLE_POINTS.MANTRI,
     rewardKind: 'find',
     foundRole: ROLES.POLICE,
@@ -163,10 +171,10 @@ export const ROLE_UI = {
     name: 'Police',
     malayalam: 'പോലീസ്',
     subtitle: 'Royal Investigator',
-    gradient: 'from-cyan-500/25 via-teal-700/15 to-slate-900',
-    border: 'border-cyan-400/60',
-    badge: 'bg-cyan-400/20 text-cyan-300 border-cyan-400/40',
-    accent: '#22d3ee',
+    gradient: 'from-cyan-50 via-parchment to-parchment-2',
+    border: 'border-cyan-500/55',
+    badge: 'bg-cyan-500/12 text-cyan-700 border-cyan-500/40',
+    accent: '#2a444b',
     defaultPoints: DEFAULT_ROLE_POINTS.POLICE,
     rewardKind: 'find',
     foundRole: ROLES.KALLAN,
@@ -178,10 +186,10 @@ export const ROLE_UI = {
     name: 'Kallan',
     malayalam: 'കള്ളൻ',
     subtitle: 'Phantom Thief',
-    gradient: 'from-rose-600/30 via-red-900/20 to-slate-950',
-    border: 'border-rose-500/60',
-    badge: 'bg-rose-500/20 text-rose-300 border-rose-400/40',
-    accent: '#fb7185',
+    gradient: 'from-charcoal-100 via-parchment to-parchment-2',
+    border: 'border-charcoal-500/60',
+    badge: 'bg-charcoal-600/12 text-charcoal-700 border-charcoal-500/40',
+    accent: '#292a27',
     defaultPoints: DEFAULT_ROLE_POINTS.KALLAN,
     rewardKind: 'escape',
     description:
@@ -192,10 +200,10 @@ export const ROLE_UI = {
     name: 'Praja',
     malayalam: 'പ്രജ',
     subtitle: 'Loyal Citizen',
-    gradient: 'from-emerald-500/25 via-emerald-800/15 to-slate-900',
-    border: 'border-emerald-400/50',
-    badge: 'bg-emerald-400/20 text-emerald-300 border-emerald-400/40',
-    accent: '#34d399',
+    gradient: 'from-forest-100 via-parchment to-parchment-2',
+    border: 'border-forest-500/50',
+    badge: 'bg-forest-500/12 text-forest-700 border-forest-500/40',
+    accent: '#2f5c48',
     defaultPoints: DEFAULT_ROLE_POINTS.PRAJA,
     rewardKind: 'none',
     description:
@@ -222,34 +230,34 @@ export const RESERVED_ROLE_NAMES = new Set([
  */
 const CUSTOM_ROLE_SKINS = [
   {
-    gradient: 'from-violet-600/30 via-purple-900/20 to-slate-950',
-    border: 'border-violet-400/60',
-    badge: 'bg-violet-500/20 text-violet-200 border-violet-400/40',
-    accent: '#a78bfa',
+    gradient: 'from-brown-100 via-parchment to-parchment-2',
+    border: 'border-brown-500/55',
+    badge: 'bg-brown-500/12 text-brown-700 border-brown-500/40',
+    accent: '#79583f',
   },
   {
-    gradient: 'from-fuchsia-600/25 via-pink-900/20 to-slate-950',
-    border: 'border-fuchsia-400/60',
-    badge: 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/40',
-    accent: '#e879f9',
+    gradient: 'from-violet-50 via-parchment to-parchment-2',
+    border: 'border-violet-400/55',
+    badge: 'bg-violet-500/12 text-violet-700 border-violet-400/40',
+    accent: '#57414c',
   },
   {
-    gradient: 'from-orange-500/25 via-amber-800/20 to-slate-950',
-    border: 'border-orange-400/60',
-    badge: 'bg-orange-500/20 text-orange-200 border-orange-400/40',
-    accent: '#fb923c',
+    gradient: 'from-lime-100 via-parchment to-parchment-2',
+    border: 'border-lime-500/55',
+    badge: 'bg-lime-500/14 text-lime-600 border-lime-500/40',
+    accent: '#5d6740',
   },
   {
-    gradient: 'from-sky-500/25 via-blue-900/20 to-slate-950',
-    border: 'border-sky-400/60',
-    badge: 'bg-sky-500/20 text-sky-200 border-sky-400/40',
-    accent: '#38bdf8',
+    gradient: 'from-sky-50 via-parchment to-parchment-2',
+    border: 'border-sky-500/55',
+    badge: 'bg-sky-500/12 text-sky-700 border-sky-500/40',
+    accent: '#38505f',
   },
   {
-    gradient: 'from-lime-500/25 via-green-900/20 to-slate-950',
-    border: 'border-lime-400/60',
-    badge: 'bg-lime-500/20 text-lime-200 border-lime-400/40',
-    accent: '#a3e635',
+    gradient: 'from-orange-50 via-parchment to-parchment-2',
+    border: 'border-orange-400/55',
+    badge: 'bg-orange-400/14 text-orange-600 border-orange-400/40',
+    accent: '#866345',
   },
 ];
 
@@ -303,14 +311,14 @@ export function roleUiFor(roleId, customRoles = [], rolePoints = null) {
 }
 
 export const AVATAR_OPTIONS = [
-  { id: 'crown', label: 'Crown', bg: 'from-amber-500/30 to-yellow-700/30', ring: 'ring-amber-400/50' },
-  { id: 'tiger', label: 'Royal Tiger', bg: 'from-orange-500/30 to-amber-800/30', ring: 'ring-orange-400/50' },
-  { id: 'peacock', label: 'Peacock', bg: 'from-cyan-500/30 to-blue-800/30', ring: 'ring-cyan-400/50' },
-  { id: 'elephant', label: 'Tusker', bg: 'from-purple-500/30 to-indigo-900/30', ring: 'ring-purple-400/50' },
-  { id: 'lotus', label: 'Lotus', bg: 'from-pink-500/30 to-rose-800/30', ring: 'ring-pink-400/50' },
-  { id: 'lamp', label: 'Nilavilakku', bg: 'from-yellow-400/30 to-orange-700/30', ring: 'ring-yellow-400/50' },
-  { id: 'boat', label: 'Vallam', bg: 'from-teal-500/30 to-emerald-800/30', ring: 'ring-teal-500/30' },
-  { id: 'mask', label: 'Theyyam', bg: 'from-red-500/30 to-rose-900/30', ring: 'ring-red-500/30' },
-  { id: 'gem', label: 'Navaratna', bg: 'from-sky-500/30 to-indigo-800/30', ring: 'ring-sky-500/50' },
-  { id: 'shield', label: 'Vajra', bg: 'from-slate-400/30 to-slate-700/30', ring: 'ring-slate-300/50' },
+  { id: 'crown', label: 'Crown', bg: 'from-gold-100 to-gold-200', ring: 'ring-gold-600/45', ink: '#856230' },
+  { id: 'tiger', label: 'Royal Tiger', bg: 'from-brown-100 to-brown-200', ring: 'ring-brown-500/45', ink: '#624635' },
+  { id: 'peacock', label: 'Peacock', bg: 'from-teal-50 to-teal-200', ring: 'ring-teal-500/40', ink: '#2a444b' },
+  { id: 'elephant', label: 'Tusker', bg: 'from-violet-50 to-violet-200', ring: 'ring-violet-400/40', ink: '#57414c' },
+  { id: 'lotus', label: 'Lotus', bg: 'from-burgundy-100 to-burgundy-200', ring: 'ring-burgundy-400/40', ink: '#702f38' },
+  { id: 'lamp', label: 'Nilavilakku', bg: 'from-amber-50 to-amber-200', ring: 'ring-amber-500/45', ink: '#a67f3f' },
+  { id: 'boat', label: 'Vallam', bg: 'from-emerald-50 to-emerald-200', ring: 'ring-emerald-500/40', ink: '#24463a' },
+  { id: 'mask', label: 'Theyyam', bg: 'from-orange-50 to-orange-200', ring: 'ring-orange-500/40', ink: '#866345' },
+  { id: 'gem', label: 'Navaratna', bg: 'from-sky-50 to-sky-200', ring: 'ring-sky-500/40', ink: '#38505f' },
+  { id: 'shield', label: 'Vajra', bg: 'from-charcoal-100 to-charcoal-200', ring: 'ring-charcoal-400/45', ink: '#292a27' },
 ];
