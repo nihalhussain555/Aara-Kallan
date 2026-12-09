@@ -208,6 +208,14 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                   </div>
                   {/* Full-width so the four counters pair up instead of stacking one per line. */}
                   <div className="mt-2 flex flex-wrap gap-x-2.5 xs:gap-x-3 gap-y-0.5 text-[11px] xs:text-xs text-slate-400 min-w-0">
+                    <span className="text-amber-200/90 font-semibold">
+                      Discovery: {entry.stats?.discoveryPoints || 0} pts
+                    </span>
+                    {Boolean(entry.stats?.prizePoints) && (
+                      <span className="text-emerald-300/90 font-semibold">
+                        Thief prize: {entry.stats.prizePoints} pts
+                      </span>
+                    )}
                     <span>Raja: {entry.stats?.timesRaja || 0}</span>
                     <span>Rani: {entry.stats?.timesRani || 0}</span>
                     <span>Police: {entry.stats?.timesPolice || 0}</span>

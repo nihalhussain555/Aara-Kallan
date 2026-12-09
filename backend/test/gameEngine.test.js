@@ -691,10 +691,10 @@ test('computeStandings aggregates every round once, and reports ties', () => {
       caught: false,
       discovery: { steps: [{ chooserId: players[1].id, correct: true }], sequence: [ROLES.RAJA] },
       scores: {
-        [players[0].id]: { role: ROLES.KALLAN, totalPoints: 800 },
-        [players[1].id]: { role: ROLES.RAJA, totalPoints: 1000 },
-        [players[2].id]: { role: ROLES.RANI, totalPoints: 0 },
-        [players[3].id]: { role: ROLES.POLICE, totalPoints: 0 },
+        [players[0].id]: { role: ROLES.KALLAN, totalPoints: 800, basePoints: 0, bonusPoints: 800 },
+        [players[1].id]: { role: ROLES.RAJA, totalPoints: 1000, basePoints: 1000, bonusPoints: 0 },
+        [players[2].id]: { role: ROLES.RANI, totalPoints: 0, basePoints: 0, bonusPoints: 0 },
+        [players[3].id]: { role: ROLES.POLICE, totalPoints: 0, basePoints: 0, bonusPoints: 0 },
       },
     },
     {
@@ -703,10 +703,10 @@ test('computeStandings aggregates every round once, and reports ties', () => {
       caught: true,
       discovery: { steps: [{ chooserId: players[1].id, correct: false }], sequence: [ROLES.RAJA] },
       scores: {
-        [players[0].id]: { role: ROLES.RAJA, totalPoints: 1000 },
-        [players[1].id]: { role: ROLES.RANI, totalPoints: 800 },
-        [players[2].id]: { role: ROLES.KALLAN, totalPoints: 0 },
-        [players[3].id]: { role: ROLES.POLICE, totalPoints: 0 },
+        [players[0].id]: { role: ROLES.RAJA, totalPoints: 1000, basePoints: 1000, bonusPoints: 0 },
+        [players[1].id]: { role: ROLES.RANI, totalPoints: 800, basePoints: 800, bonusPoints: 0 },
+        [players[2].id]: { role: ROLES.KALLAN, totalPoints: 0, basePoints: 0, bonusPoints: 0 },
+        [players[3].id]: { role: ROLES.POLICE, totalPoints: 0, basePoints: 0, bonusPoints: 0 },
       },
     },
   ];
@@ -714,6 +714,16 @@ test('computeStandings aggregates every round once, and reports ties', () => {
   const byId = Object.fromEntries(standings.map((row) => [row.playerId, row]));
   assert.equal(byId[players[0].id].totalScore, 1800);
   assert.equal(byId[players[1].id].totalScore, 1800, 'the escaping Kallan ties the Raja');
+  // The leaderboard splits what the hunt paid from the thief's prize, even when both tie a total.
+  assert.equal(byId[players[0].id].stats.discoveryPoints, 1000);
+  assert.equal(byId[players[0].id].stats.prizePoints, 800);
+  assert.equal(byId[players[1].id].stats.discoveryPoints, 1800);
+  assert.equal(byId[players[1].id].stats.prizePoints, 0);
+  assert.equal(
+    byId[players[0].id].stats.discoveryPoints + byId[players[0].id].stats.prizePoints,
+    byId[players[0].id].totalScore,
+    'the split always adds back up to the total'
+  );
   assert.equal(byId[players[2].id].totalScore, 0);
   assert.equal(standings[0].totalScore, 1800, 'standings sort highest first');
   assert.equal(standings[3].totalScore, 0);

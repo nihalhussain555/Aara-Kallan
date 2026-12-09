@@ -1450,6 +1450,13 @@ test('a full AI room deals, hunts and settles itself without a human touching it
         entry.ledger.reduce((sum, e) => sum + e.amount, 0),
         'every point in the scoreboard came from the ledger'
       );
+      for (const s of Object.values(entry.scores)) {
+        assert.equal(
+          (s.basePoints ?? 0) + (s.bonusPoints ?? 0),
+          s.totalPoints,
+          'a rank-hunt award and a thief prize together make the round total'
+        );
+      }
       assert.equal(entry.discovery.sequence[0], ROLES.RAJA);
       assert.equal(entry.discovery.sequence[entry.discovery.sequence.length - 1], ROLES.KALLAN);
       assert.equal(
@@ -1462,6 +1469,20 @@ test('a full AI room deals, hunts and settles itself without a human touching it
     assert.equal(over.players.every((p) => typeof p.score === 'number'), true);
     assert.equal(over.gameWinner.totalScore, over.standings[0].totalScore);
     assert.equal(over.standings[0].totalScore >= over.standings[5].totalScore, true);
+    // Bots are scored on the same ledger as humans and stand in the same leaderboard.
+    const botRows = over.standings.filter((row) => row.isBot);
+    assert.equal(botRows.length, 5, 'every AI seat is on the final leaderboard');
+    for (const row of over.standings) {
+      assert.equal(
+        row.stats.discoveryPoints + row.stats.prizePoints,
+        row.totalScore,
+        `${row.name}'s leaderboard split adds back up`
+      );
+    }
+    assert.ok(
+      botRows.some((row) => row.stats.discoveryPoints > 0),
+      'a bot was paid for its own discovery, not a human one'
+    );
   } finally {
     client.disconnect();
     app.destroy();

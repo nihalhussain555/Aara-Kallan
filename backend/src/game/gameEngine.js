@@ -1048,6 +1048,8 @@ export function computeStandings(players, roundHistory) {
       ladderRuns: 0,
       searchesMade: 0,
       correctSearches: 0,
+      discoveryPoints: 0,
+      prizePoints: 0,
     };
   }
 
@@ -1060,6 +1062,10 @@ export function computeStandings(players, roundHistory) {
 
       const s = stats[p.id];
       if (!s) continue;
+      // Split the total by how it was won, so the leaderboard can show the rank-hunt earnings
+      // separately from the thief's escape prize without re-reading every ledger.
+      s.discoveryPoints += entry.basePoints ?? 0;
+      s.prizePoints += entry.bonusPoints ?? 0;
       if (entry.role === ROLES.RAJA) s.timesRaja += 1;
       if (entry.role === ROLES.RANI) s.timesRani += 1;
       if (entry.role === ROLES.MANTRI) s.timesMantri += 1;
