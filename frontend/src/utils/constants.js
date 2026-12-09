@@ -113,20 +113,15 @@ export const PHASE_LABELS = {
 };
 
 /**
- * Per-rank styling for the deck. Every chit is the same ivory paper: a rank is
- * told apart by the ink it is printed in, not by a coloured background. So
- * `gradient` is a paper wash carrying the hue, `border`/`badge` are the inked
- * trim, and `accent` is the hex handed to the SVG seals and the scratch coating.
- * The six ranks are spread across the six palette colours, one each.
+ * Per-rank styling for the deck. `badge` is the inked pill used beside a seat and in
+ * the trail, and `accent` is the hex handed to the card's plate rule, the SVG seals and
+ * the scratch coating. The six ranks are spread across the six palette colours, one each.
  */
 export const ROLE_UI = {
   RAJA: {
     id: ROLES.RAJA,
     name: 'Raja',
     malayalam: 'രാജാവ്',
-    subtitle: 'Sovereign King',
-    gradient: 'from-gold-100 via-parchment to-parchment-2',
-    border: 'border-gold-600/55',
     badge: 'bg-gold-500/15 text-gold-800 border-gold-600/45',
     accent: '#a67f3f',
     defaultPoints: DEFAULT_ROLE_POINTS.RAJA,
@@ -140,9 +135,6 @@ export const ROLE_UI = {
     name: 'Rani',
     malayalam: 'റാണി',
     title: 'Queen of the Court',
-    subtitle: 'Queen of the Court',
-    gradient: 'from-burgundy-100 via-parchment to-parchment-2',
-    border: 'border-burgundy-500/55',
     badge: 'bg-burgundy-600/12 text-burgundy-700 border-burgundy-500/40',
     accent: '#702f38',
     defaultPoints: DEFAULT_ROLE_POINTS.RANI,
@@ -155,9 +147,6 @@ export const ROLE_UI = {
     id: ROLES.MANTRI,
     name: 'Mantri',
     malayalam: 'മന്ത്രി',
-    subtitle: 'Royal Minister',
-    gradient: 'from-indigo-50 via-parchment to-parchment-2',
-    border: 'border-indigo-400/55',
     badge: 'bg-indigo-500/12 text-indigo-700 border-indigo-400/40',
     accent: '#40465e',
     defaultPoints: DEFAULT_ROLE_POINTS.MANTRI,
@@ -170,9 +159,6 @@ export const ROLE_UI = {
     id: ROLES.POLICE,
     name: 'Police',
     malayalam: 'പോലീസ്',
-    subtitle: 'Royal Investigator',
-    gradient: 'from-cyan-50 via-parchment to-parchment-2',
-    border: 'border-cyan-500/55',
     badge: 'bg-cyan-500/12 text-cyan-700 border-cyan-500/40',
     accent: '#2a444b',
     defaultPoints: DEFAULT_ROLE_POINTS.POLICE,
@@ -185,9 +171,6 @@ export const ROLE_UI = {
     id: ROLES.KALLAN,
     name: 'Kallan',
     malayalam: 'കള്ളൻ',
-    subtitle: 'Phantom Thief',
-    gradient: 'from-charcoal-100 via-parchment to-parchment-2',
-    border: 'border-charcoal-500/60',
     badge: 'bg-charcoal-600/12 text-charcoal-700 border-charcoal-500/40',
     accent: '#292a27',
     defaultPoints: DEFAULT_ROLE_POINTS.KALLAN,
@@ -199,9 +182,6 @@ export const ROLE_UI = {
     id: ROLES.PRAJA,
     name: 'Praja',
     malayalam: 'പ്രജ',
-    subtitle: 'Loyal Citizen',
-    gradient: 'from-forest-100 via-parchment to-parchment-2',
-    border: 'border-forest-500/50',
     badge: 'bg-forest-500/12 text-forest-700 border-forest-500/40',
     accent: '#2f5c48',
     defaultPoints: DEFAULT_ROLE_POINTS.PRAJA,
@@ -230,32 +210,22 @@ export const RESERVED_ROLE_NAMES = new Set([
  */
 const CUSTOM_ROLE_SKINS = [
   {
-    gradient: 'from-brown-100 via-parchment to-parchment-2',
-    border: 'border-brown-500/55',
     badge: 'bg-brown-500/12 text-brown-700 border-brown-500/40',
     accent: '#79583f',
   },
   {
-    gradient: 'from-violet-50 via-parchment to-parchment-2',
-    border: 'border-violet-400/55',
     badge: 'bg-violet-500/12 text-violet-700 border-violet-400/40',
     accent: '#57414c',
   },
   {
-    gradient: 'from-lime-100 via-parchment to-parchment-2',
-    border: 'border-lime-500/55',
     badge: 'bg-lime-500/14 text-lime-600 border-lime-500/40',
     accent: '#5d6740',
   },
   {
-    gradient: 'from-sky-50 via-parchment to-parchment-2',
-    border: 'border-sky-500/55',
     badge: 'bg-sky-500/12 text-sky-700 border-sky-500/40',
     accent: '#38505f',
   },
   {
-    gradient: 'from-orange-50 via-parchment to-parchment-2',
-    border: 'border-orange-400/55',
     badge: 'bg-orange-400/14 text-orange-600 border-orange-400/40',
     accent: '#866345',
   },
@@ -287,7 +257,6 @@ export function roleUiFor(roleId, customRoles = [], rolePoints = null) {
       id: custom.id,
       name: custom.name,
       malayalam: null,
-      subtitle: 'Custom Court Role',
       ...CUSTOM_ROLE_SKINS[index % CUSTOM_ROLE_SKINS.length],
       defaultPoints: custom.points,
       rewardKind: 'find',

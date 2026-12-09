@@ -96,7 +96,9 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,webmanifest}'],
+          // Without webp here the painted card faces never enter the precache and an
+          // installed PWA shows blank portraits offline.
+          globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,webp,webmanifest}'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: NAVIGATION_DENYLIST,
           cleanupOutdatedCaches: true,

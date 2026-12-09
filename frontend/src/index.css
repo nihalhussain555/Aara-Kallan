@@ -508,15 +508,144 @@
   box-shadow: var(--shadow-card);
 }
 
-/* Playing cards are not app cards: a chit gets the tight corner of a printed
-   sheet and the shadow of something lying on a table. */
-.chit {
+/* The chit's box. The width is a definite length, not min(16rem, 100%): a card placed
+   inside a shrink-to-fit flex item (the home showcase) has an indefinite containing
+   block, so a percentage width resolves to zero and the card collapses. max-width keeps
+   it inside the screen, aspect-ratio gives the height for both faces. */
+.role-card {
+  width: 16rem;
+  max-width: 100%;
+  aspect-ratio: 2 / 3;
+}
+
+/* The pack. Faces are painted portraits rather than panels, so text is only ever
+   printed over the art on a dark plate. `--rank-ink` is set per card by RoleCardFace
+   and tints the plate rule; everything else is shared across the six ranks. */
+.card-face {
   position: relative;
-  background-color: var(--color-parchment);
-  color: var(--color-ink);
-  border: 1px solid var(--hair);
-  border-radius: 0.5rem;
+  isolation: isolate;
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: 0.625rem;
+  background-color: var(--color-forest-950);
+  border: 1px solid rgba(193, 154, 85, 0.55);
   box-shadow: var(--shadow-card);
+  color: var(--color-ivory-100);
+}
+
+.card-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+/* A host-authored rank has no portrait, so its face is the royal seal struck in that
+   role's own ink on the cloth — deep at the foot so the plate still reads. */
+.card-custom {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(115% 70% at 50% 16%, rgba(193, 154, 85, 0.14), transparent 62%),
+    linear-gradient(180deg, #1d3d31 0%, var(--color-forest-950) 68%, #0a1712 100%);
+}
+
+.card-custom-seal {
+  width: min(46%, 8rem);
+  height: auto;
+}
+
+/* The portrait already carries its own filigree; this only squares the picture
+   off as a card edge so the gold frame never doubles up. */
+.card-edge {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px rgba(8, 19, 15, 0.65),
+    inset 0 0 22px 6px rgba(8, 19, 15, 0.42);
+  pointer-events: none;
+}
+
+.card-index {
+  position: absolute;
+  left: 0.4rem;
+  top: 0.4rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.22rem 0.3rem;
+  border-radius: 0.4rem;
+  line-height: 1;
+  background: rgba(8, 19, 15, 0.74);
+  border: 1px solid rgba(193, 154, 85, 0.42);
+  color: var(--color-gold-200);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+/* The plate prints over the portrait, so its type is sized against the card itself
+   (cqi) and not the viewport: the same chit is 256px on a desk and 160px in landscape,
+   and a long host-authored rank name still has to clear the gold frame. */
+.card-plate {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 2.1rem clamp(0.5rem, 4cqi, 0.9rem) clamp(0.45rem, 2.8cqi, 0.72rem);
+  text-align: center;
+  background: linear-gradient(
+    to top,
+    rgba(8, 19, 15, 0.96) 34%,
+    rgba(8, 19, 15, 0.78) 62%,
+    rgba(8, 19, 15, 0) 100%
+  );
+}
+
+.card-plate-name {
+  font-family: var(--font-display);
+  font-size: clamp(0.66rem, 6.1cqi, 1rem);
+  font-weight: 800;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  line-height: 1.18;
+  text-wrap: balance;
+  color: var(--color-gold-200);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+}
+
+.card-plate-ml {
+  font-family: var(--font-ml);
+  font-size: clamp(0.56rem, 4.8cqi, 0.78rem);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--color-ivory-200);
+  opacity: 0.82;
+}
+
+.card-plate-pts {
+  margin-top: 0.26rem;
+  padding-top: 0.28rem;
+  /* The rule takes the rank's ink, but several of them (charcoal Kallan, slate-blue
+     Police) are darker than the plate they sit on, so it is lifted toward gold first. */
+  border-top: 1px solid
+    color-mix(in oklab, var(--rank-ink, #c19a55) 45%, var(--color-gold-300));
+  font-family: var(--font-display);
+  font-size: clamp(0.5rem, 3.9cqi, 0.66rem);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-ivory-100);
 }
 
 .seat {
@@ -863,16 +992,6 @@ button:disabled,
 
 /* ------------------------------------------------------------ animations */
 
-@keyframes floatSlow {
-  0%,
-  100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-5px);
-  }
-}
-
 @keyframes pulseGold {
   0%,
   100% {
@@ -920,9 +1039,6 @@ button:disabled,
   }
 }
 
-.animate-float-slow {
-  animation: floatSlow 4.5s ease-in-out infinite;
-}
 
 .animate-pulse-gold {
   animation: pulseGold 2s infinite;
@@ -1228,25 +1344,15 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 /* Landscape phones (e.g. 844x390) have almost no vertical room: reclaim it by
-   dropping the decorative motion and shrinking the fixed-size role card. */
+   narrowing the card. The 2:3 aspect is what sets its height, so only the width
+   is overridden here. */
 @media (orientation: landscape) and (max-height: 540px) {
   .role-card {
-    width: min(12rem, 100%);
-    height: 15rem;
-  }
-
-  .role-card .role-art {
-    width: 4rem;
-    height: 4rem;
+    width: 10rem;
+    max-width: 100%;
   }
 }
 
-/* Touch devices: the idle floating card is continuous repainting for no gain. */
-@media (hover: none) {
-  .animate-float-slow {
-    animation: none;
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   *,

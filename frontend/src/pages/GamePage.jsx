@@ -23,7 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import AvatarBadge from '../components/AvatarBadge';
-import RoleCard, { RoleIllustration } from '../components/RoleCard';
+import RoleCard, { RoleIllustration, RoleCardThumb } from '../components/RoleCard';
 import ScratchCard from '../components/ScratchCard';
 import ScoreboardPanel from '../components/ScoreboardPanel';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -809,14 +809,16 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     <div className="space-y-1.5 min-w-0">
                       {roleMeta ? (
                         <div
-                          className={`flex items-center gap-1.5 px-1.5 xs:px-2 py-1 rounded-lg border text-[11px] xs:text-xs font-bold animate-reveal-pop ${roleMeta.badge}`}
+                          className={`flex items-center gap-1.5 px-1 py-1 rounded-lg border text-[11px] xs:text-xs font-bold animate-reveal-pop overflow-hidden ${roleMeta.badge}`}
                         >
-                          <RoleIllustration
+                          {/* A revealed seat shows the actual card, not an icon of it. */}
+                          <RoleCardThumb
                             role={visibleRole}
                             customRoles={customRoles}
-                            className="w-5 h-5 shrink-0"
+                            rolePoints={rolePoints}
+                            className="w-6 xs:w-7 h-8 xs:h-9"
                           />
-                          <span className="truncate">{roleMeta.name}</span>
+                          <span className="truncate pr-1">{roleMeta.name}</span>
                         </div>
                       ) : isRaja ? (
                         <div className="px-1.5 xs:px-2 py-1 rounded-lg bg-gold-500/18 border border-gold-600/50 text-gold-800 text-[10px] xs:text-[11px] font-bold text-center">
@@ -958,6 +960,13 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                       : 'Sealed under silver foil. Scratch the card above to find out whether you are the Raja, Rani, Mantri, Police, Kallan or a plain Praja.'
                     : rs.myRoleMeta?.description}
                 </p>
+                {/* The card itself only ever prints the number; what it is paid *for*
+                    is spelled out here, beside the portrait. */}
+                {!(dealPhase && !rs.myRoleRevealed) && (
+                  <p className="text-[11px] xs:text-[12px] font-bold uppercase tracking-[0.12em] text-gold-700">
+                    {roleUiFor(rs.myRole, customRoles, rolePoints)?.pointsLabel}
+                  </p>
+                )}
               </div>
 
               {/* Phase Action Buttons */}

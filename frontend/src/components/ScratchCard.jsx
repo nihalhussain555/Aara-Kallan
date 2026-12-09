@@ -263,7 +263,9 @@ export default function ScratchCard({
     const dx = p.x - prev.x;
     const dy = p.y - prev.y;
     const distance = Math.hypot(dx, dy);
-    const steps = Math.min(48, Math.floor(distance / step));
+    // Never round the interpolation down to zero dabs: a mouse delivers many sub-brush moves,
+    // and skipping them all makes a slow, careful drag erase nothing at all under the cursor.
+    const steps = Math.max(1, Math.min(48, Math.floor(distance / step)));
     for (let i = 1; i <= steps; i += 1) {
       register(prev.x + (dx * i) / steps, prev.y + (dy * i) / steps);
     }
@@ -326,7 +328,7 @@ export default function ScratchCard({
       )}
       <div
         ref={wrapRef}
-        className={`role-card relative w-[min(15rem,100%)] h-[21rem] sm:w-64 sm:h-[22rem] rounded-[10px] overflow-hidden border transition-colors duration-500 ${
+        className={`role-card relative rounded-[10px] overflow-hidden border transition-colors duration-500 ${
           revealed
             ? 'border-gold-400/80 shadow-lift'
             : 'border-gold-600/45 shadow-card'

@@ -1,13 +1,14 @@
 import React from 'react';
 import { ROLE_UI, roleUiFor } from '../utils/constants';
+import { cardArtFor } from '../utils/cardArt';
 
 /**
  * The deck's artwork.
  *
- * Everything is drawn as a single-colour engraving in the rank's own ink on
- * ivory paper — no fills fighting each other, no glow. A card is identified by
- * three things in a fixed order: the corner index (initial + pip), the
- * medallion, and the name band, exactly as a printed pack would be.
+ * Faces are painted portraits — one per rank — with the rank printed over the foot of
+ * the picture. The small SVG engravings below are a different thing: they are the pip
+ * that sits in a card's corner and the marks used in the ladder, the trail and the
+ * standings, where a whole portrait would be mush.
  */
 
 /** Corner index letters, the way a deck labels a rank in the corner. */
@@ -26,10 +27,12 @@ function Pip({ role, className = 'h-3.5 w-3.5' }) {
     KALLAN:
       'M2.6 5.2h10.8v3.6c0 3.2-2.6 4.8-5.4 4.8s-5.4-1.6-5.4-4.8Z M4.4 6.9 7.2 7.7 4.4 8.5Z M11.6 6.9 8.8 7.7 11.6 8.5Z',
     PRAJA: 'M8 3.2a2.2 2.2 0 110 4.4 2.2 2.2 0 010-4.4Z M3.6 13.2c0-2.8 2-4.2 4.4-4.2s4.4 1.4 4.4 4.2Z',
+    // Host-authored ranks share one mark and are told apart by their ink and initial.
+    CUSTOM: 'M8 1.6 14.4 8 8 14.4 1.6 8Z M8 5.4 10.6 8 8 10.6 5.4 8Z',
   };
   return (
     <svg viewBox="0 0 16 16" className={className} fill="currentColor" aria-hidden="true">
-      <path fillRule="evenodd" d={marks[role] || marks.PRAJA} />
+      <path fillRule="evenodd" d={marks[role] || marks.CUSTOM} />
     </svg>
   );
 }
@@ -146,90 +149,80 @@ export function RoleIllustration({ role, className = 'w-20 h-20', customRoles = 
   }
 }
 
-/** Rank initial + pip, printed in the corner the way a deck does it. */
-function CardIndex({ role, name, ink, className = '' }) {
-  const initial = RANK_INITIAL[role] || (name || '?').charAt(0).toUpperCase();
-  return (
-    <div className={`flex flex-col items-center leading-none ${className}`}>
-      <span className="font-display text-[15px] font-extrabold" style={{ color: ink }}>
-        {initial}
-      </span>
-      <span style={{ color: ink }} className="mt-0.5 block">
-        <Pip role={role} />
-      </span>
-    </div>
-  );
-}
-
 /**
- * The revealed side of a role card. Exported on its own so the scratch card can
- * print the very same artwork under its foil.
+ * The revealed side of a role card: the painted portrait, with the rank printed over
+ * its foot on a dark plate. Exported on its own so the scratch card can print the
+ * very same face under its foil.
+ *
+ * The portrait carries the description's weight, so the card states only what a
+ * card states — who the rank is and what it pays. The prose lives beside the card
+ * in the action console.
  */
 export function RoleCardFace({
   role,
-  compact = false,
   className = 'absolute inset-0',
   customRoles = [],
   rolePoints = null,
 }) {
   const ui = roleUiFor(role, customRoles, rolePoints) || ROLE_UI.PRAJA;
-  const ink = ui.accent;
+  const initial = RANK_INITIAL[role] || (ui.name || '?').charAt(0).toUpperCase();
+  const prize = ui.rewardKind === 'none' ? 'No prize' : `${ui.points ?? 0} pts`;
+  const art = cardArtFor(role);
 
   return (
-    <div
-      className={`chit ${className} bg-gradient-to-br ${ui.gradient} px-2.5 py-2 flex flex-col overflow-hidden`}
-    >
-      <div className="flex items-start justify-between">
-        <CardIndex role={role} name={ui.name} ink={ink} />
-        <div className="flex flex-col items-end gap-0.5 pt-0.5">
-          <span className="kicker text-[0.6rem] tracking-[0.12em]">{ui.name}</span>
-          {ui.isCustom ? (
-            <span className="text-[10px] text-ink-muted">Host role</span>
-          ) : (
-            <span className="font-ml text-[11px] font-semibold leading-none" style={{ color: ink }}>
-              {ui.malayalam}
-            </span>
-          )}
+    <div className={`card-face ${className}`} style={{ '--rank-ink': ui.accent }}>
+      {art ? (
+        <img src={art} alt="" className="card-art" draggable={false} />
+      ) : (
+        /* A host-authored rank borrows no portrait — two custom chits wearing the same
+           painting would be indistinguishable on the table. It carries the royal seal
+           in its own ink instead. */
+        <div className="card-custom" aria-hidden="true">
+          <CustomRoleSeal className="card-custom-seal" accent={ui.accent} />
         </div>
+      )}
+      <div className="card-edge" aria-hidden="true" />
+
+      <div className="card-index" aria-hidden="true">
+        <span>{initial}</span>
+        <Pip role={role} className="h-3 w-3" />
       </div>
 
-      <div className="flex flex-col items-center text-center my-auto">
-        {/* Medallion: two gold rules, the same on every card, so the ink colour
-            inside is the only thing that varies across the pack. */}
-        <div className="relative grid place-items-center rounded-full border border-gold-600/45 p-1.5">
-          <div className="grid place-items-center rounded-full border border-gold-600/25">
-            <RoleIllustration
-              role={role}
-              customRoles={customRoles}
-              className={`role-art ${compact ? 'w-12 h-12' : 'w-[5.5rem] h-[5.5rem] sm:w-24 sm:h-24 animate-float-slow'}`}
-            />
-          </div>
-        </div>
-        <h3
-          className={`font-display font-bold tracking-wide ${compact ? 'text-sm mt-1' : 'text-lg sm:text-xl mt-1.5'}`}
-          style={{ color: ink }}
-        >
-          {ui.name}
-        </h3>
-        {!compact && (
-          <>
-            <p className="text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink-muted mt-0.5">
-              {ui.subtitle}
-            </p>
-            <p className="text-[11px] text-ink-soft mt-2 leading-snug line-clamp-3 px-0.5">
-              {ui.description}
-            </p>
-          </>
-        )}
-      </div>
-
-      <div className="w-full pt-1.5 rule flex items-center justify-between gap-2 text-[10px]">
-        <span className="text-ink-muted uppercase tracking-[0.1em]">Reward</span>
-        <span className="font-semibold text-right" style={{ color: ink }}>
-          {ui.pointsLabel}
-        </span>
+      <div className="card-plate">
+        <p className="card-plate-name">{ui.name}</p>
+        <p className="card-plate-ml">{ui.isCustom ? 'Host role' : ui.malayalam}</p>
+        <p className="card-plate-pts">{prize}</p>
       </div>
     </div>
+  );
+}
+
+/**
+ * The chit at thumbnail size, for the sealed seat cards beside a player's name. The five
+ * ranks print their own portrait; a host-authored rank has none, so it shows a plate of
+ * its own ink with its initial — legible at 24px, where the engraved seal would be mush.
+ */
+export function RoleCardThumb({ role, customRoles = [], rolePoints = null, className = '' }) {
+  const art = cardArtFor(role);
+  if (art) {
+    return (
+      <img
+        src={art}
+        alt=""
+        draggable={false}
+        className={`shrink-0 rounded object-cover object-top ${className}`}
+      />
+    );
+  }
+  const ui = roleUiFor(role, customRoles, rolePoints) || ROLE_UI.PRAJA;
+  return (
+    <span
+      aria-hidden="true"
+      className={`shrink-0 rounded grid place-items-center font-display text-[13px] font-bold ${className}`}
+      style={{ backgroundColor: ui.accent, color: '#f7f1e6' }}
+    >
+      {(ui.name || '?').charAt(0).toUpperCase()}
+    </span>
   );
 }
 
@@ -264,7 +257,6 @@ export default function RoleCard({
   hiddenLabel = 'Secret Chit',
   onTogglePeek,
   peekHint,
-  compact = false,
   customRoles = [],
   rolePoints = null,
 }) {
@@ -273,7 +265,7 @@ export default function RoleCard({
       onClick={onTogglePeek}
       className={`role-card perspective-1000 select-none shrink-0 ${
         onTogglePeek ? 'cursor-pointer' : ''
-      } ${compact ? 'w-full h-36' : 'w-[min(15rem,100%)] h-[21rem] sm:w-64 sm:h-[22rem]'}`}
+      }`}
     >
       <div
         className={`relative w-full h-full transition-transform duration-700 preserve-3d ${
@@ -286,7 +278,6 @@ export default function RoleCard({
         {/* Card Front (Revealed Role) */}
         <RoleCardFace
           role={role}
-          compact={compact}
           customRoles={customRoles}
           rolePoints={rolePoints}
           className="absolute inset-0 backface-hidden rotate-y-180"
