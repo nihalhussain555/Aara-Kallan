@@ -645,8 +645,87 @@ test('TEST 6: a wrong final-rung pick pays the actual Kallan exactly once', () =
   assert.equal(scores[rs.policeId].basePoints, pointsForRole(ROLES.POLICE, settings));
 });
 
-test('an expired rung settles the round as an escape and pays the Kallan once', () => {
-  const settings = settingsWith({ rolePoints: { ...DEFAULT_ROLE_POINTS, [ROLES.KALLAN]: 750 } });
+/** Climbs the ladder to the final rung and returns the Police seat now on the clock. */
+function toFinalRung(rs, players, settings) {
+  let chooser = rs.rajaId;
+  while (rs.discovery.targetRole !== ROLES.KALLAN) {
+    settle(rs);
+    const holder = seatHolding(rs, rs.discovery.targetRole);
+    submitDiscoveryPick(rs, players, chooser, holder, settings);
+    chooser = holder;
+  }
+  return chooser;
+}
+
+test('repeated final-rung misses pay the thief exactly once, and the Police never', () => {
+  const settings = settingsWith({
+    cardSwaps: 3,
+    rolePoints: { ...DEFAULT_ROLE_POINTS, [ROLES.KALLAN]: 900 },
+  });
+
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    // Ten seats keeps several sealed decoys in play, so the Police can strike out repeatedly.
+    const { players, rs } = openCourt(10, settings);
+    const chooser = toFinalRung(rs, players, settings);
+    const thief = rs.kallanId;
+    const prizes = () => rs.scoreLedger.filter((e) => e.kind === 'kallan_evaded');
+
+    let misses = 0;
+    for (let i = 0; i < 4; i += 1) {
+      settle(rs);
+      const wrong = wrongSeatFor(rs, players);
+      if (!wrong) break;
+      const res = submitDiscoveryPick(rs, players, chooser, wrong, settings);
+      assert.equal(res.correct, false);
+      assert.equal(res.award, null, 'a miss never pays the Police');
+      misses += 1;
+      // The hunted chit is excluded from every hop, so the thief cannot change hands mid-rung
+      // and take the once-only guard with it.
+      assert.equal(rs.kallanId, thief, 'the Kallan chit is never drawn into a swap');
+      assert.ok(prizes().length === 1 && prizes()[0].playerId === thief, 'paid once, to the thief');
+      assert.ok(!rs.discovery.complete, 'the Police keeps hunting after a miss');
+    }
+    assert.ok(misses >= 1, `a 10-seat court offers the Police a wrong seat (${misses})`);
+
+    // The clock closing the same round must not top the thief up a second time.
+    settle(rs);
+    expireDiscoveryStep(rs, players, settings);
+    assert.equal(prizes().length, 1, `${misses} misses and an expiry still pay one escape prize`);
+    assert.equal(rs.resolution.caught, false);
+    assert.equal(rs.roundScores[thief].bonusPoints, 900);
+    assert.equal(rs.roundScores[thief].totalPoints, 900);
+    assert.equal(
+      rs.roundScores[chooser].totalPoints,
+      0,
+      'a Police that never named the thief earns nothing'
+    );
+  }
+
+  // The identical rule on an all-AI court: nothing in the payout path reads `isBot`.
+  const botGame = openCourt(10, settings);
+  botGame.players.forEach((p) => {
+    p.isBot = true;
+  });
+  const botChooser = toFinalRung(botGame.rs, botGame.players, settings);
+  const botThief = botGame.rs.kallanId;
+  for (let i = 0; i < 3; i += 1) {
+    settle(botGame.rs);
+    const wrong = wrongSeatFor(botGame.rs, botGame.players);
+    if (!wrong) break;
+    const res = submitDiscoveryPick(botGame.rs, botGame.players, botChooser, wrong, settings);
+    assert.equal(res.award, null, 'an AI Police is not paid for a miss either');
+  }
+  settle(botGame.rs);
+  expireDiscoveryStep(botGame.rs, botGame.players, settings);
+  assert.equal(
+    botGame.rs.scoreLedger.filter((e) => e.kind === 'kallan_evaded').length,
+    1,
+    'an AI court pays its AI thief once'
+  );
+  assert.equal(botGame.rs.roundScores[botThief].bonusPoints, 900);
+});
+
+test('an expired rung settles the round as an escape and pays the Kallan once', () => {  const settings = settingsWith({ rolePoints: { ...DEFAULT_ROLE_POINTS, [ROLES.KALLAN]: 750 } });
   const { players, rs } = openCourt(6, settings);
   // The Raja searches once and fails, then the clock runs out.
   submitDiscoveryPick(rs, players, rs.rajaId, wrongSeatFor(rs, players), settings);

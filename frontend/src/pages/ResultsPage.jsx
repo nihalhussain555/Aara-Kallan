@@ -36,6 +36,8 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
   const isTie = winners.length > 1;
   const isHost = room.hostId === room.viewerId;
   const lastRound = room.roundHistory?.[room.roundHistory.length - 1];
+  const playedRounds = room.roundHistory?.length || 0;
+  const caughtRounds = (room.roundHistory || []).filter((r) => r.caught).length;
   // Names are snapshotted into every round's score entry, so editing the roster after the
   // match still reports what each player actually held.
   const customRoles = room.customRoles || [];
@@ -99,6 +101,17 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
               രാജസഭയിലെ വിജയി • {winner.totalScore} Total Points
             </p>
           </div>
+        )}
+
+        {playedRounds > 0 && (
+          <p className="text-[11px] xs:text-xs text-slate-400">
+            <span className={caughtRounds === playedRounds ? 'text-emerald-300 font-bold' : 'font-bold text-amber-200'}>
+              {caughtRounds} of {playedRounds}
+            </span>{' '}
+            {playedRounds === 1 ? 'round' : 'rounds'} ended with the Kallan caught
+            {caughtRounds < playedRounds &&
+              ` · the thief slipped away in ${playedRounds - caughtRounds}`}
+          </p>
         )}
 
         <div className="flex flex-col sm:flex-row justify-center gap-2.5 sm:gap-3 pt-3 sm:pt-4">
@@ -277,6 +290,11 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                     >
                       {r.caught ? 'Caught' : 'Escaped'}
                     </span>
+                    <div className="mt-1 text-[10px] xs:text-[11px] text-slate-400 leading-snug whitespace-normal max-w-[13rem]">
+                      {r.caught
+                        ? `${nameOf(r.policeId)} named ${nameOf(r.accusedId ?? r.kallanId)}`
+                        : `${nameOf(r.kallanId)} was never named`}
+                    </div>
                   </td>
                   {standings.map((s) => {
                     const sc = r.scores?.[s.playerId];

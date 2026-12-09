@@ -1457,6 +1457,25 @@ test('a full AI room deals, hunts and settles itself without a human touching it
           'a rank-hunt award and a thief prize together make the round total'
         );
       }
+      // Every payout names a seat the server's own end-of-round role table confirms held that
+      // rank, so no client can score by claiming an identity it was never dealt.
+      for (const award of entry.ledger) {
+        if (award.kind === 'kallan_evaded') {
+          assert.equal(award.roleId, ROLES.KALLAN);
+          assert.equal(entry.roles[award.playerId], ROLES.KALLAN);
+          continue;
+        }
+        assert.equal(award.kind, 'discover');
+        assert.equal(
+          entry.roles[award.playerId],
+          award.roleId,
+          'a rung pays the price of the rank the finder actually held'
+        );
+      }
+      const policePay = entry.ledger.find((e) => e.roleId === ROLES.POLICE);
+      if (policePay) {
+        assert.equal(entry.caught, true, 'the Police is only ever paid for naming the thief');
+      }
       assert.equal(entry.discovery.sequence[0], ROLES.RAJA);
       assert.equal(entry.discovery.sequence[entry.discovery.sequence.length - 1], ROLES.KALLAN);
       assert.equal(
