@@ -38,6 +38,8 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
   const lastRound = room.roundHistory?.[room.roundHistory.length - 1];
   const playedRounds = room.roundHistory?.length || 0;
   const caughtRounds = (room.roundHistory || []).filter((r) => r.caught).length;
+  const totalPicks = (room.roundHistory || []).reduce((sum, r) => sum + (r.discovery?.picks || 0), 0);
+  const totalSwaps = (room.roundHistory || []).reduce((sum, r) => sum + (r.discovery?.swaps || 0), 0);
   // Names are snapshotted into every round's score entry, so editing the roster after the
   // match still reports what each player actually held.
   const customRoles = room.customRoles || [];
@@ -324,8 +326,8 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
               Search &amp; Swap Trail
             </h3>
             <span className="text-[11px] text-ink-muted tnum">
-              {room.roundHistory.reduce((sum, r) => sum + (r.discovery?.picks || 0), 0)} searches •{' '}
-              {room.roundHistory.reduce((sum, r) => sum + (r.discovery?.swaps || 0), 0)} chits swapped
+              {totalPicks} {totalPicks === 1 ? 'search' : 'searches'} • {totalSwaps}{' '}
+              {totalSwaps === 1 ? 'chit' : 'chits'} swapped
             </span>
           </div>
 

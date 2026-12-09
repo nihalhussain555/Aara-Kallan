@@ -64,6 +64,8 @@ export default function ScoreboardPanel({ players = [], roundHistory = [], curre
             {[...roundHistory].reverse().map((r) => {
               const kallan = players.find((p) => p.id === r.kallanId);
               const police = players.find((p) => p.id === r.policeId);
+              const picks = r.discovery?.picks ?? (r.discovery?.steps || []).length;
+              const swaps = r.discovery?.swaps ?? (r.discovery?.swapHistory || []).length;
               return (
                 <div
                   key={r.roundNumber}
@@ -95,8 +97,7 @@ export default function ScoreboardPanel({ players = [], roundHistory = [], curre
                     )}
                   </p>
                   <p className="text-[10px] text-ivory-300/45 tnum">
-                    {r.discovery?.picks ?? (r.discovery?.steps || []).length} searches •{' '}
-                    {r.discovery?.swaps ?? (r.discovery?.swapHistory || []).length} chits swapped
+                    {picks} searches • {swaps} {swaps === 1 ? 'chit' : 'chits'} swapped
                   </p>
                 </div>
               );
