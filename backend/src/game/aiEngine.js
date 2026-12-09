@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { AI_BOT_PROFILES, ROLES } from './constants.js';
-import { getValidSuspectIds } from './gameEngine.js';
+import { getDiscoveryCandidateIds } from './gameEngine.js';
 
 function pickRandom(items) {
   return items[crypto.randomInt(0, items.length)];
@@ -37,169 +37,58 @@ export function getBotQuip(bot, contextKey) {
 }
 
 /**
- * Police AI names the player it believes is the Kallan during the identification turn.
- * Uses only legal public information (revealed roles from past rounds, court clues) —
- * never reads another player's hidden role.
+ * The bot holding the current rung of the ladder picks who to search for.
+ * Uses only legal public information (whose chit is still sealed, which seats it has
+ * already cleared, the Police warrant clue) — never reads a hidden role.
  */
-export function choosePoliceTarget(room, botPlayer) {
+export function chooseDiscoveryTarget(room, botPlayer) {
   const rs = room.roundState;
-  const difficulty = room.difficulty || botPlayer.difficulty || 'medium';
-  const candidates = room.players.filter(
-    (p) => p.id !== rs.rajaId && p.id !== rs.policeId
-  );
+  const d = rs?.discovery;
+  if (!d || d.complete) return null;
+
+  const candidates = getDiscoveryCandidateIds(rs, room.players);
   if (candidates.length === 0) return null;
 
-  if (difficulty === 'easy') {
-    return pickRandom(candidates).id;
-  }
-
-  // Public history: roles were revealed at the end of every finished round.
-  const history = room.roundHistory || [];
-  const recentRoles = {};
-  for (const hist of history.slice(-3)) {
-    for (const [id, role] of Object.entries(hist.roles || {})) {
-      (recentRoles[id] ||= []).push(role);
-    }
-  }
-  const escapeCounts = {};
-  for (const hist of history) {
-    if (!hist.caught && hist.kallanId) {
-      escapeCounts[hist.kallanId] = (escapeCounts[hist.kallanId] || 0) + 1;
-    }
-  }
-
-  if (difficulty === 'hard') {
-    // Weighted pick: favour repeat escapees and high scorers, discount players who
-    // were publicly the Kallan in the most recent round (roles rotate each deal).
-    const weighted = [];
-    for (const c of candidates) {
-      let weight = 2 + (escapeCounts[c.id] || 0) * 2;
-      if ((room.scores[c.id] || 0) > 1500) weight += 1;
-      const lastRole = recentRoles[c.id]?.[recentRoles[c.id].length - 1];
-      if (lastRole === ROLES.KALLAN || lastRole === ROLES.RAJA) weight = Math.max(1, weight - 1);
-      for (let i = 0; i < weight; i += 1) weighted.push(c.id);
-    }
-    return pickRandom(weighted);
-  }
-
-  // Medium: basic clue use — history tells which players escaped suspicion before.
-  const escapeWeighted = candidates.filter((c) => (escapeCounts[c.id] || 0) > 0);
-  if (escapeWeighted.length > 0 && crypto.randomInt(0, 100) < 55) {
-    return pickRandom(escapeWeighted).id;
-  }
-  return pickRandom(candidates).id;
-}
-
-/**
- * Mantri AI uses the Police identification clue during COURT_ACTION (for 5+ players).
- */
-export function chooseMantriInspectTarget(room, botPlayer) {
-  const rs = room.roundState;
-  if (room.players.length < 5) return null;
-
   const difficulty = room.difficulty || botPlayer.difficulty || 'medium';
-  let candidates = room.players.filter(
-    (p) => p.id !== rs.rajaId && p.id !== rs.mantriId
-  );
-  if (candidates.length === 0) return null;
-
   const clue = rs.policeAction?.publicClue;
 
   if (difficulty === 'easy') {
-    return pickRandom(candidates).id;
+    return pickRandom(candidates);
   }
 
-  if (clue?.type === 'CLEARED') {
-    const filtered = candidates.filter((p) => !clue.suspectIds.includes(p.id));
-    if (filtered.length > 0) candidates = filtered;
-  }
-
-  if (difficulty === 'hard' && clue?.type === 'WARRANT' && clue.suspectIds.length > 0) {
-    // Hard Mantri inspects one of the warrant suspects to deduce the exact Kallan!
-    const warrantCandidates = candidates.filter((p) => clue.suspectIds.includes(p.id));
-    if (warrantCandidates.length > 0) {
-      return pickRandom(warrantCandidates).id;
+  // The final rung hunts the Kallan with a public warrant naming two seats.
+  if (d.targetRole === ROLES.KALLAN && clue?.type === 'WARRANT') {
+    const flagged = candidates.filter((id) => clue.suspectIds.includes(id));
+    if (flagged.length > 0 && (difficulty === 'hard' || crypto.randomInt(0, 100) < 70)) {
+      return pickRandom(flagged);
     }
   }
 
-  return pickRandom(candidates).id;
+  // Harder bots never waste a turn on a seat the court already cleared.
+  const unsearched = candidates.filter((id) => !d.triedIds.includes(id));
+  if (unsearched.length === 0) return pickRandom(candidates);
+  if (difficulty === 'medium' && crypto.randomInt(0, 100) < 20) {
+    return pickRandom(candidates);
+  }
+  return pickRandom(unsearched);
 }
 
 /**
- * Mantri AI chooses who to accuse as Kallan.
- * Strictly uses only information legally available to Mantri.
+ * Which line from the bot profile the chooser should say when its rung begins.
  */
-export function chooseMantriGuess(room, botPlayer) {
-  const rs = room.roundState;
-  const difficulty = room.difficulty || botPlayer.difficulty || 'medium';
-  const validIds = getValidSuspectIds(rs, room.players);
-  if (validIds.length === 0) return null;
-
-  if (difficulty === 'easy') {
-    // Easy AI mostly guesses randomly, occasionally ignoring clues
-    const clue = rs.policeAction?.publicClue;
-    if (clue?.type === 'WARRANT' && crypto.randomInt(0, 100) < 35) {
-      const inWarrant = validIds.filter((id) => clue.suspectIds.includes(id));
-      if (inWarrant.length > 0) return pickRandom(inWarrant);
-    }
-    return pickRandom(validIds);
+export function getChooserQuipKey(role) {
+  switch (role) {
+    case ROLES.RAJA:
+      return 'raja';
+    case ROLES.RANI:
+      return 'rani';
+    case ROLES.MANTRI:
+      return 'mantri';
+    case ROLES.POLICE:
+      return 'police';
+    default:
+      return 'alibi';
   }
-
-  let pool = [...validIds];
-  const clue = rs.policeAction?.publicClue;
-  const mantriInspect = rs.mantriAction;
-
-  // Apply Police clue
-  if (clue?.type === 'CLEARED') {
-    const remaining = pool.filter((id) => !clue.suspectIds.includes(id));
-    if (remaining.length > 0) pool = remaining;
-  } else if (clue?.type === 'WARRANT') {
-    const warrantPool = pool.filter((id) => clue.suspectIds.includes(id));
-    if (warrantPool.length > 0) {
-      if (difficulty === 'hard' || crypto.randomInt(0, 100) < 85) {
-        pool = warrantPool;
-      }
-    }
-  }
-
-  // Apply Mantri's own inspection
-  if (mantriInspect?.inspectedId) {
-    if (mantriInspect.inspectedRoleCategory === 'PRAJA') {
-      const remaining = pool.filter((id) => id !== mantriInspect.inspectedId);
-      if (remaining.length > 0) pool = remaining;
-    } else if (
-      mantriInspect.inspectedRoleCategory === 'SUSPECT_OR_POLICE' &&
-      pool.includes(mantriInspect.inspectedId)
-    ) {
-      // In Hard mode with a Police Warrant, a SUSPECT_OR_POLICE inside the warrant is definitely not Police (Police never flags self) -> guaranteed Kallan!
-      if (
-        difficulty === 'hard' &&
-        clue?.type === 'WARRANT' &&
-        clue.suspectIds.includes(mantriInspect.inspectedId)
-      ) {
-        return mantriInspect.inspectedId;
-      }
-      if (difficulty === 'hard' && crypto.randomInt(0, 100) < 80) {
-        return mantriInspect.inspectedId;
-      }
-      if (difficulty === 'medium' && crypto.randomInt(0, 100) < 65) {
-        return mantriInspect.inspectedId;
-      }
-    }
-  }
-
-  if (difficulty === 'hard' && pool.length > 1) {
-    // Favor suspects who haven't been Police recently or have higher scores
-    const recentPolice = new Set(
-      (room.roundHistory || []).slice(-2).map((h) => h.policeId).filter(Boolean)
-    );
-    const nonRecentPolice = pool.filter((id) => !recentPolice.has(id));
-    if (nonRecentPolice.length > 0 && crypto.randomInt(0, 100) < 65) {
-      return pickRandom(nonRecentPolice);
-    }
-  }
-
-  return pickRandom(pool);
 }
 
 export function getBotDelayMs(difficulty = 'medium', minBase = 800, maxBase = 1800) {

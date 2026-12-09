@@ -6,6 +6,8 @@ import {
   DEFAULT_SCORING,
   DEFAULT_SETTINGS,
   PHASE_TIMER_LIMITS,
+  CARD_SWAP_LIMITS,
+  ALWAYS_DEALT_ROLES,
   TIMER_WARNING_SECONDS,
   MIN_PLAYERS,
   MAX_PLAYERS,
@@ -29,7 +31,7 @@ export function shuffleArray(items) {
   return arr;
 }
 
-/** The five royal roles are wired into the engine's rules — a host may not shadow them. */
+/** The royal roles are wired into the engine's rules — a host may not shadow them. */
 const RESERVED_ROLE_NAMES = new Set([
   ...Object.values(ROLES).map((r) => r.toLowerCase()),
   ...Object.values(ROLE_META).map((m) => m.name.toLowerCase()),
@@ -141,21 +143,89 @@ export function roleMetaFor(roleId, customRoles = []) {
 }
 
 /**
- * The four core court roles always ride in the deck. Any extra seats go to the host's
- * custom roles first — at most one of each, so a role never doubles up in a round —
- * and fall back to Praja when they run out. A room without custom roles deals exactly
- * the traditional deck.
+ * The discovery ladder for a room, highest rank first: Raja → Rani → the host's custom
+ * roles in the order they were authored → Mantri → Police → Kallan. Nothing about it is
+ * tied to a player count; a four-seat court simply has no room for the optional middle
+ * rungs and deals the traditional Raja → Rani → Police → Kallan.
+ */
+export function buildRoleHierarchy(customRoles = []) {
+  const custom = sanitizeCustomRoles(customRoles).map((r) => r.id);
+  return [
+    ROLES.RAJA,
+    ROLES.RANI,
+    ...custom,
+    ROLES.MANTRI,
+    ROLES.POLICE,
+    ROLES.KALLAN,
+  ];
+}
+
+/**
+ * Deal one chit per seat by walking the ladder. The four fixed rungs (Raja, Rani, Police,
+ * Kallan) always ride, and the remaining seats go to the ladder's optional middle — the
+ * host's custom roles first, then the Mantri — in hierarchy order. Any seat left over is
+ * a Praja, which sits outside the ladder entirely.
  */
 export function buildRoleDeck(playerCount, customRoles = []) {
   if (playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
     throw new Error(`Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`);
   }
-  const deck = [ROLES.RAJA, ROLES.MANTRI, ROLES.POLICE, ROLES.KALLAN];
-  const extras = sanitizeCustomRoles(customRoles).map((r) => r.id);
-  for (let i = 0; deck.length < playerCount; i += 1) {
-    deck.push(i < extras.length ? extras[i] : ROLES.PRAJA);
+  const hierarchy = buildRoleHierarchy(customRoles);
+  const fixed = hierarchy.filter((role) => ALWAYS_DEALT_ROLES.includes(role));
+  const optional = hierarchy.filter((role) => !ALWAYS_DEALT_ROLES.includes(role));
+  const chosen = [...fixed, ...optional.slice(0, playerCount - fixed.length)];
+  while (chosen.length < playerCount) chosen.push(ROLES.PRAJA);
+  return shuffleArray(chosen);
+}
+
+/**
+ * The order the court searches for roles, derived from the seats actually dealt. Validates
+ * the ladder before a round is allowed to start: it must open at the top, close at the
+ * Kallan, hold the Police directly above the Kallan, and never repeat a rank.
+ */
+export function buildDiscoverySequence(dealtRoles, customRoles = []) {
+  const hierarchy = buildRoleHierarchy(customRoles);
+  const dealt = new Set(dealtRoles);
+  const sequence = hierarchy.filter((role) => dealt.has(role));
+  if (sequence[0] !== ROLES.RAJA || sequence[sequence.length - 1] !== ROLES.KALLAN) {
+    return { ok: false, error: 'The role ladder must run from the Raja down to the Kallan.' };
   }
-  return shuffleArray(deck);
+  if (sequence[sequence.length - 2] !== ROLES.POLICE) {
+    return { ok: false, error: 'The Police must sit directly above the Kallan in the ladder.' };
+  }
+  if (sequence.length < ALWAYS_DEALT_ROLES.length) {
+    return { ok: false, error: 'The ladder needs a Raja, a Rani, a Police and a Kallan.' };
+  }
+  return { ok: true, sequence };
+}
+
+/**
+ * Whether the room's configured roles can actually produce a playable ladder at this size.
+ * Checked before the first deal and again on every settings/custom-role change, so a host
+ * can never start a match the engine would refuse to deal.
+ */
+export function validateRoleHierarchy(playerCount, customRoles = []) {
+  if (!Number.isInteger(playerCount) || playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
+    return {
+      ok: false,
+      error: `The court needs between ${MIN_PLAYERS} and ${MAX_PLAYERS} players.`,
+    };
+  }
+  const clean = sanitizeCustomRoles(customRoles);
+  const needed = ALWAYS_DEALT_ROLES.length;
+  if (playerCount < needed) {
+    return {
+      ok: false,
+      error: `Need at least ${needed} players to deal a Raja, a Rani, a Police and a Kallan.`,
+    };
+  }
+  let deck;
+  try {
+    deck = buildRoleDeck(playerCount, clean);
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+  return buildDiscoverySequence(deck, clean);
 }
 
 export function sanitizeScoring(input = {}) {
@@ -197,30 +267,23 @@ export function sanitizePhaseTimers(input = {}) {
   return sanitized;
 }
 
-const LEGACY_TIMER_KEYS = {
-  courtActionSeconds: 'actionTimerSeconds',
-  mantriGuessSeconds: 'turnTimerSeconds',
-};
+export function sanitizeCardSwaps(input) {
+  const value = Number(input);
+  if (!Number.isInteger(value)) return CARD_SWAP_LIMITS.default;
+  return Math.min(CARD_SWAP_LIMITS.max, Math.max(CARD_SWAP_LIMITS.min, value));
+}
 
 export function sanitizeSettings(input = {}) {
   const totalRounds = Number(input.totalRounds);
-  const rawTimers = { ...(input.phaseTimers || {}) };
-  for (const [phaseKey, legacyKey] of Object.entries(LEGACY_TIMER_KEYS)) {
-    if (rawTimers[phaseKey] === undefined && input[legacyKey] !== undefined) {
-      rawTimers[phaseKey] = input[legacyKey];
-    }
-  }
-  const phaseTimers = sanitizePhaseTimers(rawTimers);
+  const phaseTimers = sanitizePhaseTimers(input.phaseTimers || {});
 
   return {
     totalRounds:
       Number.isInteger(totalRounds) && totalRounds >= MIN_ROUNDS && totalRounds <= MAX_ROUNDS
         ? totalRounds
         : DEFAULT_SETTINGS.totalRounds,
-    // Legacy aliases kept in sync with phaseTimers for older clients.
-    turnTimerSeconds: phaseTimers.mantriGuessSeconds,
-    actionTimerSeconds: phaseTimers.courtActionSeconds,
     phaseTimers,
+    cardSwaps: sanitizeCardSwaps(input.cardSwaps),
     scoring: sanitizeScoring(input.scoring || {}),
   };
 }
@@ -231,24 +294,25 @@ export function phaseTimerMs(settings, phase) {
   const key = {
     [GAME_PHASES.ROLE_ASSIGNMENT]: 'roleAssignmentSeconds',
     [GAME_PHASES.RAJA_REVEAL]: 'rajaRevealSeconds',
-    [GAME_PHASES.COURT_ACTION]: 'courtActionSeconds',
+    [GAME_PHASES.DISCOVERY]: 'discoverySeconds',
     [GAME_PHASES.POLICE_IDENTIFY]: 'policeIdentifySeconds',
-    [GAME_PHASES.MANTRI_GUESS]: 'mantriGuessSeconds',
     [GAME_PHASES.REVEAL_ROLES]: 'revealSeconds',
     [GAME_PHASES.ROUND_RESULTS]: 'roundResultsSeconds',
   }[phase];
   if (key && Number.isFinite(timers[key])) return timers[key] * 1000;
-  if (phase === GAME_PHASES.COURT_ACTION) {
-    return (settings?.actionTimerSeconds || DEFAULT_SETTINGS.actionTimerSeconds) * 1000;
-  }
-  if (phase === GAME_PHASES.MANTRI_GUESS) {
-    return (settings?.turnTimerSeconds || DEFAULT_SETTINGS.turnTimerSeconds) * 1000;
-  }
   if (phase === GAME_PHASES.ROLE_ASSIGNMENT) {
     return PHASE_TIMER_LIMITS.roleAssignmentSeconds.default * 1000;
   }
-  if (phase === GAME_PHASES.RAJA_REVEAL) return 8000;
-  if (phase === GAME_PHASES.REVEAL_ROLES) return 4500;
+  if (phase === GAME_PHASES.RAJA_REVEAL) {
+    return PHASE_TIMER_LIMITS.rajaRevealSeconds.default * 1000;
+  }
+  if (phase === GAME_PHASES.DISCOVERY) {
+    return PHASE_TIMER_LIMITS.discoverySeconds.default * 1000;
+  }
+  if (phase === GAME_PHASES.POLICE_IDENTIFY) {
+    return PHASE_TIMER_LIMITS.policeIdentifySeconds.default * 1000;
+  }
+  if (phase === GAME_PHASES.REVEAL_ROLES) return PHASE_TIMER_LIMITS.revealSeconds.default * 1000;
   return ROUND_RESULTS_AUTO_NEXT_MS;
 }
 
@@ -267,6 +331,27 @@ function pushEvent(roundState, text, type, now = Date.now()) {
   roundState.events.push({ id: `evt-${now}-${type}-${roundState.events.length}`, text, type, timestamp: now });
 }
 
+/**
+ * Card swaps move chits between seats, so the cached "who holds which rank" ids are
+ * derived from the deck itself rather than maintained by hand. Called after every deal
+ * and after every swap.
+ */
+export function reindexRoleHolders(roundState) {
+  roundState.rajaId = null;
+  roundState.raniId = null;
+  roundState.mantriId = null;
+  roundState.policeId = null;
+  roundState.kallanId = null;
+  for (const [playerId, role] of Object.entries(roundState.rolesByPlayerId)) {
+    if (role === ROLES.RAJA) roundState.rajaId = playerId;
+    else if (role === ROLES.RANI) roundState.raniId = playerId;
+    else if (role === ROLES.MANTRI) roundState.mantriId = playerId;
+    else if (role === ROLES.POLICE) roundState.policeId = playerId;
+    else if (role === ROLES.KALLAN) roundState.kallanId = playerId;
+  }
+  return roundState;
+}
+
 export function createNewRound(players, roundNumber, settings, customRoles = []) {
   if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) {
     throw new Error(`Cannot start round with ${players.length} players.`);
@@ -276,19 +361,14 @@ export function createNewRound(players, roundNumber, settings, customRoles = [])
   // roles as the host defined them at deal time, not whatever they are edited to later.
   const dealtCustomRoles = sanitizeCustomRoles(customRoles);
   const deck = buildRoleDeck(players.length, dealtCustomRoles);
-  const rolesByPlayerId = {};
-  let rajaId = null;
-  let mantriId = null;
-  let policeId = null;
-  let kallanId = null;
+  const ladder = buildDiscoverySequence(deck, dealtCustomRoles);
+  if (!ladder.ok) {
+    throw new Error(ladder.error);
+  }
 
+  const rolesByPlayerId = {};
   players.forEach((player, idx) => {
-    const role = deck[idx];
-    rolesByPlayerId[player.id] = role;
-    if (role === ROLES.RAJA) rajaId = player.id;
-    if (role === ROLES.MANTRI) mantriId = player.id;
-    if (role === ROLES.POLICE) policeId = player.id;
-    if (role === ROLES.KALLAN) kallanId = player.id;
+    rolesByPlayerId[player.id] = deck[idx];
   });
 
   const now = Date.now();
@@ -297,32 +377,44 @@ export function createNewRound(players, roundNumber, settings, customRoles = [])
     phase: GAME_PHASES.ROLE_ASSIGNMENT,
     rolesByPlayerId,
     customRoles: dealtCustomRoles,
-    rajaId,
-    mantriId,
-    policeId,
-    kallanId,
+    rajaId: null,
+    raniId: null,
+    mantriId: null,
+    policeId: null,
+    kallanId: null,
     rajaAcknowledged: false,
     // Players who have physically scratched their chit open this round. The deal
     // phase holds until this list covers everyone.
     roleRevealedBy: [],
     roleRevealGraceUsed: false,
+    /**
+     * The sequential role-discovery state. `revealedIds` are the seats whose rank the whole
+     * court legally knows (the Raja, then every rung found so far); everyone else stays
+     * sealed. `triedIds` resets on each hand-off, since the next rung is a different card.
+     */
+    discovery: {
+      sequence: ladder.sequence,
+      stepIndex: 0,
+      targetRole: null,
+      chooserId: null,
+      revealedIds: [],
+      triedIds: [],
+      swaps: [],
+      attempts: 0,
+      history: [],
+      complete: false,
+    },
     policeAction: {
       done: false,
       targetId: null,
       targetIsKallan: null,
       publicClue: null, // { type: 'WARRANT' | 'CLEARED', suspectIds: string[], message: string }
     },
-    mantriAction: {
-      done: false,
-      inspectedId: null,
-      inspectedRoleCategory: null, // 'PRAJA' | 'COURT_MEMBER'
-    },
     // The Police's decisive "who is the Kallan" identification for this round.
-    identification: null, // { policeId, targetId, correct, submittedAt }
+    identification: null, // { policeId, targetId, correct, attempts, submittedAt }
     alibisSubmitted: [],
-    guess: null,
     roundScores: null,
-    resolution: null, // { caught: boolean, by: 'POLICE' | 'MANTRI' | 'TIMEOUT' }
+    resolution: null, // { caught: boolean, by: 'POLICE' | 'DISCOVERY' | 'IDENTIFY' }
     phaseStartedAt: now,
     phaseDeadline: now + phaseTimerMs(settings, GAME_PHASES.ROLE_ASSIGNMENT),
     events: [
@@ -334,6 +426,7 @@ export function createNewRound(players, roundNumber, settings, customRoles = [])
       },
     ],
   };
+  reindexRoleHolders(roundState);
   return roundState;
 }
 
@@ -363,7 +456,11 @@ export function advanceToRajaReveal(roundState, settings) {
   return { changed: true };
 }
 
-export function acknowledgeRaja(roundState, actorId, rajaName, settings) {
+/**
+ * The Raja's chit is the only rank opened at the start of a round. Acknowledging it puts
+ * the crown at the top of the ladder and hands the first search to the Raja.
+ */
+export function acknowledgeRaja(roundState, actorId, rajaName, settings, players = []) {
   if (roundState.phase !== GAME_PHASES.RAJA_REVEAL) {
     return { ok: false, error: 'Raja reveal is not active right now.' };
   }
@@ -376,231 +473,264 @@ export function acknowledgeRaja(roundState, actorId, rajaName, settings) {
 
   const now = Date.now();
   roundState.rajaAcknowledged = true;
-  setPhase(roundState, GAME_PHASES.COURT_ACTION, settings, now);
+  roundState.discovery.revealedIds = [roundState.rajaId];
+  enterDiscoveryStep(roundState, players, settings, 1, roundState.rajaId, now);
   roundState.events.push({
     id: `evt-${now}-raja`,
-    text: `${rajaName} revealed as Raja! "Mantri & Police, step forth and find the Kallan!"`,
+    text: `${rajaName} revealed as Raja! Every other chit stays sealed — the search begins.`,
     type: 'raja',
     timestamp: now,
   });
 
-  return { ok: true };
+  return { ok: true, step: describeDiscoveryStep(roundState) };
 }
 
 /**
- * Records the Police's suspect selection and publishes the resulting court clue.
- * Legal only during the POLICE_IDENTIFY phase.
+ * Opens ladder step `stepIndex` with `chooserId` on the clock. The rung that seeks the
+ * Kallan always runs in POLICE_IDENTIFY — by construction the Police sits directly above
+ * the Kallan — and every rung above it runs in DISCOVERY.
  */
-export function performPoliceAction(roundState, players, actorId, targetId) {
-  if (roundState.phase !== GAME_PHASES.POLICE_IDENTIFY) {
-    return { ok: false, error: 'Police identification is not active right now.' };
-  }
-  if (actorId !== roundState.policeId) {
-    return { ok: false, error: 'Only the Police can identify a suspect.' };
-  }
-  if (roundState.policeAction.done) {
-    return { ok: false, error: 'Police has already identified a suspect this round.' };
-  }
-  if (isPhaseExpired(roundState)) {
-    return { ok: false, expired: true, error: "Time's up! The identification window has closed." };
-  }
+export function enterDiscoveryStep(roundState, players, settings, stepIndex, chooserId, now = Date.now()) {
+  const d = roundState.discovery;
+  d.stepIndex = stepIndex;
+  d.chooserId = chooserId;
+  d.targetRole = d.sequence[stepIndex] ?? null;
+  d.triedIds = [];
+  d.swaps = [];
+  d.attempts = 0;
 
-  const target = players.find((p) => p.id === targetId);
-  if (!target) {
-    return { ok: false, error: 'Selected suspect not found.' };
-  }
-  if (targetId === roundState.policeId) {
-    return { ok: false, error: 'Police cannot identify themselves.' };
-  }
-  if (targetId === roundState.rajaId) {
-    return { ok: false, error: 'The Raja is above suspicion.' };
-  }
+  const isFinal = d.targetRole === ROLES.KALLAN;
+  setPhase(roundState, isFinal ? GAME_PHASES.POLICE_IDENTIFY : GAME_PHASES.DISCOVERY, settings, now);
+  if (isFinal) publishPatrolClue(roundState, players, now);
+  return roundState.phaseDeadline - now;
+}
 
-  const isKallan = roundState.rolesByPlayerId[targetId] === ROLES.KALLAN;
-  roundState.policeAction.done = true;
-  roundState.policeAction.targetId = targetId;
-  roundState.policeAction.targetIsKallan = isKallan;
+/**
+ * The public patrol clue that opens the Kallan rung. It names the thief alongside one
+ * innocent seat, which the court may act on without ever being told who holds which chit.
+ */
+function publishPatrolClue(roundState, players, now = Date.now()) {
+  const d = roundState.discovery;
+  const sealed = players.filter((p) => !d.revealedIds.includes(p.id));
+  if (players.length < 5 || sealed.length < 3) return;
 
-  // For 5+ players, Police's patrol narrows down the search with a court clue
-  if (players.length >= 5) {
-    const hiddenNonPolice = players.filter(
-      (p) => p.id !== roundState.rajaId && p.id !== roundState.policeId
+  const decoys = sealed.filter((p) => p.id !== roundState.kallanId);
+  if (decoys.length === 0) return;
+  const decoy = decoys[crypto.randomInt(0, decoys.length)];
+  const suspectIds = shuffleArray([roundState.kallanId, decoy.id]);
+  const names = suspectIds.map((id) => players.find((p) => p.id === id)?.name).join(' or ');
+
+  roundState.policeAction.publicClue = {
+    type: 'WARRANT',
+    suspectIds,
+    message: `Police Patrol Warrant: the trail to the Kallan leads to ${names}!`,
+  };
+  pushEvent(roundState, roundState.policeAction.publicClue.message, 'police', now);
+}
+
+/** Seats the current chooser is allowed to search: sealed, and never their own. */
+export function getDiscoveryCandidateIds(roundState, players) {
+  const d = roundState.discovery;
+  return players
+    .filter((p) => !d.revealedIds.includes(p.id) && p.id !== d.chooserId)
+    .map((p) => p.id);
+}
+
+/**
+ * Chits change hands for `swapCount` hops, starting at the wrongly-searched seat. The
+ * hunted card itself is never allowed into the swap, so a seat the chooser already ruled
+ * out cannot quietly be handed the target — the reshuffle stays a genuine scramble while
+ * the deduction the wrong pick earned remains true.
+ */
+function performCardSwaps(roundState, players, pickedId, swapCount) {
+  const d = roundState.discovery;
+  const sealedIds = players
+    .filter((p) => !d.revealedIds.includes(p.id) && p.id !== d.chooserId)
+    .map((p) => p.id);
+  const roles = roundState.rolesByPlayerId;
+  const log = [];
+  let cursor = pickedId;
+
+  for (let hop = 0; hop < swapCount; hop += 1) {
+    const partners = sealedIds.filter(
+      (id) => id !== cursor && roles[id] !== d.targetRole
     );
-    if (isKallan) {
-      const decoys = hiddenNonPolice.filter((p) => p.id !== targetId);
-      const decoy = decoys[crypto.randomInt(0, decoys.length)];
-      const pair = shuffleArray([targetId, decoy.id]);
-      const names = pair.map((id) => players.find((p) => p.id === id)?.name).join(' or ');
-      roundState.policeAction.publicClue = {
-        type: 'WARRANT',
-        suspectIds: pair,
-        message: `Police Patrol Warrant: Strong trail leads to ${names}!`,
-      };
-    } else {
-      roundState.policeAction.publicClue = {
-        type: 'CLEARED',
-        suspectIds: [targetId],
-        message: `Police Patrol Report: ${target.name} has been verified NOT the Kallan.`,
-      };
-    }
+    if (partners.length === 0) break;
+    const partner = partners[crypto.randomInt(0, partners.length)];
+    [roles[cursor], roles[partner]] = [roles[partner], roles[cursor]];
+    log.push({ fromId: cursor, withId: partner });
+    cursor = partner;
   }
 
-  const now = Date.now();
-  roundState.events.push({
-    id: `evt-${now}-police`,
-    text: roundState.policeAction.publicClue
-      ? roundState.policeAction.publicClue.message
-      : 'Police completed their secret patrol across the court.',
-    type: 'police',
-    timestamp: now,
-  });
-
-  return { ok: true, isKallan };
+  if (log.length > 0) reindexRoleHolders(roundState);
+  return log;
 }
 
 /**
- * The Police's decisive turn: name the player they believe is the Kallan.
- * Server-authoritative — validates role, room membership, duplicate and deadline.
+ * A chooser names one sealed seat. Correct calls reveal that rank and pass the turn down
+ * the ladder; wrong calls keep the role hidden, swap the chits and leave the same chooser
+ * on the clock. Server-authoritative: identity, phase, eligibility and deadline all checked.
  */
-export function submitPoliceIdentification(roundState, players, actorId, targetId, settings) {
-  if (roundState.phase !== GAME_PHASES.POLICE_IDENTIFY) {
-    return { ok: false, error: 'It is not the Police identification phase.' };
+export function submitDiscoveryPick(roundState, players, actorId, targetId, settings) {
+  const d = roundState.discovery;
+  if (
+    roundState.phase !== GAME_PHASES.DISCOVERY &&
+    roundState.phase !== GAME_PHASES.POLICE_IDENTIFY
+  ) {
+    return { ok: false, error: 'No one is searching right now.' };
   }
-  if (actorId !== roundState.policeId) {
-    return { ok: false, error: 'Only the Police can identify the Kallan.' };
+  if (d.complete) {
+    return { ok: false, error: 'The search is over for this round.' };
   }
-  if (roundState.identification || roundState.policeAction.done) {
-    return { ok: false, error: 'The Police has already made an identification this round.' };
+  if (!actorId || actorId !== d.chooserId) {
+    return { ok: false, error: 'Only the current chooser may search a chit.' };
   }
   if (isPhaseExpired(roundState)) {
-    return { ok: false, expired: true, error: "Time's up! The identification window has closed." };
+    return { ok: false, expired: true, error: "Time's up! This search turn has closed." };
+  }
+  if (!getDiscoveryCandidateIds(roundState, players).includes(targetId)) {
+    return { ok: false, error: 'That seat is not available to search.' };
   }
 
-  const res = performPoliceAction(roundState, players, actorId, targetId);
-  if (!res.ok) return res;
-
   const now = Date.now();
-  const correct = targetId === roundState.kallanId;
-  const suspect = players.find((p) => p.id === targetId);
-  const police = players.find((p) => p.id === roundState.policeId);
+  const targetRole = d.targetRole;
+  const chooser = players.find((p) => p.id === actorId);
+  const picked = players.find((p) => p.id === targetId);
+  const correct = roundState.rolesByPlayerId[targetId] === targetRole;
+  const isFinalRung = targetRole === ROLES.KALLAN;
 
-  roundState.identification = {
-    policeId: roundState.policeId,
+  d.attempts += 1;
+  const stepRecord = {
+    stepIndex: d.stepIndex,
+    role: targetRole,
+    chooserId: actorId,
     targetId,
     correct,
-    submittedAt: now,
+    attempt: d.attempts,
+    swaps: [],
+    at: now,
   };
 
-  // Every identification publishes a court-visible clue, even below 5 players.
-  roundState.policeAction.publicClue = correct
-    ? {
-        type: 'WARRANT',
-        suspectIds: [targetId],
-        message: `Police identification: ${police?.name} names ${suspect?.name} as the Kallan!`,
-      }
-    : {
-        type: 'CLEARED',
-        suspectIds: [targetId],
-        message: `Police identification: ${suspect?.name} is NOT the Kallan.`,
-      };
-
-  if (correct) {
-    resolveRound(roundState, players, settings, { caught: true, by: 'POLICE' }, now);
-    return { ok: true, correct, endsRound: true, roundScores: roundState.roundScores };
+  if (!correct) {
+    d.triedIds.push(targetId);
+    stepRecord.swaps = performCardSwaps(roundState, players, targetId, sanitizeCardSwaps(settings?.cardSwaps));
+    d.swaps = stepRecord.swaps;
+    d.history.push(stepRecord);
+    pushEvent(
+      roundState,
+      `${chooser?.name} searched ${picked?.name} — not the ${roleMetaFor(targetRole, roundState.customRoles)?.name || targetRole}.` +
+        (stepRecord.swaps.length > 0 ? ' Two sealed chits changed hands!' : ''),
+      'search',
+      now
+    );
+    return {
+      ok: true,
+      correct: false,
+      foundRole: targetRole,
+      swaps: stepRecord.swaps,
+      candidates: getDiscoveryCandidateIds(roundState, players),
+      step: describeDiscoveryStep(roundState),
+    };
   }
 
-  roundState.events.push({
-    id: `evt-${now}-identify-miss`,
-    text: `${police?.name} (Police) identified ${suspect?.name} — but they are NOT the Kallan!`,
-    type: 'escaped',
-    timestamp: now,
-  });
-  // One identification per round: a miss closes the case just like a hit does.
-  resolveRound(roundState, players, settings, { caught: false, by: 'POLICE' }, now);
-  return { ok: true, correct, endsRound: true, roundScores: roundState.roundScores };
-}
-
-/** Marks the Police turn as failed when their timer expires without an identification. */
-export function expirePoliceIdentification(roundState) {
-  const now = Date.now();
-  roundState.identification = {
-    policeId: roundState.policeId,
-    targetId: null,
-    correct: false,
-    expired: true,
-    submittedAt: now,
-  };
+  d.history.push(stepRecord);
+  const roleName = roleMetaFor(targetRole, roundState.customRoles)?.name || targetRole;
+  d.revealedIds.push(targetId);
   pushEvent(
     roundState,
-    'Time ran out! The Police could not identify the Kallan this round.',
-    'system',
+    `${chooser?.name} found ${picked?.name} — the ${roleName} steps into the light!`,
+    'found',
     now
   );
-  return { ok: true };
+
+  if (isFinalRung) {
+    d.complete = true;
+    roundState.identification = {
+      policeId: actorId,
+      targetId,
+      correct: true,
+      attempts: d.attempts,
+      submittedAt: now,
+    };
+    resolveRound(roundState, players, settings, { caught: true, by: 'POLICE' }, now);
+    return {
+      ok: true,
+      correct: true,
+      foundRole: targetRole,
+      endsRound: true,
+      roundScores: roundState.roundScores,
+      step: describeDiscoveryStep(roundState),
+    };
+  }
+
+  enterDiscoveryStep(roundState, players, settings, d.stepIndex + 1, targetId, now);
+  const nextRole = roleMetaFor(d.targetRole, roundState.customRoles)?.name || d.targetRole;
+  pushEvent(
+    roundState,
+    `${picked?.name} is the ${roleName} and now searches for the ${nextRole}!`,
+    'turn',
+    now
+  );
+
+  return { ok: true, correct: true, foundRole: targetRole, step: describeDiscoveryStep(roundState) };
 }
 
-export function performMantriAction(
-  roundState,
-  players,
-  actorId,
-  targetId = null,
-  { force = false } = {}
-) {
-  if (roundState.phase !== GAME_PHASES.COURT_ACTION) {
-    return { ok: false, error: 'Court actions are not active right now.' };
-  }
-  if (actorId !== roundState.mantriId) {
-    return { ok: false, error: 'Only the Mantri can perform ministerial consultation.' };
-  }
-  if (roundState.mantriAction.done) {
-    return { ok: false, error: 'Mantri has already completed consultation.' };
-  }
-  if (!force && isPhaseExpired(roundState)) {
-    return { ok: false, expired: true, error: "Time's up! The court action window has closed." };
-  }
-
-  let inspectedId = null;
-  let inspectedRoleCategory = null;
-
-  if (players.length >= 5 && targetId) {
-    const target = players.find((p) => p.id === targetId);
-    if (!target) {
-      return { ok: false, error: 'Selected player not found.' };
-    }
-    if (targetId === roundState.mantriId || targetId === roundState.rajaId) {
-      return { ok: false, error: 'Mantri cannot question the Raja or themselves.' };
-    }
-    inspectedId = targetId;
-    const role = roundState.rolesByPlayerId[targetId];
-    inspectedRoleCategory = role === ROLES.PRAJA ? 'PRAJA' : 'SUSPECT_OR_POLICE';
-  }
-
-  roundState.mantriAction = {
-    done: true,
-    inspectedId,
-    inspectedRoleCategory,
+/** What the court is allowed to see about the live step. */
+function describeDiscoveryStep(roundState) {
+  const d = roundState.discovery;
+  return {
+    stepIndex: d.stepIndex,
+    targetRole: d.targetRole,
+    chooserId: d.chooserId,
+    phase: roundState.phase,
   };
+}
 
+/**
+ * The ladder ran out of clock before the chooser found the rank. The round settles as a
+ * Kallan escape: nobody below the broken rung ever got their turn.
+ */
+export function expireDiscoveryStep(roundState, players, settings) {
+  const d = roundState.discovery;
+  if (d.complete) return { ok: false, error: 'The search is already over.' };
   const now = Date.now();
-  roundState.events.push({
-    id: `evt-${now}-mantri-act`,
-    text: 'Mantri has reviewed the royal court and is preparing to name the Kallan.',
-    type: 'mantri',
-    timestamp: now,
-  });
+  const isFinal = d.targetRole === ROLES.KALLAN;
+  const roleName = roleMetaFor(d.targetRole, roundState.customRoles)?.name || d.targetRole;
+  const chooser = players.find((p) => p.id === d.chooserId);
 
-  return { ok: true, inspectedRoleCategory };
+  d.complete = true;
+  if (isFinal) {
+    roundState.identification = {
+      policeId: d.chooserId,
+      targetId: null,
+      correct: false,
+      expired: true,
+      attempts: d.attempts,
+      submittedAt: now,
+    };
+    pushEvent(roundState, 'Time ran out! The Police never named the Kallan.', 'system', now);
+  } else {
+    pushEvent(
+      roundState,
+      `Time ran out! ${chooser?.name} never found the ${roleName}, and the ladder stops here.`,
+      'system',
+      now
+    );
+  }
+
+  resolveRound(roundState, players, settings, { caught: false, by: isFinal ? 'POLICE' : 'DISCOVERY' }, now);
+  return { ok: true, roundScores: roundState.roundScores };
 }
 
 export function submitAlibi(roundState, actorId) {
   if (
-    roundState.phase !== GAME_PHASES.COURT_ACTION &&
+    roundState.phase !== GAME_PHASES.DISCOVERY &&
     roundState.phase !== GAME_PHASES.POLICE_IDENTIFY
   ) {
-    return { ok: false, error: 'Alibis can only be declared during court actions.' };
+    return { ok: false, error: 'Alibis can only be declared while the court is searching.' };
   }
   if (isPhaseExpired(roundState)) {
-    return { ok: false, expired: true, error: "Time's up! The court action window has closed." };
+    return { ok: false, expired: true, error: "Time's up! The search turn has closed." };
   }
   if (actorId === roundState.rajaId) {
     return { ok: false, error: 'The Raja does not need an alibi.' };
@@ -611,74 +741,26 @@ export function submitAlibi(roundState, actorId) {
   return { ok: true };
 }
 
-/** COURT_ACTION is complete once the Mantri has consulted the court. */
-export function canAdvanceToPoliceIdentify(roundState) {
-  return roundState.phase === GAME_PHASES.COURT_ACTION && roundState.mantriAction.done;
-}
-
-export function advanceToPoliceIdentify(roundState, settings) {
-  if (roundState.phase !== GAME_PHASES.COURT_ACTION) {
-    return { changed: false, error: 'Not in court action phase.' };
-  }
-  const now = Date.now();
-  setPhase(roundState, GAME_PHASES.POLICE_IDENTIFY, settings, now);
-  pushEvent(
-    roundState,
-    'All eyes on the Police! Name the player you believe is the Kallan.',
-    'turn',
-    now
-  );
-  return { changed: true };
-}
-
-export function advanceToMantriGuess(roundState, settings) {
-  if (
-    roundState.phase !== GAME_PHASES.COURT_ACTION &&
-    roundState.phase !== GAME_PHASES.POLICE_IDENTIFY
-  ) {
-    return { changed: false };
-  }
-  const now = Date.now();
-  setPhase(roundState, GAME_PHASES.MANTRI_GUESS, settings, now);
-  roundState.events.push({
-    id: `evt-${now}-guess-turn`,
-    text: 'All eyes on the Mantri! Who is the Kallan?',
-    type: 'turn',
-    timestamp: now,
-  });
-  return { changed: true };
-}
-
-export function getValidSuspectIds(roundState, players) {
-  return players
-    .filter((p) => p.id !== roundState.rajaId && p.id !== roundState.mantriId)
-    .map((p) => p.id);
-}
-
-/** Eligible targets for the Police identification: anyone but the Raja and the Police. */
-export function getPoliceSuspectIds(roundState, players) {
-  return players
-    .filter((p) => p.id !== roundState.rajaId && p.id !== roundState.policeId)
-    .map((p) => p.id);
-}
 
 /**
  * Single settlement path for a round: scores every player and opens the reveal.
- * `by` is POLICE when the Police's identification caught the Kallan directly.
+ * `by` is POLICE when the ladder reached the Kallan, DISCOVERY when it broke below.
  */
 export function resolveRound(roundState, players, settings, { caught, by }, now = Date.now()) {
   roundState.resolution = { caught, by, at: now };
+  roundState.discovery.complete = true;
   roundState.roundScores = calculateRoundScores(roundState, players, settings?.scoring);
   setPhase(roundState, GAME_PHASES.REVEAL_ROLES, settings, now);
 
   const policePlayer = players.find((p) => p.id === roundState.policeId);
+  const brokenRole = roundState.discovery.targetRole;
   roundState.events.push({
     id: `evt-${now}-resolve-${roundState.events.length}`,
     text: caught
-      ? by === 'POLICE'
-        ? `${policePlayer?.name} (Police) identified the Kallan — KALLAN CAUGHT!`
-        : 'KALLAN CAUGHT! The court secures the treasury.'
-      : 'The Kallan escaped and stole the reward!',
+      ? `${policePlayer?.name} (Police) named the Kallan — KALLAN CAUGHT! The whole ladder stands revealed.`
+      : by === 'DISCOVERY'
+        ? `The court never found the ${roleMetaFor(brokenRole, roundState.customRoles)?.name || brokenRole}. The Kallan escapes with the reward!`
+        : 'The Police ran out of time on the final rung. The Kallan escapes with the reward!',
     type: caught ? 'caught' : 'escaped',
     timestamp: now,
   });
@@ -686,63 +768,13 @@ export function resolveRound(roundState, players, settings, { caught, by }, now 
   return roundState.roundScores;
 }
 
-/**
- * Records the Mantri's accusation. `force` is reserved for the server's own deadline
- * fallback, which runs at (or after) the deadline and must still settle the round.
- */
-export function submitMantriGuess(roundState, players, actorId, suspectId, settings, { force = false } = {}) {
-  if (roundState.phase !== GAME_PHASES.MANTRI_GUESS) {
-    return { ok: false, error: 'It is not the Mantri guessing phase.' };
-  }
-  if (actorId !== roundState.mantriId) {
-    return { ok: false, error: 'Only the Mantri can accuse the Kallan.' };
-  }
-  if (roundState.guess) {
-    return { ok: false, error: 'Accusation has already been locked in.' };
-  }
-  if (!force && isPhaseExpired(roundState)) {
-    return { ok: false, expired: true, error: "Time's up! The accusation window has closed." };
-  }
-
-  const validSuspects = getValidSuspectIds(roundState, players);
-  if (!validSuspects.includes(suspectId)) {
-    return { ok: false, error: 'Invalid suspect selected.' };
-  }
-
-  const correct = suspectId === roundState.kallanId;
-  const now = Date.now();
-  const mantriPlayer = players.find((p) => p.id === roundState.mantriId);
-  const suspectPlayer = players.find((p) => p.id === suspectId);
-
-  roundState.guess = {
-    mantriId: roundState.mantriId,
-    suspectId,
-    correct,
-    submittedAt: now,
-  };
-
-  roundState.events.push({
-    id: `evt-${now}-accuse`,
-    text: correct
-      ? `${mantriPlayer?.name} (Mantri) accused ${suspectPlayer?.name} — KALLAN CAUGHT!`
-      : `${mantriPlayer?.name} (Mantri) accused ${suspectPlayer?.name} — WRONG! The Kallan escaped!`,
-    type: correct ? 'caught' : 'escaped',
-    timestamp: now,
-  });
-
-  resolveRound(roundState, players, settings, { caught: correct, by: 'MANTRI' }, now);
-
-  return { ok: true, correct, roundScores: roundState.roundScores };
-}
-
 export function calculateRoundScores(roundState, players, customScoring = DEFAULT_SCORING) {
   const scoring = sanitizeScoring(customScoring);
-  const caught = Boolean(roundState.resolution?.caught ?? roundState.guess?.correct);
-  const policeIdentified = Boolean(roundState.identification);
+  const caught = Boolean(roundState.resolution?.caught);
   const policeHitKallan = Boolean(roundState.identification?.correct);
-  const policeMissedIdentification =
-    policeIdentified && !roundState.identification?.expired && !policeHitKallan;
-  const mantriGotTurn = Boolean(roundState.guess);
+  const policeSearched = Number(roundState.identification?.attempts || 0) > 0;
+  const policeMissedIdentification = !caught && policeSearched && !policeHitKallan;
+  const ladder = roundState.discovery?.sequence || [];
   const scores = {};
   const customRolesById = {};
   for (const role of roundState.customRoles || []) customRolesById[role.id] = role;
@@ -758,36 +790,37 @@ export function calculateRoundScores(roundState, players, customScoring = DEFAUL
       // A host's custom role is worth its own flat amount and sits outside the
       // catch-or-escape split the royal roles live on.
       basePoints = customRole.points;
-      reason = `Held the custom role ${customRole.name}`;
+      reason = `Held the custom role ${customRole.name}, rung ${ladder.indexOf(customRole.id) + 1} of the ladder`;
     } else {
       switch (role) {
         case ROLES.RAJA:
           basePoints = scoring.raja;
-          reason = 'Sovereign Raja of the court';
+          reason = 'Sovereign Raja — top of the ladder';
+          break;
+        case ROLES.RANI:
+          basePoints = caught ? scoring.raniCatch : scoring.raniMiss;
+          reason = caught
+            ? 'Found by the Raja, then carried the search downward'
+            : 'The ladder broke before the Rani could hunt';
           break;
         case ROLES.MANTRI:
-          if (!mantriGotTurn) {
-            basePoints = caught ? scoring.mantriAssist : scoring.mantriMiss;
-            reason = caught
-              ? 'Kallan named by the Police before the Mantri had to accuse!'
-              : 'Never reached the accusation stage';
-          } else {
-            basePoints = caught ? scoring.mantriCatch : scoring.mantriMiss;
-            reason = caught ? 'Successfully identified the Kallan!' : 'Accused the wrong suspect';
-          }
+          basePoints = caught ? scoring.mantriCatch : scoring.mantriMiss;
+          reason = caught
+            ? 'Found mid-ladder, and the Kallan was named above'
+            : 'The ladder never reached the bottom rung';
           break;
         case ROLES.POLICE:
           basePoints = caught ? scoring.policeCatch : scoring.policeMiss;
           if (policeHitKallan) {
             bonusPoints = scoring.policePatrolBonus;
-            reason = caught
-              ? 'Kallan identified + Sharp Eye Bonus!'
-              : 'Earned Sharp Eye Bonus despite the court miss';
+            reason = 'Named the Kallan on the final rung + Sharp Eye Bonus!';
           } else if (policeMissedIdentification) {
             bonusPoints = scoring.policeIdentifyMiss;
-            reason = 'Identified the wrong player — the Kallan slipped away';
+            reason = 'Searched the sealed chits but never found the Kallan';
           } else {
-            reason = caught ? 'Assisted the court in catching the Kallan' : 'Kallan evaded capture';
+            reason = caught
+              ? 'Named the Kallan before the clock ran out'
+              : 'Never reached the final rung';
           }
           break;
         case ROLES.KALLAN:
@@ -838,17 +871,20 @@ export function computeStandings(players, roundHistory) {
     totals[p.id] = 0;
     stats[p.id] = {
       timesRaja: 0,
+      timesRani: 0,
       timesMantri: 0,
       timesPolice: 0,
       timesKallan: 0,
       timesPraja: 0,
       kallanEscapes: 0,
-      mantriCatches: 0,
-      policeHits: 0,
+      ladderRuns: 0,
+      searchesMade: 0,
+      correctSearches: 0,
     };
   }
 
   for (const round of roundHistory) {
+    const searches = (round.discovery?.steps || []).filter((s) => s.chooserId);
     for (const p of players) {
       const entry = round.scores?.[p.id];
       if (!entry) continue;
@@ -857,19 +893,19 @@ export function computeStandings(players, roundHistory) {
       const s = stats[p.id];
       if (!s) continue;
       if (entry.role === ROLES.RAJA) s.timesRaja += 1;
-      if (entry.role === ROLES.MANTRI) {
-        s.timesMantri += 1;
-        if (round.caught) s.mantriCatches += 1;
-      }
-      if (entry.role === ROLES.POLICE) {
-        s.timesPolice += 1;
-        if (entry.bonusPoints > 0) s.policeHits += 1;
-      }
+      if (entry.role === ROLES.RANI) s.timesRani += 1;
+      if (entry.role === ROLES.MANTRI) s.timesMantri += 1;
+      if (entry.role === ROLES.POLICE) s.timesPolice += 1;
+      if (entry.role === ROLES.PRAJA) s.timesPraja += 1;
       if (entry.role === ROLES.KALLAN) {
         s.timesKallan += 1;
         if (!round.caught) s.kallanEscapes += 1;
       }
-      if (entry.role === ROLES.PRAJA) s.timesPraja += 1;
+      if (round.caught) s.ladderRuns += 1;
+
+      const mine = searches.filter((step) => step.chooserId === p.id);
+      s.searchesMade += mine.length;
+      s.correctSearches += mine.filter((step) => step.correct).length;
     }
   }
 
@@ -894,6 +930,7 @@ export function projectRoomForPlayer(room, viewerPlayerId) {
   const isRevealedPhase =
     rs &&
     [GAME_PHASES.REVEAL_ROLES, GAME_PHASES.ROUND_RESULTS, GAME_PHASES.GAME_OVER].includes(rs.phase);
+  const revealedSeats = (rs && rs.discovery && rs.discovery.revealedIds) || [];
 
   const players = room.players.map((p) => {
     let visibleRole = null;
@@ -904,6 +941,9 @@ export function projectRoomForPlayer(room, viewerPlayerId) {
         visibleRole = rs.rolesByPlayerId[p.id] || null;
       } else if (p.id === rs.rajaId && rs.phase !== GAME_PHASES.ROLE_ASSIGNMENT) {
         visibleRole = ROLES.RAJA;
+      } else if (revealedSeats.includes(p.id)) {
+        // A rung the whole court watched being found: its rank is public from then on.
+        visibleRole = rs.rolesByPlayerId[p.id] || null;
       }
     }
 
@@ -929,9 +969,12 @@ export function projectRoomForPlayer(room, viewerPlayerId) {
 
   let sanitizedRound = null;
   if (rs) {
-    const viewerIsPolice = viewerPlayerId === rs.policeId;
-    const viewerIsMantri = viewerPlayerId === rs.mantriId;
+    const d = rs.discovery || {};
     const expired = isPhaseExpired(rs);
+    const stepActive =
+      (rs.phase === GAME_PHASES.DISCOVERY || rs.phase === GAME_PHASES.POLICE_IDENTIFY) &&
+      !d.complete &&
+      !expired;
 
     sanitizedRound = {
       roundNumber: rs.roundNumber,
@@ -943,37 +986,38 @@ export function projectRoomForPlayer(room, viewerPlayerId) {
       myRoleRevealed: Boolean(rs.roleRevealedBy?.includes(viewerPlayerId)),
       roleRevealCount: rs.roleRevealedBy?.length || 0,
       roleRevealRequired: room.players.length,
-      policeDone: rs.policeAction.done,
-      mantriDone: rs.mantriAction.done,
       policeClue: rs.policeAction.publicClue,
-      // Result of the Police's decisive identification turn; correctness is public
-      // only once the Police has actually submitted, and the role itself stays hidden
-      // until REVEAL_ROLES.
-      policeIdentification:
-        viewerIsPolice || isRevealedPhase || rs.identification
-          ? {
-              targetId: rs.identification?.targetId ?? null,
-              correct: rs.identification ? Boolean(rs.identification.correct) : null,
-              expired: Boolean(rs.identification?.expired),
-              submittedAt: rs.identification?.submittedAt ?? null,
-            }
-          : null,
-      privateMantriResult:
-        viewerIsMantri || isRevealedPhase
-          ? {
-              inspectedId: rs.mantriAction.inspectedId,
-              inspectedRoleCategory: rs.mantriAction.inspectedRoleCategory,
-            }
-          : null,
-      canMantriGuess:
-        rs.phase === GAME_PHASES.MANTRI_GUESS && viewerIsMantri && !rs.guess && !expired,
-      canPoliceIdentify:
-        rs.phase === GAME_PHASES.POLICE_IDENTIFY && viewerIsPolice && !rs.policeAction.done && !expired,
-      canMantriAct:
-        rs.phase === GAME_PHASES.COURT_ACTION && viewerIsMantri && !rs.mantriAction.done && !expired,
-      policeSuspectIds:
-        rs.phase === GAME_PHASES.POLICE_IDENTIFY ? getPoliceSuspectIds(rs, room.players) : [],
-      guess: rs.guess,
+      // The Police's call on the final rung. Nothing about it exists until the ladder
+      // reaches the Kallan, and a wrong search never lands here.
+      policeIdentification: rs.identification
+        ? {
+            targetId: rs.identification.targetId,
+            correct: Boolean(rs.identification.correct),
+            expired: Boolean(rs.identification.expired),
+            attempts: Number(rs.identification.attempts || 0),
+            submittedAt: rs.identification.submittedAt,
+          }
+        : null,
+      /**
+       * The live rung of the role ladder. Everything in it is public by construction: the
+       * chooser's identity, the rank being hunted, which seats have been searched, and
+       * which chits changed hands. Which seat holds which role stays sealed.
+       */
+      discovery: {
+        sequence: d.sequence || [],
+        stepIndex: d.stepIndex ?? 0,
+        targetRole: d.targetRole ?? null,
+        targetRoleMeta: roleMetaFor(d.targetRole, room.customRoles),
+        chooserId: d.chooserId ?? null,
+        revealedIds: [...(d.revealedIds || [])],
+        triedIds: [...(d.triedIds || [])],
+        attempts: d.attempts ?? 0,
+        swaps: [...(d.swaps || [])],
+        history: (d.history || []).map((step) => ({ ...step })),
+        complete: Boolean(d.complete),
+        canChoose: stepActive && viewerPlayerId === d.chooserId,
+        candidateIds: stepActive ? getDiscoveryCandidateIds(rs, room.players) : [],
+      },
       resolution: rs.resolution,
       roundScores: isRevealedPhase ? rs.roundScores : null,
       revealedRoles: isRevealedPhase ? rs.rolesByPlayerId : null,

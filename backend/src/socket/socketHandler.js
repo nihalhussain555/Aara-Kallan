@@ -1,37 +1,30 @@
 import {
   GAME_PHASES,
   MIN_PLAYERS,
+  ROLES,
 } from '../game/constants.js';
 import {
   acknowledgeRaja,
-  advanceToMantriGuess,
-  advanceToPoliceIdentify,
   advanceToRajaReveal,
   advanceToRoundResults,
-  canAdvanceToPoliceIdentify,
   createNewRound,
-  expirePoliceIdentification,
-  getPoliceSuspectIds,
-  getValidSuspectIds,
+  expireDiscoveryStep,
+  getDiscoveryCandidateIds,
   markRoleRevealed,
   pendingRoleReveals,
-  performMantriAction,
   projectRoomForPlayer,
   roleMetaFor,
   sanitizeSettings,
   submitAlibi,
-  submitMantriGuess,
-  submitPoliceIdentification,
+  submitDiscoveryPick,
   validateRoundCount,
 } from '../game/gameEngine.js';
 import {
-  chooseMantriGuess,
-  chooseMantriInspectTarget,
-  choosePoliceTarget,
+  chooseDiscoveryTarget,
   getBotDelayMs,
   getBotQuip,
+  getChooserQuipKey,
 } from '../game/aiEngine.js';
-import crypto from 'node:crypto';
 import { attachVoiceHandlers } from './voiceHandlers.js';
 
 /** Extra window a player gets if the deal clock runs out while chits stay sealed. */
@@ -154,36 +147,15 @@ export function registerSocketHandlers(io, roomManager) {
       }
 
       case GAME_PHASES.RAJA_REVEAL:
-        if (!rs.rajaAcknowledged) enterCourtActionPhase(room);
+        if (!rs.rajaAcknowledged) startDiscovery(room, { expired: true });
         break;
 
-      case GAME_PHASES.COURT_ACTION:
-        if (!rs.mantriAction.done) {
-          performMantriAction(rs, room.players, rs.mantriId, null, { force: true });
-        }
-        enterPoliceIdentifyPhase(room);
-        break;
-
+      case GAME_PHASES.DISCOVERY:
       case GAME_PHASES.POLICE_IDENTIFY:
-        if (!rs.policeAction.done) expirePoliceIdentification(rs);
-        enterMantriGuessPhase(room);
-        break;
-
-      case GAME_PHASES.MANTRI_GUESS:
-        if (!rs.guess) {
-          const validIds = getValidSuspectIds(rs, room.players);
-          if (validIds.length === 0) return;
-          const fallbackId = validIds[crypto.randomInt(0, validIds.length)];
-          pushEvent(room, 'Time ran out! The royal court forced an accusation.', 'system');
-          const res = submitMantriGuess(rs, room.players, rs.mantriId, fallbackId, room.settings, {
-            force: true,
-          });
-          if (res.ok) {
-            handleRoundResolved(room, { correct: res.correct, by: 'MANTRI' });
-          } else {
-            // Never leave a round stranded at an expired deadline.
-            armPhaseWatchdog(room);
-          }
+        if (!rs.discovery.complete) {
+          const by = rs.discovery.targetRole === ROLES.KALLAN ? 'POLICE' : 'DISCOVERY';
+          expireDiscoveryStep(rs, room.players, room.settings);
+          handleRoundResolved(room, { correct: false, by });
         }
         break;
 

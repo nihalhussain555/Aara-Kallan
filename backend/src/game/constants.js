@@ -1,5 +1,6 @@
 export const ROLES = {
   RAJA: 'RAJA',
+  RANI: 'RANI',
   MANTRI: 'MANTRI',
   POLICE: 'POLICE',
   KALLAN: 'KALLAN',
@@ -12,35 +13,42 @@ export const ROLE_META = {
     name: 'Raja',
     malayalam: 'രാജാവ്',
     title: 'The Sovereign King',
-    description: 'Revealed first each round. Commands the royal court and always secures the royal treasury.',
+    description: 'Revealed first each round. Names the player he believes holds the Rani chit.',
+  },
+  [ROLES.RANI]: {
+    id: ROLES.RANI,
+    name: 'Rani',
+    malayalam: 'റാണി',
+    title: 'The Queen of the Court',
+    description: 'Found by the Raja, then takes the search herself and hunts the next rank down.',
   },
   [ROLES.MANTRI]: {
     id: ROLES.MANTRI,
     name: 'Mantri',
     malayalam: 'മന്ത്രി',
     title: 'The Royal Minister',
-    description: 'Examines the clues and makes the final accusation to catch the Kallan.',
+    description: 'A mid-court rank in the ladder: found by the player above, then searches below.',
   },
   [ROLES.POLICE]: {
     id: ROLES.POLICE,
     name: 'Police',
     malayalam: 'പോലീസ്',
     title: 'The Royal Investigator',
-    description: 'Holds the decisive identification turn — names one suspect as the Kallan before the timer runs out.',
+    description: 'Last chooser in the ladder, and the only player who can end the round by naming the Kallan.',
   },
   [ROLES.KALLAN]: {
     id: ROLES.KALLAN,
     name: 'Kallan',
     malayalam: 'കള്ളൻ',
     title: 'The Phantom Thief',
-    description: 'Blends among the court and avoids detection. Steals the Minister’s reward if wrongly accused!',
+    description: 'Sits at the bottom of the ladder, hidden among the sealed chits. Never named until the Police strikes gold.',
   },
   [ROLES.PRAJA]: {
     id: ROLES.PRAJA,
     name: 'Praja',
     malayalam: 'പ്രജ',
     title: 'The Loyal Citizen',
-    description: 'An innocent citizen of the kingdom hoping order prevails.',
+    description: 'Not on the ladder at all — an innocent citizen whose sealed chit misleads every chooser.',
   },
 };
 
@@ -48,9 +56,8 @@ export const GAME_PHASES = {
   LOBBY: 'LOBBY',
   ROLE_ASSIGNMENT: 'ROLE_ASSIGNMENT',
   RAJA_REVEAL: 'RAJA_REVEAL',
-  COURT_ACTION: 'COURT_ACTION',
+  DISCOVERY: 'DISCOVERY',
   POLICE_IDENTIFY: 'POLICE_IDENTIFY',
-  MANTRI_GUESS: 'MANTRI_GUESS',
   REVEAL_ROLES: 'REVEAL_ROLES',
   ROUND_RESULTS: 'ROUND_RESULTS',
   GAME_OVER: 'GAME_OVER',
@@ -59,20 +66,35 @@ export const GAME_PHASES = {
 /** Phases where a player owes the court an action and shows the countdown timer. */
 export const TIMED_ACTION_PHASES = [
   GAME_PHASES.RAJA_REVEAL,
-  GAME_PHASES.COURT_ACTION,
+  GAME_PHASES.DISCOVERY,
   GAME_PHASES.POLICE_IDENTIFY,
-  GAME_PHASES.MANTRI_GUESS,
 ];
 
 /** Remaining seconds at which every client flags the countdown as urgent. */
 export const TIMER_WARNING_SECONDS = 10;
 
+/**
+ * The discovery ladder, highest rank first. The host's custom roles slot in below the
+ * Rani and above the Mantri in the order they were authored, so the sequence is derived
+ * from the room's configuration instead of being hardcoded per player count.
+ */
+export const TOP_OF_THE_LADDER = ROLES.RAJA;
+/** Every ladder step ends here: the Police is always the final chooser. */
+export const BOTTOM_OF_THE_LADDER = ROLES.KALLAN;
+
+/**
+ * Seats these roles always take in the deal. Four is exactly MIN_PLAYERS, so a four-seat
+ * court deals the traditional Raja → Rani → Police → Kallan ladder with nothing else.
+ */
+export const ALWAYS_DEALT_ROLES = [ROLES.RAJA, ROLES.RANI, ROLES.POLICE, ROLES.KALLAN];
+
 export const DEFAULT_SCORING = {
   raja: 1000,
+  /** Rani's reward tracks the whole ladder: found and the Kallan caught afterwards. */
+  raniCatch: 700,
+  raniMiss: 200,
   mantriCatch: 800,
   mantriMiss: 0,
-  /** Mantri never got to accuse because the Police identified the Kallan first. */
-  mantriAssist: 400,
   policeCatch: 500,
   policeMiss: 250,
   policePatrolBonus: 100,
@@ -91,9 +113,10 @@ export const SCORING_PRESETS = {
   highStakes: {
     label: 'High Stakes',
     raja: 1000,
+    raniCatch: 800,
+    raniMiss: 150,
     mantriCatch: 900,
     mantriMiss: 0,
-    mantriAssist: 450,
     policeCatch: 600,
     policeMiss: 150,
     policePatrolBonus: 150,
@@ -106,9 +129,10 @@ export const SCORING_PRESETS = {
   friendly: {
     label: 'Friendly Court',
     raja: 1000,
+    raniCatch: 700,
+    raniMiss: 350,
     mantriCatch: 800,
     mantriMiss: 200,
-    mantriAssist: 500,
     policeCatch: 500,
     policeMiss: 350,
     policePatrolBonus: 100,
@@ -126,29 +150,30 @@ export const ROUND_PRESETS = [1, 3, 5, 10];
 export const ROUND_RESULTS_AUTO_NEXT_MS = 5000;
 
 /**
- * Server-side phase durations. `courtActionSeconds` / `mantriGuessSeconds` keep the
- * historical `actionTimerSeconds` / `turnTimerSeconds` names on the room settings object
- * so existing lobbies and invites stay valid.
+ * Server-side phase durations. `discoverySeconds` is the clock a single chooser gets to
+ * find the rank below them; it re-arms on every hand-off, so a longer ladder simply
+ * means more timed turns rather than a longer one.
  */
 export const PHASE_TIMER_LIMITS = {
   // The deal window is how long players get to scratch their chit, so it stays wide
   // and generous; the phase still ends early the moment everyone has revealed.
   roleAssignmentSeconds: { min: 8, max: 30, default: 15 },
   rajaRevealSeconds: { min: 4, max: 30, default: 10 },
-  courtActionSeconds: { min: 8, max: 60, default: 15 },
+  discoverySeconds: { min: 8, max: 60, default: 20 },
   policeIdentifySeconds: { min: 8, max: 90, default: 25 },
-  mantriGuessSeconds: { min: 10, max: 90, default: 25 },
   revealSeconds: { min: 3, max: 20, default: 5 },
   roundResultsSeconds: { min: 3, max: 60, default: 5 },
 };
 
+/** How many chits change hands after a wrong pick. 1 keeps the classic feel, 3 is chaos. */
+export const CARD_SWAP_LIMITS = { min: 1, max: 3, default: 1 };
+
 export const DEFAULT_SETTINGS = {
   totalRounds: 5,
-  turnTimerSeconds: 25,
-  actionTimerSeconds: 15,
   phaseTimers: Object.fromEntries(
     Object.entries(PHASE_TIMER_LIMITS).map(([k, v]) => [k, v.default])
   ),
+  cardSwaps: CARD_SWAP_LIMITS.default,
   scoring: { ...DEFAULT_SCORING },
 };
 
@@ -158,8 +183,9 @@ export const AI_PLAYER_COUNTS = [4, 6, 8, 10];
 export const AI_DIFFICULTIES = ['easy', 'medium', 'hard'];
 
 /**
- * Host-authored roles for a friends room. Only the seats beyond the four core court
- * roles (Raja / Mantri / Police / Kallan) can ever hold one, so that is the ceiling.
+ * Host-authored roles for a friends room. Only the seats between the Rani and the Police
+ * can ever hold one — Raja, Rani, Police and Kallan are the ladder's fixed rungs — so the
+ * largest court still leaves room for six invented roles.
  */
 export const MAX_CUSTOM_ROLES = MAX_PLAYERS - 4;
 export const CUSTOM_ROLE_ID_PREFIX = 'cr';
@@ -175,6 +201,7 @@ export const AI_BOT_PROFILES = [
     personality: 'Impulsive & witty',
     quips: {
       raja: 'Order in the Durbar! Find that rascal at once!',
+      rani: 'The Rani sits nearest the throne — look there!',
       police: 'My keen eyes missed nothing on patrol.',
       mantri: 'Trust my gut—this one looks terribly guilty!',
       caught: 'Aha! Caught red-handed with the royal mangoes!',
@@ -188,6 +215,7 @@ export const AI_BOT_PROFILES = [
     personality: 'Sharp & observant',
     quips: {
       raja: 'Let justice shine brighter than gold today.',
+      rani: 'A queen cannot hide the way she stands.',
       police: 'Follow the trail carefully, Minister.',
       mantri: 'Every clue points in one direction.',
       caught: 'The truth always surfaces in the royal court.',
@@ -201,6 +229,7 @@ export const AI_BOT_PROFILES = [
     personality: 'Analytical strategist',
     quips: {
       raja: 'Let us weigh every alibi with precision.',
+      rani: 'Rank two is always the second most nervous.',
       police: 'Eliminating suspects systematically.',
       mantri: 'By pure deduction, the thief stands revealed.',
       caught: 'The math never lies!',
@@ -214,6 +243,7 @@ export const AI_BOT_PROFILES = [
     personality: 'Bold & theatrical',
     quips: {
       raja: 'Bow before the crown, citizens!',
+      rani: 'Crown her or clear her — let us see!',
       police: 'I have marked a suspicious shadow!',
       mantri: 'Dramatic pause... and the culprit is YOU!',
       caught: 'Bravo! Justice served in grand style!',
@@ -227,6 +257,7 @@ export const AI_BOT_PROFILES = [
     personality: 'Calm & cautious',
     quips: {
       raja: 'Peace in the realm comes first.',
+      rani: 'Carefully now. The Rani chooses after me.',
       police: 'Patrol complete. Proceed wisely.',
       mantri: 'Let me deliberate carefully before accusing.',
       caught: 'Harmony returns to the kingdom.',
@@ -240,6 +271,7 @@ export const AI_BOT_PROFILES = [
     personality: 'Intuitive & playful',
     quips: {
       raja: 'Who dares steal from my treasury?',
+      rani: 'My gut says the Rani is smiling too wide!',
       police: 'Hmm, someone is sweating!',
       mantri: 'My sixth sense is tingling!',
       caught: 'Kallan pidichu! Gotcha!',
@@ -253,6 +285,7 @@ export const AI_BOT_PROFILES = [
     personality: 'Stoic & unreadable',
     quips: {
       raja: 'Speak only the truth in this hall.',
+      rani: 'Find the Rani. Then she hunts.',
       police: 'Evidence logged.',
       mantri: 'My verdict is final.',
       caught: 'As expected.',
@@ -266,6 +299,7 @@ export const AI_BOT_PROFILES = [
     personality: 'Lucky & spirited',
     quips: {
       raja: 'Row the royal boat straight to the thief!',
+      rani: 'Let fortune point at the Rani!',
       police: 'Spotted footprints by the backwater!',
       mantri: 'Here goes nothing—let us catch a Kallan!',
       caught: 'Jackpot! Straight into the net!',
@@ -279,6 +313,7 @@ export const AI_BOT_PROFILES = [
     personality: 'Clever & perceptive',
     quips: {
       raja: 'A wise court fears no shadow.',
+      rani: 'The Rani holds the next clue — find her.',
       police: 'One suspect stands out from the crowd.',
       mantri: 'Notice the hesitation—there is your thief.',
       caught: 'Checkmate, Kallan!',
