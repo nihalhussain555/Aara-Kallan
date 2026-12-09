@@ -48,6 +48,19 @@ export function RoleIllustration({ role, className = 'w-20 h-20', customRoles = 
           </defs>
         </svg>
       );
+    case 'RANI':
+      return (
+        <svg viewBox="0 0 96 96" className={className} fill="none">
+          <circle cx="48" cy="48" r="42" fill="#ec4899" opacity="0.22" />
+          <path d="M24 60L28 32L39 42L48 24L57 42L68 32L72 60H24Z" fill="#f472b6" stroke="#fbcfe8" strokeWidth="2.4" strokeLinejoin="round" />
+          <rect x="24" y="62" width="48" height="7" rx="3.5" fill="#831843" stroke="#fbcfe8" strokeWidth="1.5" />
+          <circle cx="48" cy="21" r="3.6" fill="#fbcfe8" />
+          <circle cx="27" cy="29" r="2.8" fill="#fbcfe8" />
+          <circle cx="69" cy="29" r="2.8" fill="#fbcfe8" />
+          <path d="M36 74C36 68 41 66 48 66C55 66 60 68 60 74" stroke="#f9a8d4" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="48" cy="47" r="5" fill="#a21caf" stroke="#fbcfe8" strokeWidth="1.8" />
+        </svg>
+      );
     case 'MANTRI':
       return (
         <svg viewBox="0 0 96 96" className={className} fill="none">
@@ -108,8 +121,9 @@ export function RoleCardFace({
   compact = false,
   className = 'absolute inset-0',
   customRoles = [],
+  rolePoints = null,
 }) {
-  const ui = roleUiFor(role, customRoles) || ROLE_UI.PRAJA;
+  const ui = roleUiFor(role, customRoles, rolePoints) || ROLE_UI.PRAJA;
 
   return (
     <div
@@ -159,6 +173,7 @@ export default function RoleCard({
   peekHint,
   compact = false,
   customRoles = [],
+  rolePoints = null,
 }) {
   return (
     <div
@@ -197,6 +212,7 @@ export default function RoleCard({
           role={role}
           compact={compact}
           customRoles={customRoles}
+          rolePoints={rolePoints}
           className="absolute inset-0 backface-hidden rotate-y-180"
         />
       </div>

@@ -1,16 +1,17 @@
 import React from 'react';
-import { X, Crown, Shield, Search, EyeOff, Users } from 'lucide-react';
-import { ROLE_UI } from '../utils/constants';
+import { X, Crown, Users, Gem, Search, EyeOff, ScrollText } from 'lucide-react';
+import { ROLES, roleUiFor } from '../utils/constants';
 
 export default function HowToPlayModal({ open, onClose }) {
   if (!open) return null;
 
   const rolesList = [
-    { key: 'RAJA', icon: Crown, color: 'text-amber-300' },
-    { key: 'MANTRI', icon: Shield, color: 'text-indigo-300' },
-    { key: 'POLICE', icon: Search, color: 'text-cyan-300' },
-    { key: 'KALLAN', icon: EyeOff, color: 'text-rose-300' },
-    { key: 'PRAJA', icon: Users, color: 'text-emerald-300' },
+    { key: ROLES.RAJA, icon: Crown, color: 'text-amber-300' },
+    { key: ROLES.RANI, icon: Gem, color: 'text-pink-300' },
+    { key: ROLES.MANTRI, icon: ScrollText, color: 'text-indigo-300' },
+    { key: ROLES.POLICE, icon: Search, color: 'text-cyan-300' },
+    { key: ROLES.KALLAN, icon: EyeOff, color: 'text-rose-300' },
+    { key: ROLES.PRAJA, icon: Users, color: 'text-emerald-300' },
   ];
 
   return (
@@ -39,11 +40,11 @@ export default function HowToPlayModal({ open, onClose }) {
 
         <div className="space-y-4 mb-6">
           <h3 className="text-xs font-bold uppercase tracking-widest text-amber-300">
-            The Five Royal Roles
+            The Royal Ladder
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {rolesList.map(({ key, icon: Icon, color }) => {
-              const r = ROLE_UI[key];
+              const r = roleUiFor(key);
               return (
                 <div
                   key={key}
@@ -74,24 +75,36 @@ export default function HowToPlayModal({ open, onClose }) {
           </h3>
           <ol className="space-y-2 text-sm text-slate-300 list-decimal list-inside">
             <li>
-              <strong className="text-white">Scratch Your Secret Chit:</strong> Every player is dealt a foiled role card. Scratch the silver coating with your finger or mouse — once enough of it is gone the chit opens and shows your role (4 players = 4 core roles; 5–10 players add Praja citizens). The court waits until everyone has scratched theirs.
+              <strong className="text-white">Scratch Your Secret Chit:</strong> Every seat is dealt a foiled role card. Scratch the silver coating with your finger or mouse — once enough of it is gone the chit opens, and only you see what is written on it. A four-seat court holds the Raja, Rani, Police and Kallan; bigger courts add the Mantri and sealed Praja decoys. The hunt begins once every chit is open.
             </li>
             <li>
-              <strong className="text-white">Raja Takes the Throne:</strong> The Raja is revealed first and summons the court.
+              <strong className="text-white">The Raja Is Crowned:</strong> The Raja is the one public seat. He confirms the throne and takes the very first search.
             </li>
             <li>
-              <strong className="text-white">Secret Court Actions:</strong> The Mantri privately questions one player, while the Raja and every other player hold their alibis.
+              <strong className="text-white">Climb The Ladder:</strong> The Raja hunts the Rani, the Rani hunts the next rank down, and so on until the Police. Only the current chooser may search, and only sealed chits are offered.
             </li>
             <li>
-              <strong className="text-white">Police Identification:</strong> The Police get one chance to name the Kallan. A correct call ends the round instantly; a wrong call clears that player in public and the Kallan slips away — either way the round is over.
+              <strong className="text-white">A Miss Really Shuffles The Court:</strong> A wrong search reveals nothing, scores nothing, and swaps two players&rsquo; real chits on the server. Already-discovered ranks never move, so the hunt keeps narrowing.
             </li>
             <li>
-              <strong className="text-white">Mantri’s Accusation:</strong> Only if the Police let their countdown run out without naming anyone does the Mantri get to point out the Kallan.
+              <strong className="text-white">The Police Ends The Round:</strong> On the final rung the Police names the Kallan. Correct — the Police banks their rank&rsquo;s points. Wrong — the Kallan banks the escape prize instead. Either way the round is over.
             </li>
             <li>
-              <strong className="text-white">Grand Reveal &amp; Scoring:</strong> All cards flip open! Catch the Kallan for full royal points—if the court misses, the Kallan steals the reward!
+              <strong className="text-white">Grand Reveal &amp; Scoring:</strong> Every chit flips open, the server&rsquo;s award ledger is shown and the match standings update.
             </li>
           </ol>
+        </div>
+
+        <div className="mt-5 space-y-2">
+          <h3 className="text-xs font-bold uppercase tracking-widest text-amber-300">
+            Who Earns What
+          </h3>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            A rank&rsquo;s points are paid to the player who <em>found</em> it, not to the player who
+            held it. The host prices every rank before the match, so the Raja&rsquo;s crown may be
+            worth 1,000 in one room and 1,200 in another. The Kallan is the exception — its value is
+            the prize the thief keeps for surviving the Police&rsquo;s search.
+          </p>
         </div>
 
         <div className="mt-6 flex justify-end">

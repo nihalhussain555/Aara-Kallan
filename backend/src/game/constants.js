@@ -88,59 +88,59 @@ export const BOTTOM_OF_THE_LADDER = ROLES.KALLAN;
  */
 export const ALWAYS_DEALT_ROLES = [ROLES.RAJA, ROLES.RANI, ROLES.POLICE, ROLES.KALLAN];
 
-export const DEFAULT_SCORING = {
-  raja: 1000,
-  /** Rani's reward tracks the whole ladder: found and the Kallan caught afterwards. */
-  raniCatch: 700,
-  raniMiss: 200,
-  mantriCatch: 800,
-  mantriMiss: 0,
-  policeCatch: 500,
-  policeMiss: 250,
-  policePatrolBonus: 100,
-  policeIdentifyMiss: 0,
-  kallanCaught: 0,
-  kallanEscape: 800,
-  prajaCatch: 300,
-  prajaMiss: 200,
+/**
+ * Configurable points per rank. A rung's value is what its holder earns for discovering
+ * the rank below them, so the ladder pays out top-down: the Raja who finds the Rani banks
+ * `rolePoints.RAJA`. `KALLAN` is the thief's reward for surviving the Police's search.
+ * Custom roles carry their own `points` on the role definition and are not listed here.
+ */
+export const CORE_ROLE_IDS = [
+  ROLES.RAJA,
+  ROLES.RANI,
+  ROLES.MANTRI,
+  ROLES.POLICE,
+  ROLES.KALLAN,
+  ROLES.PRAJA,
+];
+
+export const ROLE_POINTS_MIN = 0;
+export const ROLE_POINTS_MAX = 5000;
+
+export const DEFAULT_ROLE_POINTS = {
+  [ROLES.RAJA]: 1000,
+  [ROLES.RANI]: 800,
+  [ROLES.MANTRI]: 600,
+  [ROLES.POLICE]: 400,
+  [ROLES.KALLAN]: 0,
+  [ROLES.PRAJA]: 0,
 };
 
-export const SCORING_PRESETS = {
+export const ROLE_POINTS_PRESETS = {
   classic: {
     label: 'Classic Durbar',
-    ...DEFAULT_SCORING,
+    points: { ...DEFAULT_ROLE_POINTS },
   },
   highStakes: {
     label: 'High Stakes',
-    raja: 1000,
-    raniCatch: 800,
-    raniMiss: 150,
-    mantriCatch: 900,
-    mantriMiss: 0,
-    policeCatch: 600,
-    policeMiss: 150,
-    policePatrolBonus: 150,
-    policeIdentifyMiss: 0,
-    kallanCaught: 0,
-    kallanEscape: 1000,
-    prajaCatch: 350,
-    prajaMiss: 100,
+    points: {
+      [ROLES.RAJA]: 1200,
+      [ROLES.RANI]: 900,
+      [ROLES.MANTRI]: 700,
+      [ROLES.POLICE]: 500,
+      [ROLES.KALLAN]: 300,
+      [ROLES.PRAJA]: 0,
+    },
   },
   friendly: {
     label: 'Friendly Court',
-    raja: 1000,
-    raniCatch: 700,
-    raniMiss: 350,
-    mantriCatch: 800,
-    mantriMiss: 200,
-    policeCatch: 500,
-    policeMiss: 350,
-    policePatrolBonus: 100,
-    policeIdentifyMiss: 100,
-    kallanCaught: 100,
-    kallanEscape: 700,
-    prajaCatch: 400,
-    prajaMiss: 300,
+    points: {
+      [ROLES.RAJA]: 1000,
+      [ROLES.RANI]: 700,
+      [ROLES.MANTRI]: 500,
+      [ROLES.POLICE]: 300,
+      [ROLES.KALLAN]: 400,
+      [ROLES.PRAJA]: 100,
+    },
   },
 };
 
@@ -168,15 +168,27 @@ export const PHASE_TIMER_LIMITS = {
 /** How many chits change hands after a wrong pick. 1 keeps the classic feel, 3 is chaos. */
 export const CARD_SWAP_LIMITS = { min: 1, max: 3, default: 1 };
 
+/**
+ * After any accepted pick the rung is locked for this long, so the court can render the
+ * search and the swap before the next one lands. A second pick inside the window is
+ * refused by the engine, which is what makes a swap atomic across all clients.
+ */
+export const PICK_LOCK_MS = 1400;
+
 export const DEFAULT_SETTINGS = {
   totalRounds: 5,
   phaseTimers: Object.fromEntries(
     Object.entries(PHASE_TIMER_LIMITS).map(([k, v]) => [k, v.default])
   ),
   cardSwaps: CARD_SWAP_LIMITS.default,
-  scoring: { ...DEFAULT_SCORING },
+  rolePoints: { ...DEFAULT_ROLE_POINTS },
 };
 
+/**
+ * A court needs these many seats to deal the ladder. A friends room with fewer humans is
+ * topped up with AI players on start, so the minimum is never a reason the host cannot
+ * begin a match.
+ */
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 10;
 export const AI_PLAYER_COUNTS = [4, 6, 8, 10];
@@ -184,10 +196,11 @@ export const AI_DIFFICULTIES = ['easy', 'medium', 'hard'];
 
 /**
  * Host-authored roles for a friends room. Only the seats between the Rani and the Police
- * can ever hold one — Raja, Rani, Police and Kallan are the ladder's fixed rungs — so the
- * largest court still leaves room for six invented roles.
+ * can ever hold one — Raja, Rani, Police and Kallan are the ladder's fixed rungs — and a
+ * full court still keeps one sealed Praja so the final search is a deduction, so the
+ * largest ladder any room can deal is five rungs wide below its fixed four.
  */
-export const MAX_CUSTOM_ROLES = MAX_PLAYERS - 4;
+export const MAX_CUSTOM_ROLES = MAX_PLAYERS - 5;
 export const CUSTOM_ROLE_ID_PREFIX = 'cr';
 export const CUSTOM_ROLE_NAME_MIN = 2;
 export const CUSTOM_ROLE_NAME_MAX = 16;

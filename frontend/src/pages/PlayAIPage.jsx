@@ -4,7 +4,11 @@ import { Bot, Play, Shield, Cpu, Zap, Loader2 } from 'lucide-react';
 import AvatarBadge from '../components/AvatarBadge';
 import PhaseTimerSelector from '../components/PhaseTimerSelector';
 import RoundSelector from '../components/RoundSelector';
-import { AVATAR_OPTIONS, DEFAULT_PHASE_TIMERS, SCORING_PRESETS } from '../utils/constants';
+import {
+  AVATAR_OPTIONS,
+  DEFAULT_PHASE_TIMERS,
+  ROLE_POINTS_PRESETS,
+} from '../utils/constants';
 import { emitAsync, saveSession } from '../utils/socket';
 import { getProfile, saveProfile } from '../utils/profile';
 import { OFFLINE_ACTION_MESSAGE } from '../utils/pwa';
@@ -15,21 +19,21 @@ const DIFFICULTIES = [
     label: 'Easy',
     badge: 'Casual',
     icon: Shield,
-    desc: 'Playful AI opponents who rely on intuition and sometimes miss subtle clues.',
+    desc: 'AI choosers pick any sealed chit at random and waste plenty of searches on the Praja.',
   },
   {
     id: 'medium',
     label: 'Medium',
     badge: 'Balanced',
     icon: Cpu,
-    desc: 'Sharp AI bots that remember cleared citizens and act on Police identifications.',
+    desc: 'AI choosers obey the Police warrant whenever one is issued, but still doubt it sometimes.',
   },
   {
     id: 'hard',
     label: 'Hard',
     badge: 'Mastermind',
     icon: Zap,
-    desc: 'Ruthless strategists who cross-reference warrants, interrogations, and escape patterns.',
+    desc: 'AI choosers always follow the warrant, decide faster, and corner the Kallan in fewer searches.',
   },
 ];
 
@@ -76,7 +80,7 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
       settings: {
         totalRounds,
         phaseTimers,
-        scoring: SCORING_PRESETS[presetKey].scoring,
+        rolePoints: ROLE_POINTS_PRESETS[presetKey].points,
       },
     });
 
@@ -193,7 +197,7 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
                   {count} Players
                 </div>
                 <div className="text-[11px] xs:text-xs text-slate-400 mt-0.5 leading-snug">
-                  {count === 4 ? '4 Core Roles' : `4 Core + ${count - 4} Praja`}
+                  {count === 4 ? 'Raja · Rani · Police · Kallan' : `Ladder + ${count - 5} sealed decoy${count - 5 === 1 ? '' : 's'}`}
                 </div>
               </button>
             ))}
@@ -252,14 +256,14 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
           </div>
           <div className="min-w-0">
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-              Scoring Preset
+              Rank Points Preset
             </label>
             <select
               value={presetKey}
               onChange={(e) => setPresetKey(e.target.value)}
               className="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-base sm:text-sm text-white focus:outline-none focus:border-amber-400"
             >
-              {Object.values(SCORING_PRESETS).map((p) => (
+              {Object.values(ROLE_POINTS_PRESETS).map((p) => (
                 <option key={p.key} value={p.key}>
                   {p.label} ({p.description})
                 </option>

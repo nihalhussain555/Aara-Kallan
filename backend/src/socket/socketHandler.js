@@ -7,6 +7,7 @@ import {
   acknowledgeRaja,
   advanceToRajaReveal,
   advanceToRoundResults,
+  computeStandings,
   createNewRound,
   expireDiscoveryStep,
   getDiscoveryCandidateIds,
@@ -18,6 +19,7 @@ import {
   submitAlibi,
   submitDiscoveryPick,
   validateRoundCount,
+  validateRoleHierarchy,
 } from '../game/gameEngine.js';
 import {
   chooseDiscoveryTarget,
@@ -31,21 +33,61 @@ import { attachVoiceHandlers } from './voiceHandlers.js';
 const ROLE_REVEAL_GRACE_MS = 12000;
 /** Beat given to the last player's reveal animation before the Raja is summoned. */
 const ROLE_ASSIGNMENT_CLOSING_MS = 1400;
+/** Slowest an AI chooser may take on a rung; the engine clamps it to the rung's deadline. */
+const PICK_BOT_DELAY_MAX_MS = 3000;
 
 export function registerSocketHandlers(io, roomManager) {
-  function emitRoomState(room, extraEventName = null, extraPayloadFn = null) {
+  /**
+   * Sends one or more named events and then the authoritative room state, once per human
+   * socket. Every client therefore animates from the same ordered event stream and then
+   * reconciles against the same server truth.
+   *
+   * @param {Array<{event: string, payload?: (player: object) => object}>} events
+   */
+  function broadcast(room, events = []) {
     for (const player of room.players) {
       if (player.isBot || !player.connected || !player.socketId) continue;
       const targetSocket = io.sockets.sockets.get(player.socketId);
       if (!targetSocket) continue;
-      if (extraEventName && extraPayloadFn) {
-        const payload = extraPayloadFn(player);
-        if (payload !== undefined) {
-          targetSocket.emit(extraEventName, payload);
-        }
+      for (const entry of events) {
+        const payload = entry.payload ? entry.payload(player) : undefined;
+        if (payload !== undefined) targetSocket.emit(entry.event, payload);
       }
       targetSocket.emit('room_state', projectRoomForPlayer(room, player.id));
     }
+  }
+
+  function emitRoomState(room, extraEventName = null, extraPayloadFn = null) {
+    broadcast(room, extraEventName ? [{ event: extraEventName, payload: extraPayloadFn }] : []);
+  }
+
+  /**
+   * Tells the court that one chit was scratched open. The payload carries the seat and its
+   * card id so every client can animate the same card — never what the card showed.
+   */
+  function announceReveal(room, player) {
+    const rs = room.roundState;
+    broadcast(room, [
+      {
+        event: 'role_revealed',
+        payload: () => ({
+          roundNumber: rs.roundNumber,
+          playerId: player.id,
+          playerName: player.name,
+          cardId: rs.cardByPlayerId?.[player.id]?.id ?? null,
+          revealedCount: rs.roleRevealedBy.length,
+          required: room.players.length,
+        }),
+      },
+    ]);
+  }
+
+  /** Opens a chit for any seat and tells the court, once. */
+  function revealChit(room, player) {
+    const mark = markRoleRevealed(room.roundState, player.id);
+    if (mark.changed) announceReveal(room, player);
+    else emitRoomState(room);
+    completeRoleAssignment(room);
   }
 
   /**
@@ -172,15 +214,36 @@ export function registerSocketHandlers(io, roomManager) {
     }
   }
 
+  /** Closes the match: standings become part of the authoritative room state. */
+  function endMatch(room) {
+    room.status = 'GAME_OVER';
+    if (room.roundState) {
+      room.roundState.phase = GAME_PHASES.GAME_OVER;
+      room.roundState.phaseDeadline = null;
+    }
+    const standings = computeStandings(room.players, room.roundHistory);
+    const top = standings[0]?.totalScore ?? null;
+    room.gameWinner = standings.find((s) => s.totalScore === top) || null;
+    room.gameWinnerTied = standings.filter((s) => s.totalScore === top).length > 1;
+    broadcast(room, [
+      {
+        event: 'game_completed',
+        payload: () => ({
+          totalRounds: room.settings.totalRounds,
+          standings,
+          winner: room.gameWinner,
+          tied: room.gameWinnerTied,
+        }),
+      },
+    ]);
+  }
+
   function finalizeRoundRevealToResults(room) {
     const rs = room.roundState;
     if (!rs || rs.phase !== GAME_PHASES.REVEAL_ROLES) return;
 
     if (rs.roundNumber >= room.settings.totalRounds) {
-      room.status = 'GAME_OVER';
-      rs.phase = GAME_PHASES.GAME_OVER;
-      rs.phaseDeadline = null;
-      emitRoomState(room);
+      endMatch(room);
       return;
     }
 
@@ -194,10 +257,7 @@ export function registerSocketHandlers(io, roomManager) {
     if (!rs || rs.phase !== GAME_PHASES.ROUND_RESULTS) return;
     const nextRoundNumber = rs.roundNumber + 1;
     if (nextRoundNumber > room.settings.totalRounds) {
-      room.status = 'GAME_OVER';
-      rs.phase = GAME_PHASES.GAME_OVER;
-      rs.phaseDeadline = null;
-      emitRoomState(room);
+      endMatch(room);
       return;
     }
     startRound(room, nextRoundNumber);
@@ -212,161 +272,282 @@ export function registerSocketHandlers(io, roomManager) {
       room.scores[playerId] = (room.scores[playerId] || 0) + scoreObj.totalPoints;
     }
 
+    const d = rs.discovery;
+    const lastChooser = room.players.find((p) => p.id === d.chooserId);
     const kallanPlayer = room.players.find((p) => p.id === rs.kallanId);
     const speakerPlayer =
-      (rs.policeId && by === 'POLICE' && room.players.find((p) => p.id === rs.policeId)?.isBot
-        ? room.players.find((p) => p.id === rs.policeId)
-        : null) ||
-      (room.players.find((p) => p.id === rs.mantriId)?.isBot
-        ? room.players.find((p) => p.id === rs.mantriId)
-        : null) ||
-      (kallanPlayer?.isBot ? kallanPlayer : null) ||
-      room.players.find((p) => p.isBot);
+      [lastChooser, kallanPlayer].find((p) => p?.isBot) || room.players.find((p) => p.isBot);
 
     if (speakerPlayer) {
       const quip = getBotQuip(speakerPlayer, correct ? 'caught' : 'escaped');
       if (quip) pushEvent(room, `${speakerPlayer.name}: "${quip}"`, 'quip');
     }
 
-    const accusedId = by === 'POLICE' ? rs.identification?.targetId : rs.guess?.suspectId;
     const historyEntry = {
       roundNumber: rs.roundNumber,
       rajaId: rs.rajaId,
+      raniId: rs.raniId,
       mantriId: rs.mantriId,
       policeId: rs.policeId,
       kallanId: rs.kallanId,
-      accusedId: accusedId ?? rs.guess?.suspectId ?? null,
+      accusedId: rs.identification?.targetId ?? null,
       caught: Boolean(rs.resolution?.caught ?? correct),
       caughtBy: by,
+      // The deck exactly as this round ended: roles rode on cards, so this is the final
+      // seat->role mapping the court played against.
       roles: { ...rs.rolesByPlayerId },
       scores: rs.roundScores,
+      ledger: (rs.scoreLedger || []).map((entry) => ({ ...entry })),
+      /**
+       * Full audit trail of the ladder: every rung's picks (selectionHistory) and every
+       * card that changed hands (swapHistory), so results and replays never have to guess.
+       */
+      discovery: {
+        sequence: [...(d.sequence || [])],
+        steps: (d.history || []).map((step) => ({ ...step })),
+        selectionHistory: (d.history || []).map((step) => ({ ...step })),
+        swapHistory: (d.swapLog || []).map((swap) => ({ ...swap })),
+        revealedIds: [...(d.revealedIds || [])],
+        picks: (d.history || []).length,
+        swaps: (d.swapLog || []).length,
+        completed: Boolean(rs.resolution?.caught),
+        brokenAtRole: rs.resolution?.caught ? null : d.targetRole,
+        brokenAtStep: rs.resolution?.caught ? null : d.stepIndex,
+      },
     };
     room.roundHistory.push(historyEntry);
 
-    emitRoomState(room, 'reveal_roles', () => ({
+    const revealPayload = {
       roundNumber: rs.roundNumber,
       rolesByPlayerId: rs.rolesByPlayerId,
-      guess: rs.guess,
+      cards: rs.cards.map((card) => ({ ...card })),
       identification: rs.identification,
+      discovery: historyEntry.discovery,
       caught: historyEntry.caught,
       caughtBy: by,
       kallanId: rs.kallanId,
-      mantriId: rs.mantriId,
+      rajaId: rs.rajaId,
       policeId: rs.policeId,
-    }));
+    };
 
-    emitRoomState(room, 'update_scores', () => ({
+    broadcast(room, [
+      { event: 'role_discovered', payload: () => revealPayload },
+      { event: 'reveal_roles', payload: () => revealPayload },
+      {
+        event: 'score_updated',
+        payload: () => ({
+          roundNumber: rs.roundNumber,
+          roundScores: rs.roundScores,
+          ledger: historyEntry.ledger,
+          totalScores: { ...room.scores },
+          roundHistory: room.roundHistory,
+        }),
+      },
+    ]);
+
+    armPhaseWatchdog(room);
+  }
+
+  /** Everything public about the live rung — the same object every client renders. */
+  function rungPayload(rs, room) {
+    const d = rs.discovery;
+    const chooser = room.players.find((p) => p.id === d.chooserId);
+    return {
       roundNumber: rs.roundNumber,
-      roundScores: rs.roundScores,
-      totalScores: { ...room.scores },
-      roundHistory: room.roundHistory,
-    }));
-
-    armPhaseWatchdog(room);
+      phase: rs.phase,
+      stepIndex: d.stepIndex,
+      sequence: [...d.sequence],
+      targetRole: d.targetRole,
+      targetRoleMeta: roleMetaFor(d.targetRole, rs.customRoles),
+      chooserId: d.chooserId,
+      chooserName: chooser?.name || null,
+      chooserIsBot: Boolean(chooser?.isBot),
+      candidateIds: getDiscoveryCandidateIds(rs, room.players),
+      lockedUntil: d.lockedUntil || null,
+      phaseDeadline: rs.phaseDeadline,
+      serverTime: Date.now(),
+    };
   }
 
-  function enterPoliceIdentifyPhase(room) {
+  /**
+   * Opens the current rung for the court: who chooses, which rank they hunt, and whether an
+   * AI is now on the clock. Arms the watchdog for this rung's deadline and, when the chooser
+   * is a bot, schedules its pick inside the same deadline a human would have.
+   */
+  function beginRung(room) {
     const rs = room.roundState;
-    if (!rs || rs.phase !== GAME_PHASES.COURT_ACTION) return;
-
-    const moved = advanceToPoliceIdentify(rs, room.settings);
-    if (!moved.changed) return;
-
-    emitRoomState(room);
-    armPhaseWatchdog(room);
-    scheduleBotPoliceIdentify(room);
-  }
-
-  function resolvePoliceIdentification(room, policePlayer, targetId) {
-    const rs = room.roundState;
-    const res = submitPoliceIdentification(rs, room.players, policePlayer.id, targetId, room.settings);
-    if (!res.ok) {
-      emitRoomState(room);
-      return res;
+    if (!rs?.discovery) return;
+    const d = rs.discovery;
+    const chooser = room.players.find((p) => p.id === d.chooserId);
+    if (chooser?.isBot) {
+      const ownRole = d.sequence[d.stepIndex - 1] || null;
+      const quip = getBotQuip(chooser, getChooserQuipKey(ownRole));
+      if (quip) pushEvent(room, `${chooser.name}: "${quip}"`, 'quip');
     }
 
-    submitAlibi(rs, policePlayer.id);
+    const emissions = [{ event: 'chooser_changed', payload: () => rungPayload(rs, room) }];
+    if (chooser?.isBot) {
+      emissions.push({
+        event: 'ai_turn_started',
+        payload: () => ({ ...rungPayload(rs, room), thinking: true }),
+      });
+    }
+    broadcast(room, emissions);
+    armPhaseWatchdog(room);
+    scheduleBotDiscoveryPick(room);
+  }
 
-    emitRoomState(room, 'police_identify', () => ({
-      roundNumber: rs.roundNumber,
-      targetId: rs.identification.targetId,
-      correct: rs.identification.correct,
-      policeId: rs.policeId,
-      policeName: policePlayer.name,
-      endsRound: res.endsRound,
-    }));
+  /**
+   * The Raja's chit is the only rank opened at the start of a round. Acknowledging it puts
+   * the crown at the top of the ladder and hands the first search to the Raja.
+   */
+  function startDiscovery(room, { expired = false } = {}) {
+    const rs = room.roundState;
+    if (!rs || rs.phase !== GAME_PHASES.RAJA_REVEAL || rs.rajaAcknowledged) return;
+
+    const rajaPlayer = room.players.find((p) => p.id === rs.rajaId);
+    const ack = acknowledgeRaja(
+      rs,
+      rs.rajaId,
+      rajaPlayer?.name || 'Raja',
+      room.settings,
+      room.players
+    );
+    if (!ack.ok) return;
+    if (expired) pushEvent(room, 'Time ran out! The Raja takes the crown by default.', 'system');
+
+    beginRung(room);
+    scheduleBotAlibis(room);
+  }
+
+  /**
+   * One rung pick, validated and applied by the engine as a single atomic step. This
+   * function only decides what the court is shown and who is on the clock next.
+   */
+  function applyDiscoveryPick(room, actorPlayer, targetId) {
+    const rs = room.roundState;
+    if (!rs) return { ok: false, error: 'No active round.' };
+
+    const res = submitDiscoveryPick(rs, room.players, actorPlayer.id, targetId, room.settings);
+    if (!res.ok) return res;
+
+    const d = rs.discovery;
+    const picked = room.players.find((p) => p.id === targetId);
+    const emissions = [
+      {
+        event: 'selection_submitted',
+        payload: () => ({
+          roundNumber: rs.roundNumber,
+          stepIndex: res.rung,
+          chooserId: actorPlayer.id,
+          chooserName: actorPlayer.name,
+          targetId,
+          targetName: picked?.name || null,
+          targetRole: res.step.targetRole,
+          at: res.at,
+        }),
+      },
+      {
+        event: 'selection_result',
+        payload: () => ({
+          roundNumber: rs.roundNumber,
+          stepIndex: res.rung,
+          chooserId: actorPlayer.id,
+          targetId,
+          correct: res.correct,
+          foundRole: res.foundRole,
+          foundRoleMeta: roleMetaFor(res.foundRole, rs.customRoles),
+          award: res.award || null,
+          kallanAward: res.kallanAward || null,
+          endsRound: Boolean(res.endsRound),
+          at: res.at,
+        }),
+      },
+    ];
+    if (res.swaps?.length) {
+      emissions.push({
+        event: 'card_swapped',
+        payload: () => ({
+          roundNumber: rs.roundNumber,
+          stepIndex: res.rung,
+          swaps: res.swaps.map((swap) => ({ ...swap })),
+          // Which chits were swapped is public; what is written on them is not.
+          seats: res.swaps.flatMap((swap) => [swap.fromPlayerId, swap.toPlayerId]),
+          lockedUntil: d.lockedUntil,
+          serverTime: Date.now(),
+        }),
+      });
+    }
+    if (res.correct && !res.endsRound) {
+      emissions.push({
+        event: 'role_discovered',
+        payload: () => ({
+          roundNumber: rs.roundNumber,
+          playerId: targetId,
+          playerName: picked?.name || null,
+          role: res.foundRole,
+          revealedIds: [...d.revealedIds],
+        }),
+      });
+    }
+
+    broadcast(room, emissions);
 
     if (res.endsRound) {
-      handleRoundResolved(room, { correct: res.correct, by: 'POLICE' });
+      handleRoundResolved(room, { correct: true, by: 'POLICE' });
+      return res;
+    }
+    if (res.correct) {
+      beginRung(room);
+    } else if (actorPlayer.isBot) {
+      // The same chooser keeps hunting, so the bot owes the court another pick.
+      scheduleBotDiscoveryPick(room);
     }
     return res;
   }
 
-  function enterMantriGuessPhase(room) {
+  function scheduleBotDiscoveryPick(room) {
     const rs = room.roundState;
-    if (!rs) return;
-    if (rs.phase === GAME_PHASES.COURT_ACTION) {
-      // Defensive: COURT_ACTION should already have routed through POLICE_IDENTIFY.
-      if (!rs.mantriAction.done) {
-        performMantriAction(rs, room.players, rs.mantriId, null, { force: true });
-      }
-      const moved = advanceToPoliceIdentify(rs, room.settings);
-      if (!moved.changed) return;
-      emitRoomState(room);
-      armPhaseWatchdog(room);
-      scheduleBotPoliceIdentify(room);
-      return;
-    }
-    if (rs.phase !== GAME_PHASES.POLICE_IDENTIFY) return;
+    const d = rs?.discovery;
+    if (!d || d.complete) return;
+    const chooser = room.players.find((p) => p.id === d.chooserId);
+    if (!chooser?.isBot) return;
 
-    advanceToMantriGuess(rs, room.settings);
-    emitRoomState(room);
-    armPhaseWatchdog(room);
-
-    const mantriPlayer = room.players.find((p) => p.id === rs.mantriId);
-    if (mantriPlayer?.isBot) {
-      const quip = getBotQuip(mantriPlayer, 'mantri');
-      if (quip) pushEvent(room, `${mantriPlayer.name}: "${quip}"`, 'quip');
-
-      scheduleAiAction(
-        room,
-        () => {
-          if (room.roundState?.phase !== GAME_PHASES.MANTRI_GUESS || room.roundState.guess) return;
-          const suspectId = chooseMantriGuess(room, mantriPlayer);
-          if (!suspectId) return;
-          const res = submitMantriGuess(
-            room.roundState,
-            room.players,
-            mantriPlayer.id,
-            suspectId,
-            room.settings
-          );
-          if (res.ok) handleRoundResolved(room, { correct: res.correct, by: 'MANTRI' });
-        },
-        getBotDelayMs(room.difficulty, 1400, 2600)
-      );
-    }
-  }
-
-  function scheduleBotPoliceIdentify(room) {
-    const rs = room.roundState;
-    const policePlayer = room.players.find((p) => p.id === rs.policeId);
-    if (!policePlayer?.isBot) return;
     scheduleAiAction(
       room,
       () => {
-        if (
-          room.roundState?.phase !== GAME_PHASES.POLICE_IDENTIFY ||
-          room.roundState.policeAction.done
-        ) {
-          return;
-        }
-        const targetId = choosePoliceTarget(room, policePlayer);
+        const cur = room.roundState;
+        const cd = cur?.discovery;
+        if (!cd || cd.complete || cd.chooserId !== chooser.id) return;
+        if (cur.phase !== GAME_PHASES.DISCOVERY && cur.phase !== GAME_PHASES.POLICE_IDENTIFY) return;
+        if (getDiscoveryCandidateIds(cur, room.players).length === 0) return;
+        // The bot proposes; the engine disposes. It never reads a hidden role.
+        const targetId = chooseDiscoveryTarget(room, chooser);
         if (!targetId) return;
-        resolvePoliceIdentification(room, policePlayer, targetId);
+        applyDiscoveryPick(room, chooser, targetId);
       },
-      getBotDelayMs(room.difficulty, 1200, 3000)
+      getBotDelayMs(room.difficulty, 1600, PICK_BOT_DELAY_MAX_MS)
     );
+  }
+
+  /** Bots that are not choosing still shuffle the court with alibi claims, as spectators. */
+  function scheduleBotAlibis(room) {
+    for (const p of room.players) {
+      if (!p.isBot) continue;
+      scheduleAiAction(
+        room,
+        () => {
+          const rs = room.roundState;
+          if (!rs) return;
+          if (rs.phase !== GAME_PHASES.DISCOVERY && rs.phase !== GAME_PHASES.POLICE_IDENTIFY) return;
+          if (rs.discovery.chooserId === p.id) return;
+          if (rs.alibisSubmitted.includes(p.id)) return;
+          submitAlibi(rs, p.id);
+          emitRoomState(room);
+        },
+        getBotDelayMs(room.difficulty, 700, 2400)
+      );
+    }
   }
 
   function scheduleBotRajaAck(room) {
@@ -374,87 +555,50 @@ export function registerSocketHandlers(io, roomManager) {
     if (!rs) return;
     const rajaPlayer = room.players.find((p) => p.id === rs.rajaId);
     if (!rajaPlayer?.isBot) return;
-    scheduleAiAction(room, () => enterCourtActionPhase(room), getBotDelayMs(room.difficulty, 1200, 2000));
-  }
-
-  function enterCourtActionPhase(room) {
-    const rs = room.roundState;
-    if (!rs || rs.phase !== GAME_PHASES.RAJA_REVEAL) return;
-    const rajaPlayer = room.players.find((p) => p.id === rs.rajaId);
-    const ack = acknowledgeRaja(rs, rs.rajaId, rajaPlayer?.name || 'Raja', room.settings);
-    if (!ack.ok) return;
-
-    emitRoomState(room);
-    armPhaseWatchdog(room);
-
-    const mantriPlayer = room.players.find((p) => p.id === rs.mantriId);
-
-    // Schedule AI Mantri action during the court window
-    if (mantriPlayer?.isBot) {
-      scheduleAiAction(
-        room,
-        () => {
-          if (
-            room.roundState?.phase !== GAME_PHASES.COURT_ACTION ||
-            room.roundState.mantriAction.done
-          ) {
-            return;
-          }
-          const targetId = chooseMantriInspectTarget(room, mantriPlayer);
-          const res = performMantriAction(room.roundState, room.players, mantriPlayer.id, targetId);
-          emitRoomState(room);
-          if (res.ok && canAdvanceToPoliceIdentify(room.roundState)) {
-            scheduleAiAction(room, () => enterPoliceIdentifyPhase(room), 900);
-          }
-        },
-        getBotDelayMs(room.difficulty, 1500, 2600)
-      );
-    }
-
-    // Decoy alibi clicks from Kallan/Praja bots
-    for (const p of room.players) {
-      if (p.isBot && p.id !== rs.rajaId) {
-        scheduleAiAction(
-          room,
-          () => {
-            if (room.roundState?.phase !== GAME_PHASES.COURT_ACTION) return;
-            submitAlibi(room.roundState, p.id);
-            emitRoomState(room);
-          },
-          getBotDelayMs(room.difficulty, 700, 2200)
-        );
-      }
-    }
+    scheduleAiAction(room, () => startDiscovery(room), getBotDelayMs(room.difficulty, 1200, 2000));
   }
 
   function startRound(room, roundNumber) {
+    // A mid-game exit must not strand the ladder, so empty seats are refilled with AI
+    // before the deck is dealt. createNewRound still needs a playable court.
+    roomManager.ensureMinimumPlayers(room);
     if (room.players.length < MIN_PLAYERS) {
-      // A mid-game exit can leave the room below the playable minimum. createNewRound
-      // rejects that, and this runs from the phase watchdog where a throw would take the
-      // whole server down, so close the match instead.
       pushEvent(room, 'Not enough players remain to deal the next round. Match ended.', 'system');
-      room.status = 'GAME_OVER';
-      if (room.roundState) {
-        room.roundState.phase = GAME_PHASES.GAME_OVER;
-        room.roundState.phaseDeadline = null;
-      }
-      emitRoomState(room);
+      endMatch(room);
       return;
     }
     roomManager.clearRoomTimers(room);
     room.status = 'IN_GAME';
     room.roundState = createNewRound(room.players, roundNumber, room.settings, room.customRoles);
 
-    emitRoomState(room, 'role_assignment', (player) => {
-      const role = room.roundState.rolesByPlayerId[player.id];
-      return {
-        roundNumber,
-        role,
-        roleMeta: roleMetaFor(role, room.customRoles),
-        phaseDeadline: room.roundState.phaseDeadline,
-        serverTime: Date.now(),
-      };
-    });
+    broadcast(room, [
+      {
+        event: roundNumber === 1 ? 'game_started' : 'round_started',
+        payload: () => ({
+          roundNumber,
+          totalRounds: room.settings.totalRounds,
+          sequence: [...room.roundState.discovery.sequence],
+          serverTime: Date.now(),
+        }),
+      },
+      {
+        event: 'role_assignment',
+        payload: (player) => {
+          const rs = room.roundState;
+          const card = rs.cardByPlayerId[player.id];
+          const role = rs.rolesByPlayerId[player.id];
+          return {
+            roundNumber,
+            cardId: card?.id ?? null,
+            role,
+            roleMeta: roleMetaFor(role, room.customRoles),
+            // A client may only ever learn the role written on its own chit.
+            phaseDeadline: rs.phaseDeadline,
+            serverTime: Date.now(),
+          };
+        },
+      },
+    ]);
 
     armPhaseWatchdog(room);
 
@@ -464,9 +608,8 @@ export function registerSocketHandlers(io, roomManager) {
       scheduleAiAction(
         room,
         () => {
-          markRoleRevealed(room.roundState, bot.id);
-          emitRoomState(room);
-          completeRoleAssignment(room);
+          if (room.roundState?.phase !== GAME_PHASES.ROLE_ASSIGNMENT) return;
+          revealChit(room, bot);
         },
         getBotDelayMs(room.difficulty, 1400, 3600)
       );
@@ -641,17 +784,15 @@ export function registerSocketHandlers(io, roomManager) {
         }
       }
       const merged = { ...room.settings, ...incoming };
-      // Phase timers merge key-by-key so a partial update never resets the others.
+      // Sub-tables merge key-by-key so a partial update never resets the other settings.
       merged.phaseTimers = {
         ...(room.settings.phaseTimers || {}),
         ...(incoming?.phaseTimers || {}),
       };
-      if (incoming?.turnTimerSeconds !== undefined) {
-        merged.phaseTimers.mantriGuessSeconds = incoming.turnTimerSeconds;
-      }
-      if (incoming?.actionTimerSeconds !== undefined) {
-        merged.phaseTimers.courtActionSeconds = incoming.actionTimerSeconds;
-      }
+      merged.rolePoints = {
+        ...(room.settings.rolePoints || {}),
+        ...(incoming?.rolePoints || {}),
+      };
       room.settings = sanitizeSettings(merged);
       emitRoomState(room);
       if (typeof ack === 'function') ack({ ok: true, settings: room.settings });
@@ -712,8 +853,20 @@ export function registerSocketHandlers(io, roomManager) {
         if (typeof ack === 'function') ack({ ok: false, error: check.error });
         return;
       }
+      // Four seats is what the ladder needs, so a small court is topped up with AI.
+      const filled = roomManager.ensureMinimumPlayers(room);
+      const ladder = validateRoleHierarchy(room.players.length, room.customRoles);
+      if (!ladder.ok) {
+        if (typeof ack === 'function') ack({ ok: false, error: ladder.error });
+        return;
+      }
       startRound(room, 1);
-      if (typeof ack === 'function') ack({ ok: true });
+      if (typeof ack === 'function') {
+        ack({
+          ok: true,
+          addedBots: filled.map((bot) => ({ id: bot.id, name: bot.name, avatar: bot.avatar })),
+        });
+      }
     });
 
     /**
@@ -738,9 +891,7 @@ export function registerSocketHandlers(io, roomManager) {
         if (typeof ack === 'function') ack({ ok: false, error: 'No chit to scratch right now.' });
         return;
       }
-      markRoleRevealed(rs, player.id);
-      emitRoomState(room);
-      completeRoleAssignment(room);
+      revealChit(room, player);
       if (typeof ack === 'function') ack({ ok: true });
     });
 
@@ -760,85 +911,48 @@ export function registerSocketHandlers(io, roomManager) {
         if (typeof ack === 'function') ack({ ok: false, error: 'Only the Raja can summon the court.' });
         return;
       }
-      enterCourtActionPhase(room);
+      startDiscovery(room);
       if (typeof ack === 'function') ack({ ok: true });
     });
 
     /**
-     * Police identification. Accepted only from the player holding the Police role,
-     * only during the Police turn, only once, and only before the server deadline.
+     * A rung pick. The engine alone decides correctness: it re-checks that the actor is the
+     * current chooser, that the seat is sealed and eligible, that the rung is open and not
+     * locked by a pick still animating, and that the server deadline has not passed.
      */
-    function handlePoliceIdentify(payload, socket, ack) {
+    socket.on('discovery_pick', (payload = {}, ack) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx) {
         if (typeof ack === 'function') ack({ ok: false, error: 'Not in a room.' });
         return;
       }
       const { room, player } = ctx;
-      const rs = room.roundState;
-      if (!rs) {
+      if (!room.roundState) {
         if (typeof ack === 'function') ack({ ok: false, error: 'No active round.' });
         return;
       }
-
-      // The Police acts on their own timed turn, never during the general court window.
-      if (rs.phase !== GAME_PHASES.POLICE_IDENTIFY) {
-        if (typeof ack === 'function') {
-          ack({ ok: false, error: 'Wait for the Police identification turn.' });
-        }
+      if (player.isBot) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'AI players choose on their own.' });
         return;
       }
-
-      const suspectIds = getPoliceSuspectIds(rs, room.players);
-      if (!suspectIds.includes(payload?.targetId)) {
-        if (typeof ack === 'function') {
-          ack({ ok: false, error: 'You cannot identify that player as the Kallan.' });
-        }
-        return;
-      }
-
-      const res = resolvePoliceIdentification(room, player, payload.targetId);
+      const targetId = typeof payload?.targetId === 'string' ? payload.targetId : null;
+      const res = applyDiscoveryPick(room, player, targetId);
       if (typeof ack === 'function') {
         ack({
           ok: res.ok,
           error: res.error,
-          expired: res.expired,
+          locked: Boolean(res.locked),
+          expired: Boolean(res.expired),
           correct: res.correct,
-          endsRound: res.endsRound,
+          foundRole: res.foundRole,
+          award: res.award || null,
+          kallanAward: res.kallanAward || null,
+          swaps: res.swaps || [],
+          // How long the rung stays frozen, so a client can hold its own grid without
+          // guessing at a duration the server already owns.
+          lockedUntil: res.lockedUntil || room.roundState?.discovery?.lockedUntil || null,
+          endsRound: Boolean(res.endsRound),
         });
-      }
-    }
-
-    socket.on('police_identify', (payload = {}, ack) => handlePoliceIdentify(payload, socket, ack));
-    socket.on('police_action', (payload = {}, ack) => handlePoliceIdentify(payload, socket, ack));
-
-    socket.on('mantri_action', (payload = {}, ack) => {
-      const ctx = roomManager.getBySocket(socket.id);
-      if (!ctx) {
-        if (typeof ack === 'function') ack({ ok: false, error: 'Not in a room.' });
-        return;
-      }
-      const { room, player } = ctx;
-      const rs = room.roundState;
-      if (!rs) {
-        if (typeof ack === 'function') ack({ ok: false, error: 'No active round.' });
-        return;
-      }
-
-      const res = performMantriAction(rs, room.players, player.id, payload.targetId || null);
-      if (!res.ok) {
-        if (typeof ack === 'function') ack({ ok: false, error: res.error });
-        return;
-      }
-
-      submitAlibi(rs, player.id);
-      emitRoomState(room);
-      if (typeof ack === 'function') {
-        ack({ ok: true, inspectedRoleCategory: res.inspectedRoleCategory });
-      }
-
-      if (canAdvanceToPoliceIdentify(rs)) {
-        scheduleAiAction(room, () => enterPoliceIdentifyPhase(room), 900);
       }
     });
 
@@ -861,29 +975,6 @@ export function registerSocketHandlers(io, roomManager) {
       }
       emitRoomState(room);
       if (typeof ack === 'function') ack({ ok: true });
-    });
-
-    socket.on('submit_guess', (payload = {}, ack) => {
-      const ctx = roomManager.getBySocket(socket.id);
-      if (!ctx) {
-        if (typeof ack === 'function') ack({ ok: false, error: 'Not in a room.' });
-        return;
-      }
-      const { room, player } = ctx;
-      const rs = room.roundState;
-      if (!rs) {
-        if (typeof ack === 'function') ack({ ok: false, error: 'No active round.' });
-        return;
-      }
-
-      const res = submitMantriGuess(rs, room.players, player.id, payload.suspectId, room.settings);
-      if (!res.ok) {
-        if (typeof ack === 'function') ack({ ok: false, error: res.error });
-        return;
-      }
-
-      handleRoundResolved(room, { correct: res.correct, by: 'MANTRI' });
-      if (typeof ack === 'function') ack({ ok: true, correct: res.correct });
     });
 
     socket.on('next_round', (_payload, ack) => {
@@ -933,6 +1024,30 @@ export function registerSocketHandlers(io, roomManager) {
       } else {
         emitRoomState(room);
       }
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    /**
+     * Back to the lobby with the roster intact and the filler AI players dismissed, so the
+     * host can re-open the room, edit settings and start a fresh match.
+     */
+    socket.on('return_to_lobby', (_payload, ack) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Not in a room.' });
+        return;
+      }
+      const { room, player } = ctx;
+      if (room.hostId !== player.id) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Only the host can return to the lobby.' });
+        return;
+      }
+      const res = roomManager.returnToLobby(room);
+      if (!res.ok) {
+        if (typeof ack === 'function') ack({ ok: false, error: res.error });
+        return;
+      }
+      emitRoomState(room);
       if (typeof ack === 'function') ack({ ok: true });
     });
 

@@ -64,13 +64,9 @@ export function chooseDiscoveryTarget(room, botPlayer) {
     }
   }
 
-  // Harder bots never waste a turn on a seat the court already cleared.
-  const unsearched = candidates.filter((id) => !d.triedIds.includes(id));
-  if (unsearched.length === 0) return pickRandom(candidates);
-  if (difficulty === 'medium' && crypto.randomInt(0, 100) < 20) {
-    return pickRandom(candidates);
-  }
-  return pickRandom(unsearched);
+  // `candidates` is already the legal, still-sealed set with every seat this rung cleared
+  // removed, so there is nothing else for a bot to deduce from: it picks blind inside it.
+  return pickRandom(candidates);
 }
 
 /**

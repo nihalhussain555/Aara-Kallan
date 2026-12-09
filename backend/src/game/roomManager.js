@@ -108,6 +108,9 @@ export class RoomManager {
       customRoles: [],
       roundState: null,
       roundHistory: [],
+      // Filled in by the socket layer when the last round settles.
+      gameWinner: null,
+      gameWinnerTied: false,
       createdAt: Date.now(),
       timers: {
         phaseTimeout: null,
@@ -390,6 +393,31 @@ export class RoomManager {
     return { ok: true, customRoles: room.customRoles };
   }
 
+  /**
+   * The ladder needs four seats to deal Raja, Rani, Police and Kallan. A room short of them
+   * gets the missing players as AI, tagged `autoFilled` so the lobby can dismiss them again
+   * after the match. Unique ids come from the same bot factory the solo mode uses.
+   */
+  ensureMinimumPlayers(room) {
+    const humans = room.players.filter((p) => !p.isBot);
+    if (humans.length === 0) return [];
+    const missing = Math.min(MIN_PLAYERS, MAX_PLAYERS) - room.players.length;
+    if (missing <= 0) return [];
+
+    const bots = createBotPlayers(
+      missing,
+      room.difficulty || 'medium',
+      humans.map((p) => p.name),
+      humans.map((p) => p.avatar)
+    ).map((bot) => ({ ...bot, autoFilled: true, voiceEnabled: false, micMuted: false }));
+
+    for (const bot of bots) {
+      room.players.push(bot);
+      room.scores[bot.id] = 0;
+    }
+    return bots;
+  }
+
   canStartGame(room, requesterId) {
     if (room.hostId !== requesterId) {
       return { ok: false, error: 'Only the host can start the game.' };
@@ -397,8 +425,8 @@ export class RoomManager {
     if (room.status !== 'LOBBY') {
       return { ok: false, error: 'Game has already started.' };
     }
-    if (room.players.length < MIN_PLAYERS) {
-      return { ok: false, error: `Need at least ${MIN_PLAYERS} players to start.` };
+    if (room.players.length > MAX_PLAYERS) {
+      return { ok: false, error: `A court holds at most ${MAX_PLAYERS} players.` };
     }
     const unready = room.players.filter((p) => !p.isBot && p.id !== room.hostId && !p.ready);
     if (unready.length > 0) {
@@ -406,6 +434,29 @@ export class RoomManager {
         ok: false,
         error: `Waiting for ${unready.map((p) => p.name).join(', ')} to mark ready.`,
       };
+    }
+    return { ok: true };
+  }
+
+  /**
+   * Back to the lobby with the humans intact: the round is abandoned, scores reset and the
+   * filler AI that only existed to complete a court are dismissed.
+   */
+  returnToLobby(room) {
+    this.clearRoomTimers(room);
+    room.status = 'LOBBY';
+    room.roundState = null;
+    room.roundHistory = [];
+    room.gameWinner = null;
+    room.gameWinnerTied = false;
+    room.players = room.players.filter((p) => {
+      if (!p.isBot || !p.autoFilled) return true;
+      delete room.scores[p.id];
+      return false;
+    });
+    for (const p of room.players) {
+      room.scores[p.id] = 0;
+      p.ready = p.isBot || p.id === room.hostId;
     }
     return { ok: true };
   }

@@ -4,9 +4,9 @@ import { PHASE_TIMER_LIMITS } from '../utils/constants';
 
 const DEFAULT_KEYS = [
   'roleAssignmentSeconds',
-  'courtActionSeconds',
+  'rajaRevealSeconds',
+  'discoverySeconds',
   'policeIdentifySeconds',
-  'mantriGuessSeconds',
   'revealSeconds',
   'roundResultsSeconds',
 ];
@@ -14,14 +14,15 @@ const DEFAULT_KEYS = [
 function timerValue(settings, key) {
   const fromPhase = settings?.phaseTimers?.[key];
   if (typeof fromPhase === 'number') return fromPhase;
-  const legacy = key === 'courtActionSeconds' ? 'actionTimerSeconds' : 'turnTimerSeconds';
-  if (typeof settings?.[legacy] === 'number') return settings[legacy];
   return PHASE_TIMER_LIMITS[key].default;
 }
 
 /**
  * Host-only phase countdown editors. Every value is clamped server-side against
  * PHASE_TIMER_LIMITS, so the sliders only need to offer the legal range.
+ *
+ * `discoverySeconds` arms once per rung, so a longer ladder means more timed turns rather
+ * than a longer single search.
  */
 export default function PhaseTimerSelector({
   settings,

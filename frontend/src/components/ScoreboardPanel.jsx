@@ -1,7 +1,6 @@
 import React from 'react';
 import { Trophy, Crown, History } from 'lucide-react';
 import AvatarBadge from './AvatarBadge';
-import { ROLE_UI } from '../utils/constants';
 
 export default function ScoreboardPanel({ players = [], roundHistory = [], currentViewerId }) {
   const sorted = [...players].sort((a, b) => (b.score || 0) - (a.score || 0));
@@ -70,7 +69,7 @@ export default function ScoreboardPanel({ players = [], roundHistory = [], curre
           <div className="space-y-2 max-h-48 overflow-y-auto overscroll-contain pr-1">
             {[...roundHistory].reverse().map((r) => {
               const kallan = players.find((p) => p.id === r.kallanId);
-              const mantri = players.find((p) => p.id === r.mantriId);
+              const police = players.find((p) => p.id === r.policeId);
               return (
                 <div
                   key={r.roundNumber}
@@ -89,9 +88,21 @@ export default function ScoreboardPanel({ players = [], roundHistory = [], curre
                     </span>
                   </div>
                   <p className="text-slate-400 break-words">
-                    <span className="text-indigo-300">{mantri?.name || 'Mantri'}</span> vs{' '}
-                    <span className="text-rose-300">{kallan?.name || 'Kallan'}</span> (
-                    {ROLE_UI.KALLAN.malayalam})
+                    {r.caught ? (
+                      <>
+                        <span className="text-cyan-300">{police?.name || 'Police'}</span> named{' '}
+                        <span className="text-rose-300">{kallan?.name || 'the Kallan'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-rose-300">{kallan?.name || 'The Kallan'}</span> stayed
+                        sealed
+                      </>
+                    )}
+                  </p>
+                  <p className="text-[10px] text-slate-500">
+                    {r.discovery?.picks ?? (r.discovery?.steps || []).length} searches •{' '}
+                    {r.discovery?.swaps ?? (r.discovery?.swapHistory || []).length} chits swapped
                   </p>
                 </div>
               );

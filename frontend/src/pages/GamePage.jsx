@@ -6,10 +6,11 @@ import {
   Clock,
   Search,
   ShieldAlert,
+  ShieldCheck,
   CheckCircle2,
   ArrowRight,
+  ArrowLeftRight,
   LogOut,
-  Sparkles,
   Loader2,
   MessageSquare,
   Mic,
@@ -17,7 +18,8 @@ import {
   Headphones,
   VolumeX,
   Siren,
-  ShieldCheck,
+  Sparkles,
+  Bot,
   X,
 } from 'lucide-react';
 import AvatarBadge from '../components/AvatarBadge';
@@ -27,7 +29,16 @@ import ScoreboardPanel from '../components/ScoreboardPanel';
 import ConfirmDialog from '../components/ConfirmDialog';
 import VoicePanel from '../components/VoicePanel';
 import useVoiceChat from '../hooks/useVoiceChat';
-import { GAME_PHASES, PHASE_LABELS, roleUiFor, SCRATCH_REVEAL_AT, TIMER_WARNING_SECONDS } from '../utils/constants';
+import {
+  CARD_SWAP_LIMITS,
+  DEFAULT_ROLE_POINTS,
+  GAME_PHASES,
+  PHASE_LABELS,
+  ROLES,
+  roleUiFor,
+  SCRATCH_REVEAL_AT,
+  TIMER_WARNING_SECONDS,
+} from '../utils/constants';
 import {
   ALERT_WINDOW_SECONDS,
   alertStartSeconds,
@@ -37,30 +48,72 @@ import { clearSession, emitAsync, getSocket } from '../utils/socket';
 import { formatClock, remainingSeconds, serverNow } from '../utils/serverClock';
 import { soundFx } from '../utils/sound';
 
+/** How long the engine freezes a rung after a pick, so one search animates at a time. */
+const PICK_LOCK_MS = 1400;
+const SWAP_FX_MS = 1500;
+const RESULT_FX_MS = 2200;
+
+const FEED_TONES = {
+  caught: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200',
+  escaped: 'bg-rose-500/10 border-rose-500/30 text-rose-200',
+  found: 'bg-emerald-500/10 border-emerald-400/30 text-emerald-100',
+  search: 'bg-rose-500/10 border-rose-500/25 text-rose-100',
+  turn: 'bg-amber-400/10 border-amber-400/30 text-amber-100',
+  police: 'bg-cyan-500/10 border-cyan-400/30 text-cyan-100',
+  raja: 'bg-amber-400/10 border-amber-400/30 text-amber-200',
+  quip: 'bg-indigo-500/10 border-indigo-400/25 text-indigo-200 italic',
+  system: 'bg-white/[0.02] border-white/5 text-slate-300',
+};
+
 export default function GamePage({ room, onRoomCleared, showToast }) {
   const navigate = useNavigate();
   const [selectedTargetId, setSelectedTargetId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
-  const [confirmIdentify, setConfirmIdentify] = useState(false);
-  const [identifyFx, setIdentifyFx] = useState(null); // 'correct' | 'wrong'
+  const [confirmPick, setConfirmPick] = useState(false);
+  const [lockMsLeft, setLockMsLeft] = useState(0);
+
+  // Transient, event-driven animation. Each entry is what the server told the court a
+  // moment ago; the authoritative board underneath is always the room_state projection.
+  const [pickFx, setPickFx] = useState(null);
+  const [swapFx, setSwapFx] = useState(null);
+  const [aiFx, setAiFx] = useState(null);
 
   const prevPhaseRef = useRef(null);
   const prevRoundRef = useRef(null);
+  const prevRungRef = useRef(null);
   const alertsRef = useRef(null);
   const phaseRef = useRef(null);
   const expiredNotifiedRef = useRef(null);
-  const fxTimerRef = useRef(null);
+  const pickFxTimerRef = useRef(null);
+  const swapFxTimerRef = useRef(null);
 
   const rs = room?.roundState;
   const players = room?.players || [];
   // The host's custom roles for this room: names, colours and points for any dealt
-  // custom role id. Empty list means the traditional five-role court.
+  // custom role id. Empty list means the traditional four-rung court.
   const customRoles = room?.customRoles || [];
+  const rolePoints = room?.settings?.rolePoints || DEFAULT_ROLE_POINTS;
+  const cardSwaps = room?.settings?.cardSwaps ?? CARD_SWAP_LIMITS.default;
   const me = players.find((p) => p.id === room?.viewerId);
   const isHost = room?.hostId === room?.viewerId;
   const warningSeconds = room?.timerWarningSeconds ?? TIMER_WARNING_SECONDS;
-  const caughtThisRound = Boolean(rs?.resolution?.caught ?? rs?.guess?.correct);
+
+  const d = rs?.discovery || null;
+  const ladder = d?.sequence || [];
+  const isSearching =
+    rs &&
+    (rs.phase === GAME_PHASES.DISCOVERY || rs.phase === GAME_PHASES.POLICE_IDENTIFY) &&
+    !d?.complete;
+  const chooser = players.find((p) => p.id === d?.chooserId);
+  const iAmChooser = Boolean(isSearching && d?.chooserId === room?.viewerId);
+  const gridFrozen = lockMsLeft > 0;
+  const targetMeta = d?.targetRole ? roleUiFor(d.targetRole, customRoles, rolePoints) : null;
+  const chooserMeta =
+    d?.chooserId && players.find((p) => p.id === d.chooserId)?.role
+      ? roleUiFor(players.find((p) => p.id === d.chooserId).role, customRoles, rolePoints)
+      : null;
+  const caughtThisRound = Boolean(rs?.resolution?.caught);
 
   // Countdown driven by the server's absolute phase deadline, corrected for the
   // local clock offset learned from every room_state / time_sync push.
@@ -74,6 +127,21 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     const id = setInterval(update, 200);
     return () => clearInterval(id);
   }, [rs?.phaseDeadline, rs?.phase, rs?.roundNumber]);
+
+  // The per-pick freeze is its own shorter deadline. It is read as an absolute timestamp
+  // rather than the projection's `unlocked` flag, which is stamped when the server built the
+  // state and is not re-sent the moment it lapses.
+  useEffect(() => {
+    const until = rs?.discovery?.lockedUntil || 0;
+    if (!until) {
+      setLockMsLeft(0);
+      return undefined;
+    }
+    const tick = () => setLockMsLeft(Math.max(0, until - serverNow()));
+    tick();
+    const id = setInterval(tick, 100);
+    return () => clearInterval(id);
+  }, [rs?.discovery?.lockedUntil, rs?.phase, rs?.roundNumber]);
 
   // Countdown alerts at every configured interval (5s by default), plus one expiry
   // notice per phase. Values come from the shared server deadline, so every player of
@@ -130,21 +198,24 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     );
   }, [secondsLeft, rs?.phaseDeadline, rs?.phase, rs?.roundNumber, rs?.phaseStartedAt, showToast]);
 
-  // Reset target selection on phase/round transitions + trigger audio/confetti cues
+  // Phase/round cues: reset the local selection and play the beat for the new moment.
   useEffect(() => {
     if (!rs) return;
     if (prevRoundRef.current !== rs.roundNumber) {
       prevRoundRef.current = rs.roundNumber;
       setSelectedTargetId(null);
-      setConfirmIdentify(false);
-      setIdentifyFx(null);
+      setConfirmPick(false);
+      setPickFx(null);
+      setSwapFx(null);
+      setAiFx(null);
       soundFx.cardFlip();
     }
 
     if (prevPhaseRef.current !== rs.phase) {
       prevPhaseRef.current = rs.phase;
       setSelectedTargetId(null);
-      setConfirmIdentify(false);
+      setConfirmPick(false);
+      setPickFx(null);
 
       if (rs.phase === GAME_PHASES.RAJA_REVEAL) {
         soundFx.rajaHorn();
@@ -153,42 +224,21 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       } else if (rs.phase === GAME_PHASES.REVEAL_ROLES) {
         if (caughtThisRound) {
           soundFx.caughtFanfare();
-          confetti({
-            particleCount: 75,
-            spread: 65,
-            origin: { y: 0.6 },
-          });
+          confetti({ particleCount: 75, spread: 65, origin: { y: 0.6 } });
         } else {
           soundFx.escapedSting();
         }
       }
     }
-  }, [rs?.phase, rs?.roundNumber, rs?.guess, rs?.resolution]);
 
-  useEffect(() => {
-    if (rs?.policeClue) {
-      soundFx.cluePing();
+    // A hand-off to the next rung clears the previous chooser's thinking badge.
+    const rung = `${rs.roundNumber}-${d?.stepIndex}`;
+    if (prevRungRef.current !== rung) {
+      prevRungRef.current = rung;
+      setAiFx(null);
+      setSelectedTargetId(null);
     }
-  }, [rs?.policeClue?.message]);
-
-  // The server pushes police_identify to every player at the moment the
-  // identification lands, so the reveal animation stays in sync across clients.
-  useEffect(() => {
-    const socket = getSocket();
-    const onIdentify = (data) => {
-      const fx = { correct: Boolean(data?.correct), targetId: data?.targetId ?? null };
-      setIdentifyFx(fx);
-      if (fx.correct) soundFx.identifyCorrect();
-      else soundFx.identifyWrong();
-      clearTimeout(fxTimerRef.current);
-      fxTimerRef.current = setTimeout(() => setIdentifyFx(null), 2600);
-    };
-    socket.on('police_identify', onIdentify);
-    return () => {
-      socket.off('police_identify', onIdentify);
-      clearTimeout(fxTimerRef.current);
-    };
-  }, []);
+  }, [rs?.phase, rs?.roundNumber, d?.stepIndex, caughtThisRound]);
 
   // Room voice chat: WebRTC mesh, signalled through the existing room socket.
   const {
@@ -199,6 +249,66 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     toggleSpeaker: toggleVoiceSpeaker,
     changeVolume: changeVoiceVolume,
   } = useVoiceChat({ room, showToast });
+
+  /**
+   * The named events carry the animation beats the room_state cannot express: which seat was
+   * just turned over, which chits traded hands, and which AI is now on the clock. Every client
+   * receives the same payloads in the same order, so the whole Durbar animates one search.
+   */
+  useEffect(() => {
+    const socket = getSocket();
+
+    const onChooserChanged = (data) => {
+      if (data?.aiTurn || data?.chooserIsBot !== true) setAiFx(null);
+    };
+    const onAiTurn = (data) => {
+      if (!data?.chooserId) return;
+      setAiFx({ chooserId: data.chooserId, chooserName: data.chooserName, targetRole: data.targetRole });
+    };
+    const onSelectionResult = (data) => {
+      setAiFx(null);
+      setPickFx({
+        stepIndex: data?.stepIndex ?? null,
+        chooserId: data?.chooserId ?? null,
+        targetId: data?.targetId ?? null,
+        correct: Boolean(data?.correct),
+        foundRole: data?.foundRole ?? null,
+        foundRoleMeta: data?.foundRoleMeta || null,
+        award: data?.award || null,
+        kallanAward: data?.kallanAward || null,
+        endsRound: Boolean(data?.endsRound),
+      });
+      if (data?.correct) soundFx.identifyCorrect();
+      else soundFx.identifyWrong();
+      clearTimeout(pickFxTimerRef.current);
+      pickFxTimerRef.current = setTimeout(() => setPickFx(null), RESULT_FX_MS);
+    };
+    const onCardSwapped = (data) => {
+      const seats = (data?.swaps || []).flatMap((s) => [s.fromPlayerId, s.toPlayerId]);
+      if (seats.length === 0) return;
+      setSwapFx({ seats: [...new Set(seats)], stepIndex: data?.stepIndex ?? null });
+      soundFx.cardFlip();
+      clearTimeout(swapFxTimerRef.current);
+      swapFxTimerRef.current = setTimeout(() => setSwapFx(null), SWAP_FX_MS);
+    };
+
+    socket.on('chooser_changed', onChooserChanged);
+    socket.on('ai_turn_started', onAiTurn);
+    socket.on('selection_result', onSelectionResult);
+    socket.on('card_swapped', onCardSwapped);
+    return () => {
+      socket.off('chooser_changed', onChooserChanged);
+      socket.off('ai_turn_started', onAiTurn);
+      socket.off('selection_result', onSelectionResult);
+      socket.off('card_swapped', onCardSwapped);
+      clearTimeout(pickFxTimerRef.current);
+      clearTimeout(swapFxTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (rs?.policeClue) soundFx.cluePing();
+  }, [rs?.policeClue?.message]);
 
   const phaseBanner = useMemo(() => {
     if (!rs) return { title: 'Preparing Round', subtitle: 'Shuffling the royal chits...' };
@@ -216,55 +326,46 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
           title: `${raja?.name || 'The Raja'} is the Raja!`,
           subtitle:
             rs.rajaId === room.viewerId
-              ? 'Command the royal court to begin the search!'
-              : 'Waiting for the Raja to summon the Mantri and Police...',
+              ? 'You are crowned. Summon the court and start hunting for the Rani!'
+              : 'Waiting for the Raja to claim the crown...',
         };
       }
-      case GAME_PHASES.COURT_ACTION:
+      case GAME_PHASES.DISCOVERY:
+      case GAME_PHASES.POLICE_IDENTIFY: {
+        const rank = targetMeta?.name || d?.targetRole || 'the next rank';
+        if (iAmChooser) {
+          return {
+            title: `Find the ${rank}!`,
+            subtitle: `You are the ${chooserMeta?.name || 'court'} — name the sealed chit you believe hides the ${rank}.`,
+          };
+        }
         return {
-          title: 'Secret Court Actions',
-          subtitle: 'The Mantri is preparing the case and everyone else holds their alibi!',
+          title: `${chooser?.name || 'The chooser'} hunts the ${rank}`,
+          subtitle: gridFrozen
+            ? 'The court reacts — two chits may be changing hands.'
+            : chooser?.isBot
+            ? 'The AI is weighing the sealed chits...'
+            : `Waiting for ${chooser?.name || 'the chooser'} to turn over a chit...`,
         };
-      case GAME_PHASES.POLICE_IDENTIFY:
-        return {
-          title: rs.canPoliceIdentify
-            ? 'Your Turn, Police — Identify the Kallan!'
-            : 'Police Identification Turn...',
-          subtitle: rs.canPoliceIdentify
-            ? 'Select one suspect, confirm your call, and lock it in before the clock runs out.'
-            : rs.policeIdentification?.targetId
-            ? rs.policeIdentification.correct
-              ? 'The Police named the Kallan — the round is decided!'
-              : 'The Police named a suspect, but the Kallan is still among you.'
-            : 'Waiting for the Police to name the suspect they believe is the Kallan...',
-        };
-      case GAME_PHASES.MANTRI_GUESS:
-        return {
-          title: rs.canMantriGuess
-            ? 'Your Turn, Mantri — Catch the Kallan!'
-            : 'Mantri’s Turn — Identifying the Kallan...',
-          subtitle: rs.canMantriGuess
-            ? 'Select the suspect you believe is the Kallan and lock in your accusation.'
-            : 'The Mantri is weighing the evidence before pointing out the thief.',
-        };
+      }
       case GAME_PHASES.REVEAL_ROLES:
         return {
           title: caughtThisRound ? 'Kallan Caught!' : 'The Kallan Escaped!',
-          subtitle: 'Flipping all secret royal chits across the table...',
+          subtitle: 'Flipping every sealed chit across the table...',
         };
       case GAME_PHASES.ROUND_RESULTS:
         return {
           title: `Round ${rs.roundNumber} Complete`,
           subtitle: caughtThisRound
-            ? `Justice prevailed in the royal Durbar${
-                rs.resolution?.by === 'POLICE' ? ' — the Police made the call!' : '!'
-              }`
-            : 'The phantom thief outsmarted the court this round!',
+            ? 'Justice prevailed in the royal Durbar — the ladder ran to the end!'
+            : rs.discovery?.complete
+            ? 'The thief was never named before the clock ran out!'
+            : `The hunt stalled at the ${roleUiFor(d?.targetRole, customRoles, rolePoints)?.name || 'next rank'}.`,
         };
       default:
         return { title: 'Match Complete', subtitle: 'Proceeding to final podium...' };
     }
-  }, [rs, players, room?.viewerId]);
+  }, [rs, players, room?.viewerId, d?.targetRole, chooser, iAmChooser, chooserMeta, targetMeta, gridFrozen, customRoles, rolePoints]);
 
   if (!room || !rs) {
     return (
@@ -281,19 +382,16 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     GAME_PHASES.GAME_OVER,
   ].includes(rs.phase);
 
-  const isPoliceTurn = rs.phase === GAME_PHASES.POLICE_IDENTIFY && rs.canPoliceIdentify;
+  const candidateIds = isSearching ? d?.candidateIds || [] : [];
+  const revealedIds = d?.revealedIds || [];
+  const triedIds = d?.triedIds || [];
 
-  const canSelectPlayer =
-    (rs.phase === GAME_PHASES.COURT_ACTION && rs.canMantriAct && players.length >= 5) ||
-    isPoliceTurn ||
-    (rs.phase === GAME_PHASES.MANTRI_GUESS && rs.canMantriGuess);
-
-  function isPlayerSelectable(p) {
-    if (!canSelectPlayer) return false;
-    if (p.id === room.viewerId) return false;
-    if (p.id === rs.rajaId) return false;
-    if (isPoliceTurn) return rs.policeSuspectIds?.includes(p.id);
-    return true;
+  function seatState(p) {
+    const isChooser = p.id === d?.chooserId;
+    const found = revealedIds.includes(p.id);
+    const searched = triedIds.includes(p.id);
+    const eligible = iAmChooser && !gridFrozen && candidateIds.includes(p.id);
+    return { isChooser, found, searched, eligible };
   }
 
   async function handleRajaSummon() {
@@ -314,55 +412,45 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     }
   }
 
-  function handlePoliceIdentify() {
+  function handleOpenSearch() {
     if (!selectedTargetId) {
-      showToast('Select the suspect you want to identify first.', 'info');
+      showToast('Select the sealed chit you want to search first.', 'info');
       return;
     }
-    if (rs.expired || remainingSeconds(rs.phaseDeadline) <= 0) {
-      showToast("Time's up! The identification window has closed.", 'error');
+    if (gridFrozen) {
+      showToast('The court is still reacting to your last search.', 'info');
       return;
     }
-    setConfirmIdentify(true);
+    setConfirmPick(true);
   }
 
-  async function confirmPoliceIdentify() {
+  async function confirmSearch() {
     setSubmitting(true);
-    const res = await emitAsync('police_identify', { targetId: selectedTargetId });
-    setSubmitting(false);
-    setConfirmIdentify(false);
-    if (!res.ok) {
-      showToast(res.error || 'Could not submit the identification.', 'error');
-      return;
-    }
-    setSelectedTargetId(null);
-    showToast(
-      res.correct
-        ? 'Spot on! You identified the Kallan and the round is decided.'
-        : 'That player is NOT the Kallan. Your one chance is spent — the round is over.',
-      res.correct ? 'success' : 'info'
-    );
-  }
-
-  async function handleMantriConsult() {
-    if (players.length >= 5 && !selectedTargetId) {
-      showToast('Select a citizen to question first.', 'info');
-      return;
-    }
-    setSubmitting(true);
-    const res = await emitAsync('mantri_action', {
-      targetId: players.length >= 5 ? selectedTargetId : null,
-    });
+    const res = await emitAsync('discovery_pick', { targetId: selectedTargetId });
     setSubmitting(false);
     if (!res.ok) {
-      showToast(res.error || 'Could not complete consultation.', 'error');
+      setConfirmPick(false);
+      showToast(res.error || 'Could not search that chit.', 'error');
       return;
     }
+    setConfirmPick(false);
     setSelectedTargetId(null);
-    if (res.inspectedRoleCategory === 'PRAJA') {
-      showToast('Questioning complete: They are an innocent Praja (Citizen)!', 'info');
-    } else if (res.inspectedRoleCategory === 'SUSPECT_OR_POLICE') {
-      showToast('Questioning complete: They hold a key role (Police or Kallan)!', 'info');
+    // The ack reports the raw rank id; only the room's own role list can name it.
+    const hunted = roleUiFor(res.foundRole, customRoles, rolePoints)?.name || res.foundRole;
+    if (res.correct) {
+      showToast(
+        `Found the ${hunted}!${res.award ? ` +${res.award.amount} pts.` : ''}`,
+        'success'
+      );
+    } else {
+      showToast(
+        res.swaps?.length
+          ? `Not the ${hunted} — ${res.swaps.length} chit${
+              res.swaps.length === 1 ? '' : 's'
+            } changed hands!`
+          : `Not the ${hunted}. Try another sealed chit.`,
+        'info'
+      );
     }
   }
 
@@ -371,18 +459,6 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     const res = await emitAsync('submit_alibi', {});
     setSubmitting(false);
     if (!res.ok) showToast(res.error || 'Could not declare alibi.', 'error');
-  }
-
-  async function handleSubmitGuess() {
-    if (!selectedTargetId) {
-      showToast('Select the player you want to accuse!', 'info');
-      return;
-    }
-    setSubmitting(true);
-    const res = await emitAsync('submit_guess', { suspectId: selectedTargetId });
-    setSubmitting(false);
-    if (!res.ok) showToast(res.error || 'Accusation failed.', 'error');
-    setSelectedTargetId(null);
   }
 
   async function handleNextRound() {
@@ -400,13 +476,11 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
   }
 
   const clue = rs.policeClue;
-  // While the chits are being dealt the secret role card is the only thing a
-  // phone player needs, so it leads the column instead of sitting under the court.
   const dealPhase = rs.phase === GAME_PHASES.ROLE_ASSIGNMENT;
   const warrantIds = clue?.type === 'WARRANT' ? clue.suspectIds : [];
-  const clearedIds = clue?.type === 'CLEARED' ? clue.suspectIds : [];
-  const identifyTarget = players.find((p) => p.id === selectedTargetId);
-  const namedTarget = players.find((p) => p.id === identifyFx?.targetId);
+  const pickedTarget = players.find((p) => p.id === selectedTargetId);
+  const fxChooser = players.find((p) => p.id === pickFx?.chooserId);
+  const fxPicked = players.find((p) => p.id === pickFx?.targetId);
 
   const timerTone =
     secondsLeft <= 5
@@ -457,8 +531,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   aria-pressed={!voice.speakerMuted}
                   className={`w-11 h-11 rounded-xl border grid place-items-center transition ${
                     voice.speakerMuted
-                      ? 'bg-rose-500/15 border-rose-400/50 text-rose-200'
-                      : 'bg-white/5 border-white/15 text-slate-200'
+                      ? 'bg-white/5 border-white/15 text-slate-200'
+                      : 'bg-amber-400/20 border-amber-400/60 text-amber-200'
                   }`}
                 >
                   {voice.speakerMuted ? (
@@ -514,6 +588,49 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
         </div>
       </div>
 
+      {/* The ladder itself: which rung was found, which is being hunted, which is still sealed. */}
+      {ladder.length > 0 && (
+        <div className="rounded-2xl bg-[#0b1224]/80 border border-white/10 p-3 xs:p-3.5 overflow-x-auto">
+          <div className="flex items-center gap-1.5 xs:gap-2 min-w-max">
+            {ladder.map((roleId, index) => {
+              const ui = roleUiFor(roleId, customRoles, rolePoints);
+              const holder = players.find((p) => p.role === roleId) || null;
+              const found = index < (d?.stepIndex || 0);
+              const hunting = index === d?.stepIndex && isSearching;
+              return (
+                <React.Fragment key={`${roleId}-${index}`}>
+                  {index > 0 && (
+                    <ArrowRight className="w-3 h-3 text-slate-600 shrink-0" aria-hidden="true" />
+                  )}
+                  <div
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] xs:text-xs font-bold whitespace-nowrap transition ${
+                      hunting
+                        ? 'bg-amber-400/20 border-amber-400/60 text-amber-100 animate-pulse-gold'
+                        : found
+                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                        : 'bg-white/[0.03] border-white/10 text-slate-400'
+                    }`}
+                  >
+                    <RoleIllustration
+                      role={roleId}
+                      customRoles={customRoles}
+                      className="w-4 h-4 shrink-0"
+                    />
+                    <span>{ui?.name || roleId}</span>
+                    {found && holder && (
+                      <span className="text-[10px] font-semibold text-emerald-300/90">
+                        · {holder.name}
+                      </span>
+                    )}
+                    {hunting && <Search className="w-3 h-3" />}
+                  </div>
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Main Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left/Center Arena */}
@@ -530,7 +647,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
             />
           </div>
 
-          {/* Police Public Clue Banner */}
+          {/* Police Patrol Warrant on the final rung */}
           {clue && (
             <div
               className={`rounded-2xl p-3.5 sm:p-4 border flex items-start sm:items-center gap-2.5 sm:gap-3 animate-reveal-pop ${
@@ -554,9 +671,15 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
               <h2 className="font-display text-[13px] sm:text-sm font-bold uppercase tracking-widest text-amber-300">
                 The Royal Court ({players.length} Players)
               </h2>
-              {canSelectPlayer && (
+              {iAmChooser && !gridFrozen && (
                 <span className="text-[11px] sm:text-xs px-2.5 py-1 rounded-full bg-amber-400/15 text-amber-200 border border-amber-400/30 animate-pulse">
-                  Tap a suspect card to select
+                  Tap a sealed chit to search it
+                </span>
+              )}
+              {iAmChooser && gridFrozen && (
+                <span className="text-[11px] sm:text-xs px-2.5 py-1 rounded-full bg-cyan-400/10 text-cyan-200 border border-cyan-400/30 flex items-center gap-1.5">
+                  <ArrowLeftRight className="w-3.5 h-3.5 animate-spin" />
+                  The court reacts...
                 </span>
               )}
             </div>
@@ -565,30 +688,38 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
               {players.map((p) => {
                 const isMe = p.id === room.viewerId;
                 const isRaja = p.id === rs.rajaId;
-                const isAccused = rs.guess?.suspectId === p.id;
-                const isNamedByPolice = rs.policeIdentification?.targetId === p.id;
-                const selectable = isPlayerSelectable(p);
+                const { isChooser, found, searched, eligible } = seatState(p);
                 const selected = selectedTargetId === p.id;
                 const isWarrant = warrantIds.includes(p.id);
-                const isCleared = clearedIds.includes(p.id);
+                const swapping = swapFx?.seats?.includes(p.id);
+                const beingSearched = pickFx?.targetId === p.id;
+                const thinking = aiFx?.chooserId === p.id;
                 const roundScoreEntry = rs.roundScores?.[p.id];
                 const visibleRole = p.role;
-                const roleMeta = visibleRole ? roleUiFor(visibleRole, customRoles) : null;
+                const roleMeta = visibleRole
+                  ? roleUiFor(visibleRole, customRoles, rolePoints)
+                  : null;
+                const card = rs.cards?.find((c) => c.holderId === p.id) || null;
 
                 return (
                   <button
                     key={p.id}
                     type="button"
-                    disabled={!selectable}
-                    onClick={() => selectable && setSelectedTargetId(p.id)}
+                    disabled={!eligible}
+                    onClick={() => eligible && setSelectedTargetId(p.id)}
+                    aria-pressed={selected}
                     className={`relative text-left rounded-xl xs:rounded-2xl p-2.5 xs:p-3 border transition-all flex flex-col justify-between gap-2 min-h-[150px] sm:min-h-[168px] overflow-hidden ${
+                      swapping ? 'animate-swap-slide' : ''
+                      } ${
                       selected
                         ? 'bg-amber-400/20 border-amber-400 ring-2 ring-amber-400/60 scale-[1.02] cursor-pointer'
-                        : selectable
+                        : beingSearched
+                        ? 'animate-search-pulse bg-rose-950/40 border-rose-400/70'
+                        : eligible
                         ? 'bg-[#101a35] border-amber-400/35 hover:border-amber-300 hover:bg-[#152244] cursor-pointer'
-                        : (isAccused || isNamedByPolice) && isRevealedPhase
-                        ? 'bg-rose-950/40 border-rose-400/60'
-                        : isRaja
+                        : found
+                        ? 'bg-emerald-500/10 border-emerald-400/40'
+                        : isRaja && !isRevealedPhase
                         ? 'bg-amber-500/10 border-amber-400/50'
                         : 'bg-white/[0.03] border-white/10'
                     }`}
@@ -633,20 +764,25 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     {/* Player Name */}
                     <div className="min-w-0">
                       <p className="font-bold text-white text-[13px] xs:text-sm truncate flex items-center gap-1">
-                        {p.name}
                         {isRaja && <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+                        <span className="truncate">{p.name}</span>
                       </p>
-                      {p.personality && (
-                        <p className="text-[10px] text-slate-400 truncate">{p.personality}</p>
-                      )}
-                      {!p.connected && (
-                        <p className="text-[10px] text-rose-300 font-semibold">Reconnecting...</p>
-                      )}
+                      <p className="text-[10px] text-slate-400 truncate flex items-center gap-1">
+                        {p.isBot ? (
+                          <>
+                            <Bot className="w-3 h-3" /> AI · {p.personality}
+                          </>
+                        ) : p.connected ? (
+                          'Online'
+                        ) : (
+                          <span className="text-rose-300 font-semibold">Reconnecting...</span>
+                        )}
+                      </p>
                     </div>
 
-                    {/* Role / Status Pill */}
+                    {/* Chit / Status Pill */}
                     <div className="space-y-1.5 min-w-0">
-                      {isRevealedPhase && roleMeta ? (
+                      {roleMeta ? (
                         <div
                           className={`flex items-center gap-1.5 px-1.5 xs:px-2 py-1 rounded-xl border text-[11px] xs:text-xs font-bold animate-reveal-pop ${roleMeta.badge}`}
                         >
@@ -659,42 +795,63 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                         </div>
                       ) : isRaja ? (
                         <div className="px-1.5 xs:px-2 py-1 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[10px] xs:text-[11px] font-bold text-center">
-                          Raja Revealed
+                          The Raja
                         </div>
                       ) : (
-                        <div className="px-1.5 xs:px-2 py-1 rounded-xl bg-slate-900/90 border border-white/10 text-slate-400 text-[10px] xs:text-[11px] text-center">
-                          {isMe ? 'Secret Held' : 'Identity Hidden'}
+                        <div
+                          className={`px-1.5 xs:px-2 py-1 rounded-xl border text-[10px] xs:text-[11px] text-center ${
+                            eligible
+                              ? 'bg-amber-400/10 border-amber-400/35 text-amber-100 font-semibold'
+                              : 'bg-slate-900/90 border-white/10 text-slate-400'
+                          }`}
+                        >
+                          {isMe
+                            ? 'Your Chit'
+                            : searched
+                            ? 'Already Searched'
+                            : eligible
+                            ? 'Sealed — Searchable'
+                            : 'Identity Hidden'}
+                          {/* The chit tag is the server's own card id + seat, so a swap is
+                              visibly a different card moving, not a repaint. */}
+                          {card && (
+                            <span className="block text-[9px] font-mono text-slate-500 truncate">
+                              Seat #{card.position + 1} · chit {card.id.slice(-4)}
+                            </span>
+                          )}
                         </div>
                       )}
 
-                      {/* Clue / Action Markers */}
+                      {/* Live markers */}
                       <div className="flex flex-wrap gap-1 min-w-0">
+                        {isChooser && !found && (
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-amber-400/25 border border-amber-400/50 text-amber-100 text-[10px] font-bold flex items-center gap-1">
+                            <Search className="w-3 h-3" /> Searching
+                          </span>
+                        )}
+                        {thinking && (
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-indigo-100 text-[10px] font-bold flex items-center gap-1">
+                            <Loader2 className="w-3 h-3 animate-spin" /> Thinking
+                          </span>
+                        )}
                         {isWarrant && !isRevealedPhase && (
                           <span className="status-marker px-1.5 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-bold">
                             Warrant
                           </span>
                         )}
-                        {isCleared && !isRevealedPhase && (
-                          <span className="status-marker px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[10px] font-bold">
-                            Cleared
+                        {selected && (
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-amber-400/30 border border-amber-300/60 text-amber-50 text-[10px] font-bold">
+                            Selected
                           </span>
                         )}
-                        {!isRevealedPhase &&
-                          (rs.phase === GAME_PHASES.COURT_ACTION ||
-                            rs.phase === GAME_PHASES.POLICE_IDENTIFY) &&
-                          p.hasActed && (
-                            <span className="status-marker px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold">
-                              Alibi Set
-                            </span>
-                          )}
-                        {isAccused && isRevealedPhase && (
-                          <span className="status-marker px-1.5 py-0.5 rounded bg-rose-500/30 border border-rose-400/50 text-rose-100 text-[10px] font-bold">
-                            Accused
-                          </span>
-                        )}
-                        {isNamedByPolice && isRevealedPhase && (
+                        {swapping && (
                           <span className="status-marker px-1.5 py-0.5 rounded bg-cyan-500/25 border border-cyan-400/50 text-cyan-100 text-[10px] font-bold">
-                            Named by Police
+                            Chit Moved
+                          </span>
+                        )}
+                        {isSearching && !isChooser && p.hasActed && (
+                          <span className="status-marker px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold">
+                            Alibi Set
                           </span>
                         )}
                         {roundScoreEntry && isRevealedPhase && (
@@ -725,6 +882,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   initialRevealed={rs.myRoleRevealed}
                   onRevealed={handleRoleRevealed}
                   customRoles={customRoles}
+                  rolePoints={rolePoints}
                 />
               ) : (
                 <RoleCard
@@ -732,6 +890,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   revealed
                   hiddenLabel="Secret Chit"
                   customRoles={customRoles}
+                  rolePoints={rolePoints}
                 />
               )}
               {dealPhase && (
@@ -762,21 +921,10 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   {dealPhase && !rs.myRoleRevealed
                     ? customRoles.length > 0
                       ? 'Sealed under silver foil. Scratch the card above — this Durbar also deals the host’s custom roles.'
-                      : 'Sealed under silver foil. Scratch the card above to find out whether you are the Raja, Mantri, Police, Kallan or a plain Praja.'
+                      : 'Sealed under silver foil. Scratch the card above to find out whether you are the Raja, Rani, Mantri, Police, Kallan or a plain Praja.'
                     : rs.myRoleMeta?.description}
                 </p>
               </div>
-
-              {/* Private Intel Boxes */}
-              {rs.privateMantriResult?.inspectedId && (
-                <div className="p-3.5 rounded-xl border bg-indigo-500/15 border-indigo-400/45 text-indigo-100 text-sm font-semibold">
-                  Private Interrogation:{' '}
-                  {players.find((p) => p.id === rs.privateMantriResult.inspectedId)?.name} is{' '}
-                  {rs.privateMantriResult.inspectedRoleCategory === 'PRAJA'
-                    ? 'an innocent Praja (Citizen).'
-                    : 'either Police or Kallan!'}
-                </div>
-              )}
 
               {/* Phase Action Buttons */}
               {rs.phase === GAME_PHASES.RAJA_REVEAL && rs.rajaId === room.viewerId && (
@@ -787,31 +935,57 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   className="btn-action bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 hover:brightness-110 transition animate-pulse-gold cursor-pointer"
                 >
                   <Crown className="w-4 h-4" />
-                  Summon Court & Begin Investigation
+                  Summon Court & Hunt the Rani
                 </button>
               )}
 
-              {rs.phase === GAME_PHASES.COURT_ACTION && (
+              {isSearching && iAmChooser && (
                 <div className="space-y-2.5">
-                  {rs.canMantriAct && (
-                    <button
-                      type="button"
-                      disabled={(players.length >= 5 && !selectedTargetId) || submitting}
-                      onClick={handleMantriConsult}
-                      className="btn-action bg-indigo-400 text-slate-950 hover:brightness-110 disabled:opacity-45 transition cursor-pointer"
-                    >
-                      <Sparkles className="w-4 h-4" />
-                      {players.length >= 5
-                        ? selectedTargetId
-                          ? `Question ${
-                              players.find((p) => p.id === selectedTargetId)?.name || 'Player'
-                            }`
-                          : 'Select a Player Above to Question'
-                        : 'Ready to Judge the Court'}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    disabled={!selectedTargetId || submitting || gridFrozen}
+                    onClick={handleOpenSearch}
+                    className="btn-action bg-gradient-to-r from-cyan-400 via-teal-400 to-cyan-300 text-slate-950 hover:brightness-110 disabled:opacity-45 transition shadow-lg shadow-cyan-500/20 cursor-pointer"
+                  >
+                    {rs.phase === GAME_PHASES.POLICE_IDENTIFY ? (
+                      <Siren className="w-4 h-4" />
+                    ) : (
+                      <Search className="w-4 h-4" />
+                    )}
+                    {selectedTargetId
+                      ? `Search ${pickedTarget?.name || 'this chit'} for the ${targetMeta?.name || 'rank'}`
+                      : 'Select a Sealed Chit Above'}
+                  </button>
+                  <p className="text-[11px] text-slate-400 text-center">
+                    {candidateIds.length} chit{candidateIds.length === 1 ? '' : 's'} left to search ·
+                    a wrong pick shuffles {cardSwaps} chit{cardSwaps === 1 ? '' : 's'} and costs you
+                    nothing but time.
+                  </p>
+                </div>
+              )}
 
-                  {!rs.canMantriAct && rs.rajaId !== room.viewerId && !me?.hasActed && (
+              {isSearching && !iAmChooser && (
+                <div className="space-y-2.5">
+                  <div className="p-3.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 text-xs text-center space-y-1">
+                    {gridFrozen ? (
+                      <p className="flex items-center justify-center gap-2 font-semibold text-cyan-200">
+                        <ArrowLeftRight className="w-4 h-4 animate-spin" />
+                        Wrong chit — sealed cards are changing hands.
+                      </p>
+                    ) : chooser?.isBot ? (
+                      <p className="flex items-center justify-center gap-2 font-semibold text-indigo-200">
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        {chooser.name} is searching for the {targetMeta?.name || 'rank'}...
+                      </p>
+                    ) : (
+                      <p>
+                        {chooser?.name || 'The chooser'} holds the search for the{' '}
+                        {targetMeta?.name || 'next rank'}. Hold your alibi and watch the chits.
+                      </p>
+                    )}
+                  </div>
+
+                  {rs.rajaId !== room.viewerId && !me?.hasActed && (
                     <button
                       type="button"
                       disabled={submitting}
@@ -822,74 +996,9 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                       Hold Poker Face / Declare Alibi
                     </button>
                   )}
-
-                  {me?.hasActed && !rs.canMantriAct && (
+                  {me?.hasActed && (
                     <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-xs font-semibold text-center">
-                      Action locked in! Waiting for the rest of the court...
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {rs.phase === GAME_PHASES.POLICE_IDENTIFY && (
-                <div className="space-y-2.5">
-                  {rs.canPoliceIdentify ? (
-                    <button
-                      type="button"
-                      disabled={!selectedTargetId || submitting || rs.expired}
-                      onClick={handlePoliceIdentify}
-                      className="btn-action bg-gradient-to-r from-cyan-400 via-teal-400 to-cyan-300 text-slate-950 hover:brightness-110 disabled:opacity-45 transition shadow-lg shadow-cyan-500/20 cursor-pointer"
-                    >
-                      <Siren className="w-4 h-4" />
-                      {selectedTargetId
-                        ? `Identify ${
-                            players.find((p) => p.id === selectedTargetId)?.name || 'Suspect'
-                          } as the Kallan!`
-                        : 'Select a Suspect Above to Identify'}
-                    </button>
-                  ) : (
-                    <div className="p-3.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 text-xs text-center">
-                      {rs.policeIdentification?.targetId
-                        ? `${
-                            players.find((p) => p.id === rs.policeIdentification.targetId)?.name ||
-                            'A suspect'
-                          } has been named${
-                            rs.policeIdentification.correct ? '' : ' — the search continues.'
-                          }`
-                        : rs.expired
-                        ? "Time's up! No identification was made this round."
-                        : 'Hold steady! The Police is naming the suspect they believe is the Kallan...'}
-                    </div>
-                  )}
-
-                  {rs.canPoliceIdentify && (
-                    <p className="text-[11px] text-slate-400 text-center">
-                      Your identification is final for this round and is announced to the whole
-                      Durbar.
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {rs.phase === GAME_PHASES.MANTRI_GUESS && (
-                <div>
-                  {rs.canMantriGuess ? (
-                    <button
-                      type="button"
-                      disabled={!selectedTargetId || submitting}
-                      onClick={handleSubmitGuess}
-                      className="btn-action bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 text-slate-950 hover:brightness-110 disabled:opacity-45 transition shadow-lg shadow-amber-500/20 cursor-pointer"
-                    >
-                      <ShieldAlert className="w-4 h-4" />
-                      {selectedTargetId
-                        ? `Accuse ${
-                            players.find((p) => p.id === selectedTargetId)?.name
-                          } as the Kallan!`
-                        : 'Select a Suspect Above to Accuse'}
-                    </button>
-                  ) : (
-                    <div className="p-3.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 text-xs text-center">
-                      Hold steady! The Mantri is making the final accusation...
+                      Alibi locked in!
                     </div>
                   )}
                 </div>
@@ -905,16 +1014,16 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     }`}
                   >
                     {caughtThisRound
-                      ? `Round ${rs.roundNumber}: The ${
-                          rs.resolution?.by === 'POLICE' ? 'Police' : 'Mantri'
-                        } caught the Kallan!`
-                      : `Round ${rs.roundNumber}: The Kallan escaped and stole the reward!`}
+                      ? `Round ${rs.roundNumber}: the ladder ran to the bottom and the Kallan was caught!`
+                      : `Round ${rs.roundNumber}: the ${
+                          roleUiFor(d?.targetRole, customRoles, rolePoints)?.name || 'hunter'
+                        } never found the Kallan in time.`}
                   </div>
 
                   {rs.roundNumber < room.settings.totalRounds && (
                     <div className="p-3 rounded-xl bg-amber-400/10 border border-amber-400/30 text-amber-200 text-xs font-semibold text-center">
-                      Round {rs.roundNumber + 1} of {room.settings.totalRounds} starting automatically in{' '}
-                      {secondsLeft}s...
+                      Round {rs.roundNumber + 1} of {room.settings.totalRounds} starting
+                      automatically in {secondsLeft}s...
                     </div>
                   )}
 
@@ -940,6 +1049,48 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
             </div>
           </div>
 
+          {/* The audit trail of this round's hunt */}
+          {(d?.selectionHistory?.length > 0 || isRevealedPhase) && (
+            <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 space-y-3">
+              <h3 className="font-display text-[13px] xs:text-sm font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
+                <Sparkles className="w-4 h-4" />
+                Rank Hunt — Round {rs.roundNumber}
+              </h3>
+              <div className="space-y-2">
+                {(d?.selectionHistory || []).map((step, i) => {
+                  const by = players.find((p) => p.id === step.chooserId);
+                  const whom = players.find((p) => p.id === step.targetId);
+                  const hunted = roleUiFor(step.role, customRoles, rolePoints);
+                  return (
+                    <div
+                      key={`${step.stepIndex}-${step.at}-${i}`}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/[0.03] border border-white/10 text-[12px]"
+                    >
+                      <span className="min-w-0 truncate text-slate-300">
+                        <span className="font-bold text-white">{by?.name || 'Court'}</span>{' '}
+                        searched{' '}
+                        <span className="font-bold text-white">{whom?.name || 'a seat'}</span>{' '}
+                        for the {hunted?.name || step.role}
+                      </span>
+                      <span
+                        className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                          step.correct
+                            ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                            : 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                        }`}
+                      >
+                        {step.correct ? 'FOUND' : `MISS · ${step.swaps?.length || 0} swap`}
+                      </span>
+                    </div>
+                  );
+                })}
+                {(d?.selectionHistory || []).length === 0 && (
+                  <p className="text-xs text-slate-500">No chit has been turned over yet.</p>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Detailed Round Score Breakdown during ROUND_RESULTS */}
           {rs.phase === GAME_PHASES.ROUND_RESULTS && rs.roundScores && (
             <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 space-y-3 animate-reveal-pop">
@@ -950,7 +1101,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                 {players.map((p) => {
                   const entry = rs.roundScores[p.id];
                   if (!entry) return null;
-                  const roleUi = roleUiFor(entry.role, customRoles);
+                  const roleUi = roleUiFor(entry.role, customRoles, rolePoints);
                   return (
                     <div
                       key={p.id}
@@ -1011,15 +1162,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                 <div
                   key={evt.id}
                   className={`p-2.5 rounded-xl text-xs leading-relaxed border ${
-                    evt.type === 'caught'
-                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-                      : evt.type === 'escaped'
-                      ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
-                      : evt.type === 'raja'
-                      ? 'bg-amber-400/10 border-amber-400/30 text-amber-200'
-                      : evt.type === 'quip'
-                      ? 'bg-indigo-500/10 border-indigo-400/25 text-indigo-200 italic'
-                      : 'bg-white/[0.02] border-white/5 text-slate-300'
+                    FEED_TONES[evt.type] || FEED_TONES.system
                   }`}
                 >
                   {evt.text}
@@ -1031,59 +1174,77 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       </div>
 
       <ConfirmDialog
-        open={confirmIdentify}
+        open={confirmPick}
         tone="cyan"
         busy={submitting}
-        title="Identify this suspect?"
-        description="The whole Durbar sees your call, and it cannot be changed this round."
-        confirmLabel="Name as Kallan"
+        title={`Search ${pickedTarget?.name || 'this chit'}?`}
+        description={
+          rs.phase === GAME_PHASES.POLICE_IDENTIFY
+            ? 'This names them as the Kallan. A wrong call pays the thief their escape prize and the hunt continues — but the chit you searched can never be searched again.'
+            : `If this is not the ${targetMeta?.name || 'rank'}, the chit is locked out for this rung and ${cardSwaps} sealed card${cardSwaps === 1 ? '' : 's'} change hands.`
+        }
+        confirmLabel={`Name as ${targetMeta?.name || 'the rank'}`}
         cancelLabel="Not yet"
-        onConfirm={confirmPoliceIdentify}
-        onCancel={() => setConfirmIdentify(false)}
+        onConfirm={confirmSearch}
+        onCancel={() => setConfirmPick(false)}
       >
-        {identifyTarget && (
+        {pickedTarget && (
           <div className="flex items-center gap-3 p-3 rounded-xl bg-cyan-500/10 border border-cyan-400/40">
-            <AvatarBadge avatar={identifyTarget.avatar} size="md" isBot={identifyTarget.isBot} />
+            <AvatarBadge avatar={pickedTarget.avatar} size="md" isBot={pickedTarget.isBot} />
             <div className="min-w-0">
-              <p className="font-bold text-white text-sm truncate">{identifyTarget.name}</p>
+              <p className="font-bold text-white text-sm truncate">{pickedTarget.name}</p>
               <p className="text-[11px] text-slate-400">
-                {identifyTarget.id === room.viewerId ? 'You' : 'Royal court member'}
+                {pickedTarget.id === room.viewerId ? 'You' : 'Royal court member'}
               </p>
             </div>
           </div>
         )}
       </ConfirmDialog>
 
-      {identifyFx && (
+      {pickFx && (
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center px-4">
           <div
             className={`absolute inset-0 animate-fx-fade ${
-              identifyFx?.correct ? 'bg-emerald-500/15' : 'bg-rose-500/15'
+              pickFx.correct ? 'bg-emerald-500/15' : 'bg-rose-500/15'
             }`}
           />
           <div
             className={`relative w-full max-w-sm rounded-2xl xs:rounded-3xl border-2 px-5 xs:px-8 py-5 xs:py-6 text-center backdrop-blur-md shadow-2xl animate-identify-pop ${
-              identifyFx?.correct
+              pickFx.correct
                 ? 'bg-emerald-950/90 border-emerald-400/70'
                 : 'bg-rose-950/90 border-rose-400/70'
             }`}
           >
-            {identifyFx?.correct ? (
+            {pickFx.correct ? (
               <ShieldCheck className="w-11 h-11 mx-auto mb-3 text-emerald-300" />
             ) : (
-              <X className="w-11 h-11 mx-auto mb-3 text-rose-300" />
+              <ShieldAlert className="w-11 h-11 mx-auto mb-3 text-rose-300" />
             )}
             <p
               className={`font-display text-xl sm:text-2xl font-black tracking-wide ${
-                identifyFx?.correct ? 'text-emerald-200' : 'text-rose-200'
+                pickFx.correct ? 'text-emerald-200' : 'text-rose-200'
               }`}
             >
-              {identifyFx?.correct ? 'CORRECT IDENTIFICATION!' : 'WRONG CALL!'}
+              {pickFx.correct ? 'RANK FOUND!' : 'WRONG CHIT!'}
             </p>
             <p className="text-[13px] sm:text-sm text-slate-200 mt-1.5 mx-auto">
-              {identifyFx?.correct
-                ? `The Police named ${namedTarget?.name || 'the suspect'} — that IS the Kallan!`
-                : `${namedTarget?.name || 'That player'} is NOT the Kallan. The Kallan slips away this round!`}
+              {pickFx.correct ? (
+                <>
+                  {fxPicked?.name || 'That player'} is the{' '}
+                  {pickFx.foundRoleMeta?.name || pickFx.foundRole}
+                  {pickFx.award
+                    ? ` — ${fxChooser?.name || 'The hunter'} banks ${pickFx.award.amount} pts!`
+                    : '.'}
+                </>
+              ) : (
+                <>
+                  {fxPicked?.name || 'That player'} is not the{' '}
+                  {pickFx.foundRoleMeta?.name || 'rank'}
+                  {pickFx.kallanAward
+                    ? ` — the Kallan collects ${pickFx.kallanAward.amount} pts for evading!`
+                    : '.'}
+                </>
+              )}
             </p>
           </div>
         </div>

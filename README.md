@@ -9,11 +9,18 @@ Aara Kallan is a real-time multiplayer and AI-powered browser adaptation of the 
 ## Features
 
 - **Two Game Modes (Shared Core Engine):**
-  - **Play with Friends:** Create private rooms with unique 6-character codes, copy/share invite links, customize rounds (1, 3, 5, 10, or Custom 1–50), timers, and scoring, mark ready in a real-time waiting lobby (4–10 players), and play together live.
-  - **Play with AI:** Solo play against 3 to 9 computer-controlled Kerala-inspired personalities (4, 6, 8, or 10 players) across **Easy**, **Medium**, and **Hard** difficulty levels with customizable rounds (1–50) and zero external AI APIs.
-- **Traditional Kallan Police Roles & Flow:**
-  - **Raja (രാജാവ്)**, **Mantri (മന്ത്രി)**, **Police (പോലീസ്)**, **Kallan (കള്ളൻ)**, and **Praja (പ്രജ)** for 5–10 player matches.
-  - Server-authoritative secret role shuffling, per-player state projection (never leaks hidden roles before reveal), Raja reveal, secret Police patrol & court clues, Mantri accusation with countdown timer, dramatic card flip reveals, and configurable scoring.
+  - **Play with Friends:** Create private rooms with unique 6-character codes, copy/share invite links, customize rounds (1, 3, 5, 10, or Custom 1–50), phase timers, rank points and the swap count, mark ready in a real-time waiting lobby (4–10 players), and play together live. A lobby that is short of the four seats the ladder needs is topped up with AI when the host starts, and those seats are dismissed again on return to the lobby.
+  - **Play with AI:** Solo play against 3 to 9 computer-controlled Kerala-inspired personalities (4, 6, 8, or 10 players) across **Easy**, **Medium**, and **Hard** difficulty levels with customizable rounds (1–50) and zero external AI APIs. Bots obey exactly the same server validation as humans — they wait for the backend's answer, follow the same swap rules, and are scored through the same ledger.
+- **The Royal Ladder (server-authoritative role hunt):**
+  - Roles ride **physical chits**. Every role is dealt on a card with its own id, seat position and holder, and `rolesByPlayerId`, `cardByPlayerId` and the Raja/Rani/Mantri/Police/Kallan ids are all *derived* from that deck — handing a card to somebody else **is** the role change, so a swap cannot drift away from what the screen animates.
+  - The hunt climbs **Raja → Rani → (host's custom ranks) → Mantri → Police → Kallan**, and only ranks that were actually dealt are on it: a four-seat court runs Raja → Rani → Police → Kallan, and the fifth seat is filled by a sealed **Praja** decoy.
+  - The player who uncovers the next rank is paid the points of the rank they themselves held, and then hunts the next undiscovered rank from that seat.
+  - **A wrong search really shuffles the court.** The engine validates the picked seat's role server-side, never reveals it, locks that chit out for the rest of the rung, and swaps card owners for `cardSwaps` hops (1–3, host-set). Already-discovered seats and the hunted chit can never enter a hop, the same chooser keeps hunting, nobody scores for a miss, and each hop is applied atomically before the new board is broadcast to every client.
+  - The **Police** rung closes the round: naming the Kallan pays the Police, while a miss pays the Kallan their escape prize and the Police keeps searching until the clock runs out.
+- **Configurable Rank Points:** the host prices every rank in the lobby (`ScoringPanel`), custom roles carry their own value, and every award is written once to a per-round **idempotent score ledger** (`discover` / `kallan_evaded`) that is the only source the scoreboard reads — so a retried request, a double watchdog or a bot acting on a stale timer can never pay a rank twice.
+- **Traditional Roles & Flow:**
+  - **Raja (രാജാവ്)**, **Rani (റാണി)**, **Mantri (മന്ത്രി)**, **Police (പോലീസ്)**, **Kallan (കള്ളൻ)**, and **Praja (പ്രജ)** for 5–10 player matches.
+  - Server-authoritative secret dealing, a per-player state projection that never leaks a hidden role, the Raja reveal, the Police patrol warrant on the final rung, dramatic card flip reveals, and a full search & swap trail on the results screen.
 - **Scratch-to-Reveal Chits:** Every player is dealt one sealed role card at the start of a round and grinds away a silver-and-gold canvas coating with a finger or mouse to read it.
   - Real HTML Canvas erasure (no static image), soft brush trails, device-pixel-ratio aware, and the page cannot scroll under the card while scratching.
   - The role is never in the DOM before the threshold is reached, and only the *opened* flag is broadcast — the secret itself stays server-side. A `role_reveal` event validates the player and their assigned role.
@@ -51,8 +58,8 @@ Aara Kallan/
 │   │   ├── config/
 │   │   │   └── env.js           # Environment loading & validation
 │   │   ├── game/
-│   │   │   ├── constants.js     # Roles, scoring presets, AI profiles
-│   │   │   ├── gameEngine.js    # Authoritative game rules & state projection
+│   │   │   ├── constants.js     # Roles, ladder, rank-point presets, phase timers, swap limits
+│   │   │   ├── gameEngine.js    # Authoritative deck, ladder, swaps, ledger & state projection
 │   │   │   ├── aiEngine.js      # Easy / Medium / Hard bot strategies
 │   │   │   └── roomManager.js   # Room lifecycle, codes, reconnection grace periods
 │   │   └── socket/
@@ -93,6 +100,7 @@ Aara Kallan/
         │   ├── RoleCard.jsx
         │   ├── RoundSelector.jsx
         │   ├── ScoreboardPanel.jsx
+        │   ├── ScoringPanel.jsx  # host rank-price table + how many chits a miss shuffles
         │   ├── ScratchCard.jsx  # canvas foil + pointer-event scratching
         │   ├── ToastNotification.jsx
         │   └── VoicePanel.jsx
@@ -148,8 +156,28 @@ Open **http://localhost:5173** in multiple browser tabs or devices on your netwo
 ### 4. Run Automated Tests
 
 ```bash
-npm test
+npm test          # root: runs the backend suite (node --test)
+cd backend && npm test
 ```
+
+`backend/test/socketIntegration.test.js` drives the whole match over real Socket.IO connections and
+covers the contract the UI depends on: unique chits and a real backend swap on a miss, several wrong
+picks in a row, the discovered player taking the next rung, the Police naming the Kallan to close a
+round, a Police miss paying the thief, two humans topped up with AI, a bot taking a validated turn,
+every client animating an identical board with sealed roles never leaking, and a refresh during a
+swap restoring the server state without repeating the swap or the payment.
+
+**Socket events.** The client emits `create_room`, `join_room`, `leave_room`, `reconnect`,
+`player_ready`, `start_game`, `update_settings`, `custom_role_save`, `custom_role_remove`,
+`role_reveal`, `raja_ack`, `discovery_pick`, `submit_alibi`, `next_round`, `play_again`,
+`return_to_lobby` and the `voice_*` signalling events. The server answers with `room_state`,
+`time_sync`, `game_started`, `role_assignment`, `role_revealed`, `chooser_changed`,
+`selection_submitted`, `selection_result`, `card_swapped`, `role_discovered`, `score_updated`,
+`ai_turn_started`, `reveal_roles`, `round_started` and `game_completed` — and every one of them is
+followed by an authoritative `room_state` snapshot per player, which is what a reconnecting or
+late-joining tab uses to rebuild the exact same board. Nothing in those payloads contains a role the
+viewer is not allowed to know: `discovery_pick` is the only place a pick is judged, and correctness
+is never decided by the browser.
 
 ### 5. Production Build & Start
 

@@ -14,13 +14,13 @@ import {
   Download,
 } from 'lucide-react';
 import RoleCard from '../components/RoleCard';
-import { ROLES, ROLE_UI } from '../utils/constants';
+import { ROLES, ROLE_UI, roleUiFor } from '../utils/constants';
 
 export default function HomePage({ canInstall = false, onInstall }) {
   const [previewRole, setPreviewRole] = useState(ROLES.KALLAN);
   const [cardFlipped, setCardFlipped] = useState(true);
 
-  const roleKeys = [ROLES.RAJA, ROLES.MANTRI, ROLES.POLICE, ROLES.KALLAN, ROLES.PRAJA];
+  const roleKeys = [ROLES.RAJA, ROLES.RANI, ROLES.MANTRI, ROLES.POLICE, ROLES.KALLAN, ROLES.PRAJA];
 
   return (
     <div className="pb-20">
@@ -179,26 +179,26 @@ export default function HomePage({ canInstall = false, onInstall }) {
             {
               step: '01',
               icon: Crown,
-              title: 'Deal & Reveal Raja',
-              desc: 'Secret chits are dealt privately. The Raja steps onto the throne first and summons the court.',
+              title: 'Scratch & Crown the Raja',
+              desc: 'Secret chits are dealt privately and everyone scratches theirs open. The Raja is the one public seat and starts the hunt.',
             },
             {
               step: '02',
               icon: Search,
-              title: 'Police Identify',
-              desc: 'On their own countdown, the Police name one suspect as the Kallan — a correct call closes the case instantly.',
+              title: 'Climb the Ladder',
+              desc: "Raja finds the Rani, the Rani finds the rank below, and each finder banks their own rank's points and takes the next search.",
             },
             {
               step: '03',
               icon: ShieldCheck,
-              title: 'Mantri Accuses',
-              desc: 'The Mantri weighs the court clues and names the player they believe is the Kallan before time runs out.',
+              title: 'Miss? The Court Really Shuffles',
+              desc: 'A wrong search scores nothing and swaps two sealed chits for real on the server, so the next deduction is genuinely harder.',
             },
             {
               step: '04',
               icon: Coins,
-              title: 'Reveal & Score',
-              desc: 'All cards flip open! Catch the Kallan to claim royal points—or watch the Kallan steal the reward if innocent blood is accused.',
+              title: 'Police vs Kallan & Score',
+              desc: 'The final rung names the thief. Call it right and the Police is paid; miss and the Kallan keeps the escape prize. Then every chit flips open.',
             },
           ].map((item) => (
             <div
@@ -235,11 +235,11 @@ export default function HomePage({ canInstall = false, onInstall }) {
                 Balanced for 4 to 10 Players
               </h2>
               <p className="text-sm text-slate-300 leading-relaxed">
-                With 4 players, every round deals one <strong>Raja</strong>, one{' '}
-                <strong>Mantri</strong>, one <strong>Police</strong>, and one{' '}
-                <strong>Kallan</strong>. Larger rooms (5–10 players) introduce{' '}
-                <strong>Praja</strong> (citizens) alongside Police identification clues and Mantri
-                interrogations so deduction stays sharp and fair.
+                With 4 players, every round deals one <strong>Raja</strong>, one <strong>Rani</strong>,
+                one <strong>Police</strong>, and one <strong>Kallan</strong>. Larger rooms (5–10
+                players) add a <strong>Mantri</strong>, sealed <strong>Praja</strong> decoys and any
+                custom ranks the host writes, plus a Police patrol warrant so deduction stays sharp
+                and fair.
               </p>
               <div className="p-4 rounded-2xl bg-amber-400/5 border border-amber-400/20 text-xs text-amber-200/90 space-y-1.5">
                 <p className="font-bold text-amber-300">Fair Play Guarantee</p>
@@ -253,7 +253,7 @@ export default function HomePage({ canInstall = false, onInstall }) {
 
             <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3 xs:gap-3.5">
               {roleKeys.map((rk) => {
-                const ui = ROLE_UI[rk];
+                const ui = roleUiFor(rk);
                 return (
                   <div
                     key={rk}

@@ -5,6 +5,7 @@ import {
   Check,
   Share2,
   Crown,
+  Bot,
   Users,
   Play,
   LogOut,
@@ -22,14 +23,16 @@ import {
 import AvatarBadge from '../components/AvatarBadge';
 import PhaseTimerSelector from '../components/PhaseTimerSelector';
 import RoundSelector from '../components/RoundSelector';
+import ScoringPanel from '../components/ScoringPanel';
 import {
   CUSTOM_ROLE_NAME_MAX,
   CUSTOM_ROLE_NAME_MIN,
   CUSTOM_ROLE_POINTS_MAX,
   CUSTOM_ROLE_POINTS_MIN,
   MAX_CUSTOM_ROLES,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
   RESERVED_ROLE_NAMES,
-  SCORING_PRESETS,
   roleUiFor,
 } from '../utils/constants';
 import { clearSession, emitAsync } from '../utils/socket';
@@ -94,8 +97,10 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
   const isHost = room.hostId === room.viewerId;
   const isLobby = room.status === 'LOBBY';
   const unreadyGuests = room.players.filter((p) => !p.isBot && p.id !== room.hostId && !p.ready);
-  const enoughPlayers = room.players.length >= 4;
-  const canStart = isHost && isLobby && enoughPlayers && unreadyGuests.length === 0;
+  // The server tops a small court up with AI on start, so a shortage of humans is a note
+  // to the host rather than a reason the match cannot begin.
+  const aiFillCount = Math.max(0, MIN_PLAYERS - room.players.length);
+  const canStart = isHost && isLobby && unreadyGuests.length === 0;
   const customRoles = room.customRoles || [];
   /** Roles are written in the lobby and frozen the moment the match begins. */
   const canEditRoles = isHost && isLobby;
@@ -205,7 +210,7 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
             <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-[11px] xs:text-xs font-bold">
               <Users className="w-3.5 h-3.5" />
-              <span>Waiting Lobby • {room.players.length}/10 Players</span>
+              <span>Waiting Lobby • {room.players.length}/{MAX_PLAYERS} Players</span>
             </div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/15 text-slate-200 text-[11px] xs:text-xs font-bold whitespace-nowrap">
               <span>
@@ -216,7 +221,8 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
           </div>
           <h1 className="font-display t-page font-bold text-white">Royal Durbar Room</h1>
           <p className="text-[13px] sm:text-sm text-slate-400">
-            Invite 4 to 10 friends using this private room code. Host starts once everyone is ready.
+            Gather {MIN_PLAYERS} to {MAX_PLAYERS} players with this private room code. Host starts
+            once everyone is ready — a short court is topped up with AI.
           </p>
         </div>
 
@@ -272,12 +278,13 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
                   )}
                   Start Game
                 </button>
-                {!enoughPlayers && (
+                {aiFillCount > 0 && (
                   <p className="text-xs text-amber-200/80 text-center">
-                    Need {4 - room.players.length} more player(s) to start (min 4).
+                    {aiFillCount} AI player{aiFillCount === 1 ? '' : 's'} will join the court to
+                    complete the {MIN_PLAYERS} seats the ladder needs.
                   </p>
                 )}
-                {enoughPlayers && unreadyGuests.length > 0 && (
+                {unreadyGuests.length > 0 && (
                   <p className="text-xs text-amber-200/80 text-center">
                     Waiting for {unreadyGuests.map((u) => u.name).join(', ')} to get ready.
                   </p>
@@ -314,9 +321,11 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
         <div className="order-2 lg:order-none lg:col-span-8 lg:col-start-1 lg:row-start-1 lg:row-span-2 rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <h2 className="font-display t-card font-bold text-white flex items-center gap-2">
-              Joined Players ({room.players.length}/10)
+              Joined Players ({room.players.length}/{MAX_PLAYERS})
             </h2>
-            <span className="text-[11px] xs:text-xs text-slate-400">Minimum 4 required</span>
+            <span className="text-[11px] xs:text-xs text-slate-400">
+              Ladder needs {MIN_PLAYERS} seats
+            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
@@ -345,7 +354,11 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
                         )}
                       </div>
                       <div className="flex items-center gap-2 mt-0.5 text-[11px] xs:text-xs">
-                        {p.isHost ? (
+                        {p.isBot ? (
+                          <span className="inline-flex items-center gap-1 text-violet-300 font-semibold whitespace-nowrap">
+                            <Bot className="w-3 h-3" /> AI
+                          </span>
+                        ) : p.isHost ? (
                           <span className="inline-flex items-center gap-1 text-amber-300 font-semibold whitespace-nowrap">
                             <Crown className="w-3 h-3" /> Host
                           </span>
@@ -374,12 +387,14 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
               );
             })}
 
-            {Array.from({ length: Math.max(0, 4 - room.players.length) }).map((_, i) => (
+            {Array.from({ length: Math.max(0, MIN_PLAYERS - room.players.length) }).map((_, i) => (
               <div
                 key={`empty-${i}`}
                 className="px-3 py-4 rounded-xl border border-dashed border-white/10 bg-white/[0.01] flex items-center justify-center text-center text-xs text-slate-500 min-h-[74px]"
               >
-                Waiting for player to join...
+                {isHost && room.players.length < MIN_PLAYERS
+                  ? 'AI takes this seat when you start'
+                  : 'Waiting for player to join...'}
               </div>
             ))}
           </div>
@@ -411,29 +426,12 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
                 onChange={handleSettingChange}
               />
 
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Scoring Mode</label>
-                <select
-                  disabled={!isHost || !isLobby}
-                  value={
-                    Object.values(SCORING_PRESETS).find(
-                      (p) => p.scoring.kallanEscape === room.settings.scoring.kallanEscape
-                    )?.key || 'classic'
-                  }
-                  onChange={(e) =>
-                    handleSettingChange({
-                      scoring: SCORING_PRESETS[e.target.value].scoring,
-                    })
-                  }
-                  className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-base sm:text-sm text-white disabled:opacity-70"
-                >
-                  {Object.values(SCORING_PRESETS).map((p) => (
-                    <option key={p.key} value={p.key}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <ScoringPanel
+                settings={room.settings}
+                customRoles={customRoles}
+                disabled={!isHost || !isLobby}
+                onChange={handleSettingChange}
+              />
             </div>
           </div>
 
@@ -451,8 +449,9 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
             </div>
 
             <p className="text-[11px] xs:text-xs text-slate-400 leading-relaxed">
-              Extra roles for the seats beyond the Raja, Mantri, Police and Kallan. Each deals to
-              at most one player per round and scores its own flat reward.
+              Extra rungs for the seats between the Rani and the Police. Each deals to at most one
+              player per round, sits on the ladder in this order, and pays its own points to whoever
+              finds the rank below it.
             </p>
 
             {customRoles.length === 0 ? (
@@ -520,7 +519,7 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
               </ul>
             )}
 
-            {customRoles.length > 0 && room.players.length <= 4 && (
+            {customRoles.length > 0 && room.players.length <= MIN_PLAYERS && (
               <p className="text-[11px] text-amber-200/80 leading-relaxed">
                 Every seat is a core role right now — custom roles start dealing from the 5th
                 player onwards.

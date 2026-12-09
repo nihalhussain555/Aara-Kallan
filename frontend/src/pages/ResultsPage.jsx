@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import confetti from 'canvas-confetti';
-import { Trophy, RotateCcw, Home, Crown, Sparkles, Loader2 } from 'lucide-react';
+import { Trophy, RotateCcw, Home, Crown, Users, Sparkles, Loader2 } from 'lucide-react';
 import AvatarBadge from '../components/AvatarBadge';
 import { roleUiFor } from '../utils/constants';
 import { clearSession, emitAsync } from '../utils/socket';
@@ -56,6 +56,20 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
     navigate('/');
   }
 
+  async function handleReturnToLobby() {
+    setBusy(true);
+    const res = await emitAsync('return_to_lobby', {});
+    setBusy(false);
+    if (!res.ok) {
+      showToast(res.error || 'Could not return to the lobby.', 'error');
+      return;
+    }
+    navigate(`/lobby/${room.code}`);
+  }
+
+  const nameOf = (playerId) =>
+    room.players.find((p) => p.id === playerId)?.name || 'a departed player';
+
   return (
     <div className="max-w-5xl mx-auto px-3.5 xs:px-4 sm:px-6 py-5 xs:py-8 sm:py-10 space-y-5 xs:space-y-6 sm:space-y-8">
       {/* Winner Hero */}
@@ -105,6 +119,18 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
               {room.settings.totalRounds === 1 ? 'Round' : 'Rounds'})...
             </div>
           )}
+
+          {isHost ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleReturnToLobby}
+              className="w-full sm:w-auto min-h-[52px] px-5 sm:px-7 py-3 sm:py-3.5 rounded-xl bg-cyan-400/15 border border-cyan-400/40 text-cyan-100 font-bold text-sm flex items-center justify-center gap-2 hover:bg-cyan-400/25 disabled:opacity-60 transition cursor-pointer"
+            >
+              <Users className="w-4 h-4" />
+              Return to Lobby
+            </button>
+          ) : null}
 
           <button
             type="button"
@@ -183,9 +209,13 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                   {/* Full-width so the four counters pair up instead of stacking one per line. */}
                   <div className="mt-2 flex flex-wrap gap-x-2.5 xs:gap-x-3 gap-y-0.5 text-[11px] xs:text-xs text-slate-400 min-w-0">
                     <span>Raja: {entry.stats?.timesRaja || 0}</span>
-                    <span>Mantri Catches: {entry.stats?.mantriCatches || 0}</span>
-                    <span>Police Hits: {entry.stats?.policeHits || 0}</span>
-                    <span>Kallan Escapes: {entry.stats?.kallanEscapes || 0}</span>
+                    <span>Rani: {entry.stats?.timesRani || 0}</span>
+                    <span>Police: {entry.stats?.timesPolice || 0}</span>
+                    <span>Kallan: {entry.stats?.timesKallan || 0}</span>
+                    <span>Escapes: {entry.stats?.kallanEscapes || 0}</span>
+                    <span>
+                      Searches: {entry.stats?.correctSearches || 0}/{entry.stats?.searchesMade || 0}
+                    </span>
                   </div>
                 </div>
 
@@ -256,6 +286,65 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
               ))}
             </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Ladder audit trail: every search and every real chit swap the server performed. */}
+      {room.roundHistory?.length > 0 && (
+        <div className="rounded-2xl bg-[#0b1224]/95 kasavu-border p-4 xs:p-5 sm:p-6 space-y-3 sm:space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-base xs:text-lg font-bold text-white">
+              Search &amp; Swap Trail
+            </h3>
+            <span className="text-[11px] text-slate-400">
+              {room.roundHistory.reduce((sum, r) => sum + (r.discovery?.picks || 0), 0)} searches •{' '}
+              {room.roundHistory.reduce((sum, r) => sum + (r.discovery?.swaps || 0), 0)} chits swapped
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {room.roundHistory.map((r) => (
+              <div key={`trail-${r.roundNumber}`} className="rounded-xl bg-white/[0.03] border border-white/10 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] xs:text-xs">
+                  <span className="font-bold text-amber-300">Round {r.roundNumber}</span>
+                  <span className="text-slate-400">
+                    Ladder: {(r.discovery?.sequence || []).join(' → ') || '—'}
+                  </span>
+                </div>
+                <ol className="space-y-1.5">
+                  {(r.discovery?.steps || []).map((step, i) => (
+                    <li
+                      // A rung can be searched several times, so the index is the only stable key.
+                      key={`step-${r.roundNumber}-${i}`}
+                      className="text-[11px] xs:text-xs leading-snug flex flex-wrap items-center gap-x-2 gap-y-1"
+                    >
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-bold shrink-0 ${
+                          step.correct ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/15 text-rose-300'
+                        }`}
+                      >
+                        {step.correct ? 'FOUND' : 'MISS'}
+                      </span>
+                      <span className="text-slate-300">
+                        {nameOf(step.chooserId)} searched {nameOf(step.targetId)} for the{' '}
+                        {roleUiFor(step.role, customRoles)?.name || step.role}
+                      </span>
+                      {(step.swaps || []).length > 0 && (
+                        <span className="text-violet-300 font-semibold">
+                          {step.swaps.length} chit{(step.swaps.length === 1 ? '' : 's')} swapped
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                  {!r.discovery?.complete && r.discovery?.brokenAtRole && (
+                    <li className="text-[11px] xs:text-xs text-rose-300">
+                      The clock ran out while hunting the {roleUiFor(r.discovery.brokenAtRole, customRoles)?.name}.
+                    </li>
+                  )}
+                </ol>
+              </div>
+            ))}
           </div>
         </div>
       )}

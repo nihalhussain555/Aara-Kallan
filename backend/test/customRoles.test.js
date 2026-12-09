@@ -1,15 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  acknowledgeRaja,
+  advanceToRajaReveal,
   buildRoleDeck,
   createNewRound,
-  resolveRound,
+  markRoleRevealed,
   roleMetaFor,
   sanitizeCustomRoles,
+  submitDiscoveryPick,
   validateCustomRoleDraft,
 } from '../src/game/gameEngine.js';
 import {
   CUSTOM_ROLE_NAME_MAX,
+  DEFAULT_ROLE_POINTS,
   DEFAULT_SETTINGS,
   MAX_CUSTOM_ROLES,
   ROLES,
@@ -104,22 +108,31 @@ test('buildRoleDeck seats each custom role once without dropping a royal role', 
 
   const deck = buildRoleDeck(7, custom);
   assert.equal(deck.length, 7);
-  for (const core of [ROLES.RAJA, ROLES.MANTRI, ROLES.POLICE, ROLES.KALLAN]) {
+  for (const core of [ROLES.RAJA, ROLES.RANI, ROLES.POLICE, ROLES.KALLAN]) {
     assert.equal(deck.filter((r) => r === core).length, 1);
   }
   assert.equal(deck.filter((r) => r === custom[0].id).length, 1);
   assert.equal(deck.filter((r) => r === custom[1].id).length, 1);
+  // One seat is held back for a sealed citizen so the ladder stays a deduction, which is
+  // also why the Mantri has no room left in this court.
   assert.equal(deck.filter((r) => r === ROLES.PRAJA).length, 1);
+  assert.equal(deck.filter((r) => r === ROLES.MANTRI).length, 0);
 
-  // Four players means no spare seat, so the traditional court is dealt untouched.
+  // Four players means no spare seat, so the traditional four-rung court is dealt untouched.
   assert.deepEqual(
     [...buildRoleDeck(4, custom)].sort(),
-    [ROLES.KALLAN, ROLES.MANTRI, ROLES.POLICE, ROLES.RAJA].sort()
+    [ROLES.KALLAN, ROLES.POLICE, ROLES.RAJA, ROLES.RANI].sort()
   );
 
-  // The regression guard: a room without custom roles decks out exactly as before.
+  // A wider court seats the Mantri again; the seats beyond the ladder are all citizens.
+  const deck10 = buildRoleDeck(10, custom);
+  assert.equal(deck10.filter((r) => r === ROLES.MANTRI).length, 1);
+  assert.equal(deck10.filter((r) => r === ROLES.PRAJA).length, 3);
+
+  // The regression guard: a room without custom roles keeps one decoy above the minimum.
   for (const count of [4, 6, 8, 10]) {
-    assert.equal(buildRoleDeck(count, []).filter((r) => r === ROLES.PRAJA).length, count - 4);
+    const prajas = buildRoleDeck(count, []).filter((r) => r === ROLES.PRAJA).length;
+    assert.equal(prajas, count === 4 ? 0 : count - 5);
   }
 });
 
@@ -127,34 +140,77 @@ test('custom role points settle into the round scores beside the royal roles', (
   const players = makePlayers(6);
   const custom = sanitizeCustomRoles([{ name: 'Charana', points: 320 }]);
   const rs = createNewRound(players, 1, DEFAULT_SETTINGS, custom);
+  players.forEach((p) => markRoleRevealed(rs, p.id));
+  advanceToRajaReveal(rs, DEFAULT_SETTINGS);
+  acknowledgeRaja(rs, rs.rajaId, 'Raja', DEFAULT_SETTINGS, players);
 
   const holder = players.find((p) => rs.rolesByPlayerId[p.id] === custom[0].id);
   assert.ok(holder, 'the custom role was dealt to somebody');
   assert.notEqual(holder.id, rs.kallanId);
   assert.equal(rs.rolesByPlayerId[rs.kallanId], ROLES.KALLAN);
+  assert.deepEqual(rs.discovery.sequence, [
+    ROLES.RAJA,
+    ROLES.RANI,
+    custom[0].id,
+    ROLES.POLICE,
+    ROLES.KALLAN,
+  ]);
 
-  resolveRound(rs, players, DEFAULT_SETTINGS, { caught: false, by: 'TIMEOUT' });
+  // Walk the ladder: the Charana holder gets a turn of their own and is paid their authored
+  // 320 for finding the Police, exactly like a royal rung.
+  let chooser = rs.rajaId;
+  while (rs.discovery.targetRole !== ROLES.KALLAN) {
+    rs.discovery.lockedUntil = 0;
+    const target = rs.cards.find((c) => c.role === rs.discovery.targetRole).holderId;
+    const res = submitDiscoveryPick(rs, players, chooser, target, DEFAULT_SETTINGS);
+    assert.equal(res.correct, true, JSON.stringify(res));
+    chooser = target;
+  }
+  rs.discovery.lockedUntil = 0;
+  submitDiscoveryPick(rs, players, chooser, rs.kallanId, DEFAULT_SETTINGS);
+  assert.equal(rs.resolution.caught, true);
 
   const entry = rs.roundScores[holder.id];
   assert.equal(entry.role, custom[0].id);
   assert.equal(entry.roleName, 'Charana');
   assert.equal(entry.totalPoints, 320);
+  assert.equal(entry.basePoints, 320);
   assert.equal(roleMetaFor(entry.role, custom).name, 'Charana');
-
-  // Core roles are scored by the existing rules, not by the custom list.
-  assert.equal(rs.roundScores[rs.rajaId].totalPoints, DEFAULT_SETTINGS.scoring.raja);
-  assert.equal(rs.roundScores[rs.kallanId].totalPoints, DEFAULT_SETTINGS.scoring.kallanEscape);
+  assert.equal(rs.roundScores[rs.rajaId].totalPoints, DEFAULT_ROLE_POINTS[ROLES.RAJA]);
+  assert.equal(rs.roundScores[rs.raniId].totalPoints, DEFAULT_ROLE_POINTS[ROLES.RANI]);
+  assert.equal(rs.roundScores[rs.policeId].totalPoints, DEFAULT_ROLE_POINTS[ROLES.POLICE]);
+  assert.equal(rs.roundScores[rs.kallanId].totalPoints, 0);
+  // The sealed citizen never scores: it was only ever a decoy.
   const praja = players.find((p) => rs.rolesByPlayerId[p.id] === ROLES.PRAJA);
-  assert.equal(rs.roundScores[praja.id].totalPoints, DEFAULT_SETTINGS.scoring.prajaMiss);
+  assert.equal(rs.roundScores[praja.id].totalPoints, 0);
 });
 
-test('a room without custom roles scores exactly as the traditional court', () => {
+test('a room without custom roles scores from the configured rank table only', () => {
   const players = makePlayers(5);
-  const rs = createNewRound(players, 1, DEFAULT_SETTINGS);
+  const settings = structuredClone(DEFAULT_SETTINGS);
+  settings.rolePoints = { ...DEFAULT_ROLE_POINTS, [ROLES.POLICE]: 111 };
+  const rs = createNewRound(players, 1, settings);
+  players.forEach((p) => markRoleRevealed(rs, p.id));
+  advanceToRajaReveal(rs, settings);
+  acknowledgeRaja(rs, rs.rajaId, 'Raja', settings, players);
   assert.deepEqual(rs.customRoles, []);
-  resolveRound(rs, players, DEFAULT_SETTINGS, { caught: true, by: 'MANTRI' });
-  assert.equal(rs.roundScores[rs.rajaId].totalPoints, DEFAULT_SETTINGS.scoring.raja);
-  assert.equal(rs.roundScores[rs.kallanId].totalPoints, DEFAULT_SETTINGS.scoring.kallanCaught);
+
+  let chooser = rs.rajaId;
+  while (rs.discovery.targetRole !== ROLES.KALLAN) {
+    rs.discovery.lockedUntil = 0;
+    const target = rs.cards.find((c) => c.role === rs.discovery.targetRole).holderId;
+    submitDiscoveryPick(rs, players, chooser, target, settings);
+    chooser = target;
+  }
+  rs.discovery.lockedUntil = 0;
+  submitDiscoveryPick(rs, players, chooser, rs.kallanId, settings);
+  assert.equal(rs.roundScores[rs.rajaId].totalPoints, 1000);
+  assert.equal(rs.roundScores[rs.policeId].totalPoints, 111, 'the edited table is honoured');
+  assert.equal(rs.roundScores[rs.kallanId].totalPoints, 0);
+  assert.equal(
+    rs.scoreLedger.reduce((sum, e) => sum + e.amount, 0),
+    Object.values(rs.roundScores).reduce((sum, s) => sum + s.totalPoints, 0)
+  );
 });
 
 test('only the host may write the room’s custom roles', () => {
