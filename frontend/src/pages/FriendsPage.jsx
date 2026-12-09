@@ -7,7 +7,7 @@ import RoundSelector from '../components/RoundSelector';
 import {
   AVATAR_OPTIONS,
   DEFAULT_PHASE_TIMERS,
-  MAX_PLAYERS,
+  MIN_HUMAN_PLAYERS,
   MIN_PLAYERS,
   ROLE_POINTS_PRESETS,
 } from '../utils/constants';
@@ -130,7 +130,9 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
       <div className="text-center space-y-2">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/25 text-amber-300 text-[11px] xs:text-xs font-bold">
           <Users className="w-3.5 h-3.5" />
-          <span>Private Multiplayer • {MIN_PLAYERS}–{MAX_PLAYERS} Players</span>
+          <span>
+            Private Multiplayer • {MIN_HUMAN_PLAYERS}+ real players, AI fills to {MIN_PLAYERS}
+          </span>
         </div>
         <h1 className="font-display t-page font-bold text-white">Play with Friends</h1>
         <p className="text-slate-400 text-[13px] sm:text-base max-w-xl mx-auto">

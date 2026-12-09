@@ -60,12 +60,45 @@ test('createBotPlayers produces distinct bots up to 10 players', () => {
   assert.ok(small.every((b) => b.isBot && b.ready && b.reconnectToken === null));
   assert.ok(small.every((b) => b.avatar !== 'crown'), 'a reserved avatar is avoided');
 
-  // Nine seats outrun the roster once a profile is reserved, so the pool deliberately
-  // falls back to every profile rather than handing out duplicates.
+  // A full court is 1 human + 9 bots, i.e. exactly the roster, so every seat must be unique.
   const bots = createBotPlayers(9, 'hard', ['Host'], ['crown']);
   assert.equal(bots.length, 9);
   assert.equal(new Set(bots.map((b) => b.name)).size, 9);
   assert.equal(new Set(bots.map((b) => b.id)).size, 9);
+  assert.equal(new Set(bots.map((b) => b.avatar)).size, 9, 'a full court never repeats an avatar');
+});
+
+test('a human wearing a profile avatar still gets the whole AI roster seated', () => {
+  // The default human avatar is Kochumon's tiger. Reserving an avatar may only change which
+  // icon a bot wears; it must not drop that profile and bring back a numbered namesake.
+  const bots = createBotPlayers(9, 'medium', ['Ravi'], ['tiger']);
+  assert.deepEqual(
+    bots.map((b) => b.name),
+    AI_BOT_PROFILES.map((p) => p.name),
+    'all nine personalities are seated under their own names'
+  );
+  assert.equal(new Set(bots.map((b) => b.avatar)).size, 9, 'the spare pool covers the clash');
+  assert.equal(bots.some((b) => b.avatar === 'tiger'), false, "nobody wears the host's icon");
+});
+
+test('a mid-match refill never clones a seat that is already in the court', () => {
+  const host = { name: 'Nihal', avatar: 'crown' };
+  const first = createBotPlayers(2, 'medium', [host.name], [host.avatar]);
+  const seated = [host, ...first];
+
+  // ensureMinimumPlayers reserves every seated name and avatar, so a bot that left and came
+  // back short cannot be re-created as a twin of a bot still at the table.
+  const refill = createBotPlayers(
+    2,
+    'medium',
+    seated.map((p) => p.name),
+    seated.map((p) => p.avatar)
+  );
+  const court = [...seated, ...refill];
+
+  assert.equal(new Set(court.map((p) => p.name.toLowerCase())).size, court.length);
+  assert.equal(new Set(court.map((p) => p.avatar)).size, court.length);
+  assert.equal(new Set(court.map((p) => p.id)).size, court.length);
 });
 
 test('every bot profile carries a line for each rung of the ladder', () => {

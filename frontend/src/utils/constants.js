@@ -51,6 +51,8 @@ export const CARD_SWAP_CHOICES = [1, 2, 3];
 
 /** A court is dealt between these many seats; AI tops up a friends room to the minimum. */
 export const MIN_PLAYERS = 4;
+/** Real players a friends room needs before the host may start. Mirrors the server's gate. */
+export const MIN_HUMAN_PLAYERS = 2;
 export const MAX_PLAYERS = 10;
 
 export const DEFAULT_ROLE_POINTS = {

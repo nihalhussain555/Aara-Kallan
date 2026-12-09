@@ -12,6 +12,7 @@ import {
   CARD_SWAP_LIMITS,
   DEFAULT_ROLE_POINTS,
   MAX_ROUNDS,
+  MIN_HUMAN_PLAYERS,
   MIN_PLAYERS,
   MIN_ROUNDS,
   PHASE_TIMER_LIMITS,
@@ -84,7 +85,7 @@ export function createAppServer(options = {}) {
       rolePointsPresets: ROLE_POINTS_PRESETS,
       rolePointsLimits: { min: ROLE_POINTS_MIN, max: ROLE_POINTS_MAX },
       cardSwapLimits: CARD_SWAP_LIMITS,
-      courtSize: { minPlayers: MIN_PLAYERS },
+      courtSize: { minPlayers: MIN_PLAYERS, minHumanPlayers: MIN_HUMAN_PLAYERS },
       phaseTimerLimits: PHASE_TIMER_LIMITS,
       roundOptions: {
         presets: ROUND_PRESETS,

@@ -9,7 +9,7 @@ Aara Kallan is a real-time multiplayer and AI-powered browser adaptation of the 
 ## Features
 
 - **Two Game Modes (Shared Core Engine):**
-  - **Play with Friends:** Create private rooms with unique 6-character codes, copy/share invite links, customize rounds (1, 3, 5, 10, or Custom 1–50), phase timers, rank points and the swap count, mark ready in a real-time waiting lobby (4–10 players), and play together live. A lobby that is short of the four seats the ladder needs is topped up with AI when the host starts, and those seats are dismissed again on return to the lobby.
+  - **Play with Friends:** Create private rooms with unique 6-character codes, copy/share invite links, customize rounds (1, 3, 5, 10, or Custom 1–50), phase timers, rank points and the swap count, mark ready in a real-time waiting lobby (2–10 real players), and play together live. The host needs **at least two real players** before Start unlocks — AI seats complete a court but never substitute for the second human (`MIN_HUMAN_PLAYERS`). A lobby short of the four seats the ladder needs is then topped up with AI when the host starts (2 humans → 2 AI, 3 → 1, 4+ → none), each filler unique in name, avatar and id, and those seats are dismissed again on return to the lobby.
   - **Play with AI:** Solo play against 3 to 9 computer-controlled Kerala-inspired personalities (4, 6, 8, or 10 players) across **Easy**, **Medium**, and **Hard** difficulty levels with customizable rounds (1–50) and zero external AI APIs. Bots obey exactly the same server validation as humans — they wait for the backend's answer, follow the same swap rules, and are scored through the same ledger.
 - **The Royal Ladder (server-authoritative role hunt):**
   - Roles ride **physical chits**. Every role is dealt on a card with its own id, seat position and holder, and `rolesByPlayerId`, `cardByPlayerId` and the Raja/Rani/Mantri/Police/Kallan ids are all *derived* from that deck — handing a card to somebody else **is** the role change, so a swap cannot drift away from what the screen animates.
@@ -163,7 +163,9 @@ cd backend && npm test
 `backend/test/socketIntegration.test.js` drives the whole match over real Socket.IO connections and
 covers the contract the UI depends on: unique chits and a real backend swap on a miss, several wrong
 picks in a row, the discovered player taking the next rung, the Police naming the Kallan to close a
-round, a Police miss paying the thief, two humans topped up with AI, a bot taking a validated turn,
+round, a Police miss paying the thief, the two-real-player gate (a solo friends room is refused, then
+two humans start and exactly two uniquely-named AI seats join), two humans topped up with AI, a bot
+taking a validated turn,
 every client animating an identical board with sealed roles never leaking, and a refresh during a
 swap restoring the server state without repeating the swap or the payment.
 

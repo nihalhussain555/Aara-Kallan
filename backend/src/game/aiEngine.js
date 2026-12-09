@@ -1,24 +1,51 @@
 import crypto from 'node:crypto';
-import { AI_BOT_PROFILES, ROLES } from './constants.js';
+import { AI_BOT_PROFILES, AVATARS, ROLES } from './constants.js';
 import { getDiscoveryCandidateIds } from './gameEngine.js';
 
 function pickRandom(items) {
   return items[crypto.randomInt(0, items.length)];
 }
 
-export function createBotPlayers(count, difficulty = 'medium', excludeNames = [], excludeAvatars = []) {
-  const available = AI_BOT_PROFILES.filter(
-    (p) => !excludeNames.includes(p.name) && !excludeAvatars.includes(p.avatar)
-  );
-  const pool = available.length >= count ? available : AI_BOT_PROFILES;
+/** Suffixes used only when the roster is outrun, so a refilled court never shows two namesakes. */
+const BOT_NAME_SUFFIXES = ['II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
+/**
+ * Mints `count` AI seats. Names and avatars are drawn from the profile roster but reserved
+ * against every player already seated — including bots from an earlier top-up — so the
+ * mid-round refill in `ensureMinimumPlayers` can never clone a seat. When the roster runs
+ * out, the same personality comes back under a numbered name and a free avatar.
+ */
+export function createBotPlayers(count, difficulty = 'medium', excludeNames = [], excludeAvatars = []) {
+  const takenNames = new Set(excludeNames.map((n) => String(n).toLowerCase()));
+  const takenAvatars = new Set(excludeAvatars);
   const bots = [];
+
   for (let i = 0; i < count; i += 1) {
-    const profile = pool[i % pool.length];
+    // A name is the hard constraint: seating the same personality twice would clone a court.
+    const profile =
+      AI_BOT_PROFILES.find((p) => !takenNames.has(p.name.toLowerCase())) ||
+      AI_BOT_PROFILES[i % AI_BOT_PROFILES.length];
+
+    let name = profile.name;
+    for (const suffix of BOT_NAME_SUFFIXES) {
+      if (!takenNames.has(name.toLowerCase())) break;
+      name = `${profile.name} ${suffix}`;
+    }
+    if (takenNames.has(name.toLowerCase())) name = `${profile.name} ${bots.length + 1}`;
+
+    // An avatar clash is only cosmetic, so the bot borrows a spare icon instead of the whole
+    // profile being skipped — that is what used to push a later bot into a numbered namesake.
+    const avatar = takenAvatars.has(profile.avatar)
+      ? AVATARS.find((a) => !takenAvatars.has(a)) || profile.avatar
+      : profile.avatar;
+
+    takenNames.add(name.toLowerCase());
+    takenAvatars.add(avatar);
+
     bots.push({
       id: `bot-${crypto.randomUUID().slice(0, 8)}`,
-      name: profile.name,
-      avatar: profile.avatar,
+      name,
+      avatar,
       isBot: true,
       difficulty,
       personality: profile.personality,

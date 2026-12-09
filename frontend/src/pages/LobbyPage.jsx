@@ -31,6 +31,7 @@ import {
   CUSTOM_ROLE_POINTS_MIN,
   MAX_CUSTOM_ROLES,
   MAX_PLAYERS,
+  MIN_HUMAN_PLAYERS,
   MIN_PLAYERS,
   RESERVED_ROLE_NAMES,
   roleUiFor,
@@ -97,10 +98,14 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
   const isHost = room.hostId === room.viewerId;
   const isLobby = room.status === 'LOBBY';
   const unreadyGuests = room.players.filter((p) => !p.isBot && p.id !== room.hostId && !p.ready);
-  // The server tops a small court up with AI on start, so a shortage of humans is a note
-  // to the host rather than a reason the match cannot begin.
+  // The server tops a short court up with AI on start, but AI seats never count as the
+  // second real player a friends room needs — so mirror that split instead of hiding it.
+  const humanCount = room.players.filter((p) => !p.isBot).length;
+  const humansStillNeeded = Math.max(0, MIN_HUMAN_PLAYERS - humanCount);
+  const isSoloRoom = room.mode === 'ai';
   const aiFillCount = Math.max(0, MIN_PLAYERS - room.players.length);
-  const canStart = isHost && isLobby && unreadyGuests.length === 0;
+  const canStart =
+    isHost && isLobby && unreadyGuests.length === 0 && (isSoloRoom || humansStillNeeded === 0);
   const customRoles = room.customRoles || [];
   /** Roles are written in the lobby and frozen the moment the match begins. */
   const canEditRoles = isHost && isLobby;
@@ -221,8 +226,17 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
           </div>
           <h1 className="font-display t-page font-bold text-white">Royal Durbar Room</h1>
           <p className="text-[13px] sm:text-sm text-slate-400">
-            Gather {MIN_PLAYERS} to {MAX_PLAYERS} players with this private room code. Host starts
-            once everyone is ready — a short court is topped up with AI.
+            {isSoloRoom ? (
+              <>
+                Your solo court is seated. Host starts the match once everyone has scratched their
+                chit open.
+              </>
+            ) : (
+              <>
+                Invite {MIN_HUMAN_PLAYERS} to {MAX_PLAYERS} players with this private room code. AI
+                seats fill up to the {MIN_PLAYERS} the ladder needs once the host starts.
+              </>
+            )}
           </p>
         </div>
 
@@ -278,7 +292,13 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
                   )}
                   Start Game
                 </button>
-                {aiFillCount > 0 && (
+                {humansStillNeeded > 0 && !isSoloRoom && (
+                  <p className="text-xs text-rose-200/90 text-center">
+                    {humansStillNeeded} more real player{humansStillNeeded === 1 ? '' : 's'} needed
+                    — share the code. AI seats only fill what is left over.
+                  </p>
+                )}
+                {humansStillNeeded === 0 && aiFillCount > 0 && (
                   <p className="text-xs text-amber-200/80 text-center">
                     {aiFillCount} AI player{aiFillCount === 1 ? '' : 's'} will join the court to
                     complete the {MIN_PLAYERS} seats the ladder needs.
@@ -392,9 +412,15 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
                 key={`empty-${i}`}
                 className="px-3 py-4 rounded-xl border border-dashed border-white/10 bg-white/[0.01] flex items-center justify-center text-center text-xs text-slate-500 min-h-[74px]"
               >
-                {isHost && room.players.length < MIN_PLAYERS
-                  ? 'AI takes this seat when you start'
-                  : 'Waiting for player to join...'}
+                {isSoloRoom ? (
+                  'Waiting for player to join...'
+                ) : i < humansStillNeeded ? (
+                  'A real player must take this seat'
+                ) : isHost ? (
+                  'AI takes this seat when you start'
+                ) : (
+                  'AI or an invite fills this seat'
+                )}
               </div>
             ))}
           </div>

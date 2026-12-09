@@ -7,6 +7,7 @@ import {
   GAME_PHASES,
   MAX_CUSTOM_ROLES,
   MAX_PLAYERS,
+  MIN_HUMAN_PLAYERS,
   MIN_PLAYERS,
 } from './constants.js';
 import { sanitizeSettings, validateCustomRoleDraft, validateRoundCount } from './gameEngine.js';
@@ -396,7 +397,8 @@ export class RoomManager {
   /**
    * The ladder needs four seats to deal Raja, Rani, Police and Kallan. A room short of them
    * gets the missing players as AI, tagged `autoFilled` so the lobby can dismiss them again
-   * after the match. Unique ids come from the same bot factory the solo mode uses.
+   * after the match. Unique ids come from the same bot factory the solo mode uses, and every
+   * seated name and avatar is reserved so a mid-match refill can never clone a bot.
    */
   ensureMinimumPlayers(room) {
     const humans = room.players.filter((p) => !p.isBot);
@@ -407,8 +409,8 @@ export class RoomManager {
     const bots = createBotPlayers(
       missing,
       room.difficulty || 'medium',
-      humans.map((p) => p.name),
-      humans.map((p) => p.avatar)
+      room.players.map((p) => p.name),
+      room.players.map((p) => p.avatar)
     ).map((bot) => ({ ...bot, autoFilled: true, voiceEnabled: false, micMuted: false }));
 
     for (const bot of bots) {
@@ -427,6 +429,16 @@ export class RoomManager {
     }
     if (room.players.length > MAX_PLAYERS) {
       return { ok: false, error: `A court holds at most ${MAX_PLAYERS} players.` };
+    }
+    // AI seats complete a court; they never substitute for the second real player.
+    if (room.mode !== 'ai') {
+      const humans = room.players.filter((p) => !p.isBot).length;
+      if (humans < MIN_HUMAN_PLAYERS) {
+        return {
+          ok: false,
+          error: `A friends room needs at least ${MIN_HUMAN_PLAYERS} real players to start. Share the code and invite someone — AI only fills the leftover seats.`,
+        };
+      }
     }
     const unready = room.players.filter((p) => !p.isBot && p.id !== room.hostId && !p.ready);
     if (unready.length > 0) {

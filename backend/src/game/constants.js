@@ -190,6 +190,11 @@ export const DEFAULT_SETTINGS = {
  * begin a match.
  */
 export const MIN_PLAYERS = 4;
+/**
+ * AI seats fill the court but never *are* the court: a friends room is multiplayer, so the
+ * host cannot start until this many real players have joined. Solo play is a separate mode.
+ */
+export const MIN_HUMAN_PLAYERS = 2;
 export const MAX_PLAYERS = 10;
 export const AI_PLAYER_COUNTS = [4, 6, 8, 10];
 export const AI_DIFFICULTIES = ['easy', 'medium', 'hard'];

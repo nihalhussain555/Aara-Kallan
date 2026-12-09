@@ -5,6 +5,7 @@ import { createAppServer } from '../src/index.js';
 import {
   DEFAULT_ROLE_POINTS,
   GAME_PHASES,
+  MIN_HUMAN_PLAYERS,
   MIN_PLAYERS,
   ROLES,
 } from '../src/game/constants.js';
@@ -709,6 +710,64 @@ test('eight seats: the Police can miss, and the Kallan collects the thief prize 
     );
   } finally {
     court.close();
+    app.destroy();
+  }
+});
+
+test('a friends court needs two real humans before AI may fill the leftover seats', async () => {
+  const app = await startApp();
+  const host = ioc(app.url, { transports: ['websocket'], forceNew: true });
+  autoScratch(host);
+  const watcher = watchRoomStates(host);
+
+  try {
+    await waitForEvent(host, 'connect');
+    const created = await emitAck(host, 'create_room', {
+      playerName: 'Host',
+      avatar: 'crown',
+      mode: 'friends',
+      settings: { totalRounds: 1, phaseTimers: FAST_PHASE_TIMERS },
+    });
+    assert.equal(created.ok, true, created.error);
+
+    // One person alone is not a multiplayer room. The host is auto-ready, so the only thing
+    // missing is the second real player — and AI seats must not stand in for them.
+    const refused = await emitAck(host, 'start_game', {});
+    assert.equal(refused.ok, false, 'a solo friends room cannot start');
+    assert.match(refused.error, /at least \d+ real players/);
+    assert.equal(watcher.last().players.length, 1, 'no AI was quietly seated by the refusal');
+    assert.equal(watcher.last().status, 'LOBBY');
+
+    const guest = ioc(app.url, { transports: ['websocket'], forceNew: true });
+    autoScratch(guest);
+    await waitForEvent(guest, 'connect');
+    const joined = await emitAck(guest, 'join_room', {
+      roomCode: created.roomCode,
+      playerName: 'Guest',
+      avatar: 'crown',
+    });
+    assert.equal(joined.ok, true, joined.error);
+    await emitAck(guest, 'player_ready', { ready: true });
+
+    const started = await emitAck(host, 'start_game', {});
+    assert.equal(started.ok, true, started.error);
+    assert.equal(started.addedBots.length, MIN_PLAYERS - MIN_HUMAN_PLAYERS);
+
+    // The whole court, humans and fillers together, must be tellable apart seat by seat.
+    const room = await watcher.waitForState((r) => r.players.length === MIN_PLAYERS, 8000, 'four seats');
+    const seats = room.players.map((p) => ({ name: p.name.toLowerCase(), avatar: p.avatar, id: p.id }));
+    assert.equal(new Set(seats.map((s) => s.name)).size, MIN_PLAYERS, 'no two seats share a name');
+    assert.equal(new Set(seats.map((s) => s.avatar)).size, MIN_PLAYERS, 'no two seats share an avatar');
+    assert.equal(new Set(seats.map((s) => s.id)).size, MIN_PLAYERS, 'every seat has its own id');
+    assert.equal(room.players.filter((p) => p.isBot).length, MIN_PLAYERS - MIN_HUMAN_PLAYERS);
+    assert.equal(
+      room.players.filter((p) => !p.isBot).length,
+      MIN_HUMAN_PLAYERS,
+      'the AI fill never counted as a real player'
+    );
+    guest.disconnect();
+  } finally {
+    host.disconnect();
     app.destroy();
   }
 });
