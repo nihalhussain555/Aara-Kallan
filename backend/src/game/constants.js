@@ -91,7 +91,8 @@ export const ALWAYS_DEALT_ROLES = [ROLES.RAJA, ROLES.RANI, ROLES.POLICE, ROLES.K
 /**
  * Configurable points per rank. A rung's value is what its holder earns for discovering
  * the rank below them, so the ladder pays out top-down: the Raja who finds the Rani banks
- * `rolePoints.RAJA`. `KALLAN` is the thief's reward for surviving the Police's search.
+ * `rolePoints.RAJA`. The Kallan is the one rank that is never priced: the thief scores
+ * nothing whether the Police names them or not, so `sanitizeRolePoints` pins it to 0.
  * Custom roles carry their own `points` on the role definition and are not listed here.
  */
 export const CORE_ROLE_IDS = [
@@ -111,6 +112,7 @@ export const DEFAULT_ROLE_POINTS = {
   [ROLES.RANI]: 800,
   [ROLES.MANTRI]: 600,
   [ROLES.POLICE]: 400,
+  // Never a prize: the Kallan scores 0 whether the Police catches them or not.
   [ROLES.KALLAN]: 0,
   [ROLES.PRAJA]: 0,
 };
@@ -127,7 +129,7 @@ export const ROLE_POINTS_PRESETS = {
       [ROLES.RANI]: 900,
       [ROLES.MANTRI]: 700,
       [ROLES.POLICE]: 500,
-      [ROLES.KALLAN]: 300,
+      [ROLES.KALLAN]: 0,
       [ROLES.PRAJA]: 0,
     },
   },
@@ -138,7 +140,7 @@ export const ROLE_POINTS_PRESETS = {
       [ROLES.RANI]: 700,
       [ROLES.MANTRI]: 500,
       [ROLES.POLICE]: 300,
-      [ROLES.KALLAN]: 400,
+      [ROLES.KALLAN]: 0,
       [ROLES.PRAJA]: 100,
     },
   },
@@ -151,8 +153,9 @@ export const ROUND_RESULTS_AUTO_NEXT_MS = 5000;
 
 /**
  * Server-side phase durations. `discoverySeconds` is the clock a single chooser gets to
- * find the rank below them; it re-arms on every hand-off, so a longer ladder simply
- * means more timed turns rather than a longer one.
+ * find the rank below them; every hand-off of the search — to the player who stole the
+ * chooser's card, or down to the next rung — re-arms it, so a longer ladder simply means
+ * more timed turns rather than a longer one.
  */
 export const PHASE_TIMER_LIMITS = {
   // The deal window is how long players get to scratch their chit, so it stays wide
@@ -165,13 +168,10 @@ export const PHASE_TIMER_LIMITS = {
   roundResultsSeconds: { min: 3, max: 60, default: 5 },
 };
 
-/** How many chits change hands after a wrong pick. 1 keeps the classic feel, 3 is chaos. */
-export const CARD_SWAP_LIMITS = { min: 1, max: 3, default: 1 };
-
 /**
  * After any accepted pick the rung is locked for this long, so the court can render the
- * search and the swap before the next one lands. A second pick inside the window is
- * refused by the engine, which is what makes a swap atomic across all clients.
+ * exchange and the turn passing before the next one lands. A second pick inside the window
+ * is refused by the engine, which is what makes an exchange atomic across all clients.
  */
 export const PICK_LOCK_MS = 1400;
 
@@ -180,7 +180,6 @@ export const DEFAULT_SETTINGS = {
   phaseTimers: Object.fromEntries(
     Object.entries(PHASE_TIMER_LIMITS).map(([k, v]) => [k, v.default])
   ),
-  cardSwaps: CARD_SWAP_LIMITS.default,
   rolePoints: { ...DEFAULT_ROLE_POINTS },
 };
 

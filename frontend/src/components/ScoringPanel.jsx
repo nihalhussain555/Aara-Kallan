@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, Repeat, Scale } from 'lucide-react';
+import { ChevronDown, Scale } from 'lucide-react';
 import {
-  CARD_SWAP_CHOICES,
-  CARD_SWAP_LIMITS,
   ROLE_POINTS_MAX,
   ROLE_POINTS_MIN,
   ROLE_UI,
@@ -10,15 +8,17 @@ import {
   rolePointsFor,
 } from '../utils/constants';
 
-/** The ladder ranks a host can price. PRAJA never chooses, so it is not on this list. */
-const PRICEABLE_ROLES = [ROLES.RAJA, ROLES.RANI, ROLES.MANTRI, ROLES.POLICE, ROLES.KALLAN];
+/**
+ * The ladder ranks a host can price. PRAJA never chooses and KALLAN never scores, so neither
+ * is on this list.
+ */
+const PRICEABLE_ROLES = [ROLES.RAJA, ROLES.RANI, ROLES.MANTRI, ROLES.POLICE];
 
 const RANK_HINT = {
   [ROLES.RAJA]: 'Paid to whoever finds the Rani',
   [ROLES.RANI]: 'Paid to whoever finds the rank below the Rani',
   [ROLES.MANTRI]: 'Paid to whoever finds the Police',
-  [ROLES.POLICE]: 'Paid to whoever names the Kallan',
-  [ROLES.KALLAN]: 'Paid to the thief when the Police misses',
+  [ROLES.POLICE]: 'Paid to the Police for naming the Kallan',
 };
 
 function clampPoints(value) {
@@ -45,8 +45,6 @@ export default function ScoringPanel({
     setDrafts({});
   }, [settings?.rolePoints]);
 
-  const swapChoices = settings?.cardSwaps ?? CARD_SWAP_LIMITS.default;
-
   function commit(role, raw) {
     const next = clampPoints(Number(raw));
     setDrafts((d) => {
@@ -64,7 +62,7 @@ export default function ScoringPanel({
       <summary className="cursor-pointer list-none px-3 min-h-[44px] py-2.5 flex items-center justify-between gap-2 text-[13px] font-bold text-ink select-none">
         <span className="flex items-center gap-2">
           <Scale className="w-4 h-4 text-gold-700 shrink-0" />
-          Rank Points & Swaps
+          Rank Points
         </span>
         <ChevronDown className="w-4 h-4 text-ink-muted shrink-0 group-open:rotate-180 transition" />
       </summary>
@@ -107,25 +105,14 @@ export default function ScoringPanel({
           })}
         </div>
 
-        <div>
-          <span className="kicker text-[11px] tracking-normal mb-1.5">
-            Chits shuffled after a wrong search
+        <div className="flex items-center gap-2">
+          <span className={`chip w-[74px] justify-center shrink-0 ${ROLE_UI[ROLES.KALLAN].badge}`}>
+            {ROLE_UI[ROLES.KALLAN].name}
           </span>
-          <div className="grid grid-cols-3 gap-1.5">
-            {CARD_SWAP_CHOICES.map((count) => (
-              <button
-                key={count}
-                type="button"
-                disabled={disabled || count < CARD_SWAP_LIMITS.min || count > CARD_SWAP_LIMITS.max}
-                onClick={() => onChange({ cardSwaps: count })}
-                aria-pressed={swapChoices === count}
-                className="btn-choice min-h-[40px]"
-              >
-                <Repeat className="w-3.5 h-3.5 shrink-0" />
-                {count}
-              </button>
-            ))}
-          </div>
+          <p className="min-w-0 flex-1 text-[10px] text-ink-muted leading-snug">
+            Always 0. Naming the Kallan pays the Police; missing pays nobody — the thief never
+            scores either way.
+          </p>
         </div>
 
         {customRoles.length > 0 && (

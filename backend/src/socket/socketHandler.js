@@ -458,8 +458,13 @@ export function registerSocketHandlers(io, roomManager) {
           foundRole: res.foundRole,
           foundRoleMeta: roleMetaFor(res.foundRole, rs.customRoles),
           award: res.award || null,
-          kallanAward: res.kallanAward || null,
           endsRound: Boolean(res.endsRound),
+          nextChooserId: res.nextChooserId || null,
+          nextChooserName:
+            room.players.find((p) => p.id === res.nextChooserId)?.name || null,
+          nextChooserIsBot: Boolean(
+            room.players.find((p) => p.id === res.nextChooserId)?.isBot
+          ),
           at: res.at,
         }),
       },
@@ -471,7 +476,7 @@ export function registerSocketHandlers(io, roomManager) {
           roundNumber: rs.roundNumber,
           stepIndex: res.rung,
           swaps: res.swaps.map((swap) => ({ ...swap })),
-          // Which chits were swapped is public; what is written on them is not.
+          // Which chits were exchanged is public; what is written on them is not.
           seats: res.swaps.flatMap((swap) => [swap.fromPlayerId, swap.toPlayerId]),
           lockedUntil: d.lockedUntil,
           serverTime: Date.now(),
@@ -483,8 +488,12 @@ export function registerSocketHandlers(io, roomManager) {
         event: 'role_discovered',
         payload: () => ({
           roundNumber: rs.roundNumber,
-          playerId: targetId,
-          playerName: picked?.name || null,
+          // The pick exchanged the two chits, so the rank that just stepped into the light now
+          // sits on the finder's seat; the seat that was searched carries the rung above it.
+          playerId: actorPlayer.id,
+          playerName: actorPlayer.name,
+          searchedId: targetId,
+          searchedName: picked?.name || null,
           role: res.foundRole,
           revealedIds: [...d.revealedIds],
         }),
@@ -494,15 +503,12 @@ export function registerSocketHandlers(io, roomManager) {
     broadcast(room, emissions);
 
     if (res.endsRound) {
-      handleRoundResolved(room, { correct: true, by: 'POLICE' });
+      handleRoundResolved(room, { correct: res.correct, by: 'POLICE' });
       return res;
     }
-    if (res.correct) {
-      beginRung(room);
-    } else if (actorPlayer.isBot) {
-      // The same chooser keeps hunting, so the bot owes the court another pick.
-      scheduleBotDiscoveryPick(room);
-    }
+    // A miss hands the turn to the seat that was searched; a discovery steps the same seat down
+    // a rung. Either way `beginRung` announces who hunts next and puts an AI on the clock.
+    beginRung(room);
     return res;
   }
 
@@ -946,12 +952,14 @@ export function registerSocketHandlers(io, roomManager) {
           correct: res.correct,
           foundRole: res.foundRole,
           award: res.award || null,
-          kallanAward: res.kallanAward || null,
           swaps: res.swaps || [],
           // How long the rung stays frozen, so a client can hold its own grid without
           // guessing at a duration the server already owns.
           lockedUntil: res.lockedUntil || room.roundState?.discovery?.lockedUntil || null,
           endsRound: Boolean(res.endsRound),
+          // Whose turn it is once the exchange animates: the searched player after a miss,
+          // the finder after a discovery.
+          nextChooserId: res.nextChooserId || null,
         });
       }
     });

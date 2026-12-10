@@ -166,7 +166,8 @@ export function RoleCardFace({
 }) {
   const ui = roleUiFor(role, customRoles, rolePoints) || ROLE_UI.PRAJA;
   const initial = RANK_INITIAL[role] || (ui.name || '?').charAt(0).toUpperCase();
-  const prize = ui.rewardKind === 'none' ? 'No prize' : `${ui.points ?? 0} pts`;
+  const prize =
+    ui.rewardKind === 'none' || ui.rewardKind === 'thief' ? 'No prize' : `${ui.points ?? 0} pts`;
   const art = cardArtFor(role);
 
   return (

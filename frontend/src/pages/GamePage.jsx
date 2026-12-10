@@ -30,7 +30,6 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import VoicePanel from '../components/VoicePanel';
 import useVoiceChat from '../hooks/useVoiceChat';
 import {
-  CARD_SWAP_LIMITS,
   DEFAULT_ROLE_POINTS,
   GAME_PHASES,
   PHASE_LABELS,
@@ -97,7 +96,6 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
   // custom role id. Empty list means the traditional four-rung court.
   const customRoles = room?.customRoles || [];
   const rolePoints = room?.settings?.rolePoints || DEFAULT_ROLE_POINTS;
-  const cardSwaps = room?.settings?.cardSwaps ?? CARD_SWAP_LIMITS.default;
   const me = players.find((p) => p.id === room?.viewerId);
   const isHost = room?.hostId === room?.viewerId;
   const warningSeconds = room?.timerWarningSeconds ?? TIMER_WARNING_SECONDS;
@@ -278,7 +276,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
         foundRole: data?.foundRole ?? null,
         foundRoleMeta: data?.foundRoleMeta || null,
         award: data?.award || null,
-        kallanAward: data?.kallanAward || null,
+        nextChooserName: data?.nextChooserName || null,
         endsRound: Boolean(data?.endsRound),
       });
       if (data?.correct) soundFx.identifyCorrect();
@@ -353,7 +351,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       }
       case GAME_PHASES.REVEAL_ROLES:
         return {
-          title: caughtThisRound ? 'Kallan Caught!' : 'The Kallan Escaped!',
+          title: caughtThisRound ? 'Police Caught Kallan!' : 'Kallan Escaped!',
           subtitle: 'Flipping every sealed chit across the table...',
         };
       case GAME_PHASES.ROUND_RESULTS:
@@ -361,8 +359,10 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
           title: `Round ${rs.roundNumber} Complete`,
           subtitle: caughtThisRound
             ? 'Justice prevailed in the royal Durbar — the ladder ran to the end!'
-            : rs.discovery?.complete
-            ? 'The thief was never named before the clock ran out!'
+            : rs.policeIdentification?.expired
+            ? 'The clock ran out before the thief was named!'
+            : rs.policeIdentification
+            ? 'The final call named the wrong seat — neither the Police nor the thief was paid.'
             : `The hunt stalled at the ${roleUiFor(d?.targetRole, customRoles, rolePoints)?.name || 'next rank'}.`,
         };
       default:
@@ -442,16 +442,18 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     const hunted = roleUiFor(res.foundRole, customRoles, rolePoints)?.name || res.foundRole;
     if (res.correct) {
       showToast(
-        `Found the ${hunted}!${res.award ? ` +${res.award.amount} pts.` : ''}`,
+        `Found the ${hunted}!${
+          res.award ? ` +${res.award.amount} pts.` : ''
+        }${res.endsRound ? '' : ' You keep the turn.'}`,
         'success'
       );
+    } else if (res.endsRound) {
+      showToast(`Not the ${hunted}. The thief slips away and scores nothing.`, 'error');
     } else {
       showToast(
-        res.swaps?.length
-          ? `Not the ${hunted} — ${res.swaps.length} chit${
-              res.swaps.length === 1 ? '' : 's'
-            } changed hands!`
-          : `Not the ${hunted}. Try another sealed chit.`,
+        res.nextChooserName
+          ? `Not the ${hunted} — your chit traded with ${res.nextChooserName}, who now hunts the ${hunted}.`
+          : `Not the ${hunted} — the two chits changed hands.`,
         'info'
       );
     }
@@ -835,7 +837,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                           {isMe
                             ? 'Your Chit'
                             : searched
-                            ? 'Already Searched'
+                            ? 'Already Turned Over'
                             : eligible
                             ? 'Sealed — Searchable'
                             : 'Identity Hidden'}
@@ -1001,8 +1003,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   </button>
                   <p className="text-[11px] text-ink-muted text-center">
                     {candidateIds.length} chit{candidateIds.length === 1 ? '' : 's'} left to search ·
-                    a wrong pick shuffles {cardSwaps} chit{cardSwaps === 1 ? '' : 's'} and costs you
-                    nothing but time.
+                    a wrong pick trades your chit with that seat and hands them the turn, but costs
+                    no points.
                   </p>
                 </div>
               )}
@@ -1013,7 +1015,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     {gridFrozen ? (
                       <p className="flex items-center justify-center gap-2 font-semibold text-gold-800">
                         <ArrowLeftRight className="w-4 h-4 animate-spin" />
-                        Wrong chit — sealed cards are changing hands.
+                        One search at a time — two chits are changing hands.
                       </p>
                     ) : chooser?.isBot ? (
                       <p className="flex items-center justify-center gap-2 font-semibold text-brown-700">
@@ -1057,10 +1059,12 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     }`}
                   >
                     {caughtThisRound
-                      ? `Round ${rs.roundNumber}: the ladder ran to the bottom and the Kallan was caught!`
-                      : `Round ${rs.roundNumber}: the ${
-                          roleUiFor(d?.targetRole, customRoles, rolePoints)?.name || 'hunter'
-                        } never found the Kallan in time.`}
+                      ? `Round ${rs.roundNumber}: Police Caught Kallan!`
+                      : `Round ${rs.roundNumber}: Kallan Escaped! ${
+                          rs.policeIdentification && !rs.policeIdentification.expired
+                            ? 'The final call named the wrong seat, so nobody was paid for it.'
+                            : 'The thief was never named, and scores nothing either way.'
+                        }`}
                   </div>
 
                   {rs.roundNumber < room.settings.totalRounds && (
@@ -1122,7 +1126,13 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                             : 'bg-burgundy-600/12 border-burgundy-500/40 text-burgundy-800'
                         }`}
                       >
-                        {step.correct ? 'FOUND' : `MISS · ${step.swaps?.length || 0} swap`}
+                        {step.role === ROLES.KALLAN
+                          ? step.correct
+                            ? 'CAUGHT'
+                            : 'ESCAPED'
+                          : step.correct
+                          ? 'FOUND'
+                          : 'MISS · TURN PASSED'}
                       </span>
                     </div>
                   );
@@ -1223,8 +1233,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
         title={`Search ${pickedTarget?.name || 'this chit'}?`}
         description={
           rs.phase === GAME_PHASES.POLICE_IDENTIFY
-            ? 'This names them as the Kallan. A wrong call pays the thief their escape prize and the hunt continues — but the chit you searched can never be searched again.'
-            : `If this is not the ${targetMeta?.name || 'rank'}, the chit is locked out for this rung and ${cardSwaps} sealed card${cardSwaps === 1 ? '' : 's'} change hands.`
+            ? 'This is the final call: name them as the Kallan and the Police are paid, name anyone else and the thief escapes. Either way the round ends there, with no second search and no chit exchanged.'
+            : `If this is not the ${targetMeta?.name || 'rank'}, your chit and theirs are simply exchanged — they take the turn and hunt the same ${targetMeta?.name || 'rank'}. No points move.`
         }
         confirmLabel={`Name as ${targetMeta?.name || 'the rank'}`}
         cancelLabel="Not yet"
@@ -1268,13 +1278,22 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                 pickFx.correct ? 'text-gold-200' : 'text-burgundy-100'
               }`}
             >
-              {pickFx.correct ? 'RANK FOUND!' : 'WRONG CHIT!'}
+              {pickFx.endsRound
+                ? pickFx.correct
+                  ? 'KALLAN CAUGHT!'
+                  : 'KALLAN ESCAPED!'
+                : pickFx.correct
+                  ? 'RANK FOUND!'
+                  : 'WRONG CHIT!'}
             </p>
             <p className="text-[13px] sm:text-sm text-ivory-200 mt-1.5 mx-auto">
               {pickFx.correct ? (
                 <>
-                  {fxPicked?.name || 'That player'} is the{' '}
-                  {pickFx.foundRoleMeta?.name || pickFx.foundRole}
+                  {pickFx.endsRound
+                    ? `${fxPicked?.name || 'That player'} was the Kallan`
+                    : `${fxPicked?.name || 'That player'} held the ${
+                        pickFx.foundRoleMeta?.name || pickFx.foundRole
+                      }`}
                   {pickFx.award
                     ? ` — ${fxChooser?.name || 'The hunter'} banks ${pickFx.award.amount} pts!`
                     : '.'}
@@ -1283,9 +1302,11 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                 <>
                   {fxPicked?.name || 'That player'} is not the{' '}
                   {pickFx.foundRoleMeta?.name || 'rank'}
-                  {pickFx.kallanAward
-                    ? ` — the Kallan collects ${pickFx.kallanAward.amount} pts for evading!`
-                    : '.'}
+                  {pickFx.endsRound
+                    ? ' — the thief walks, and scores nothing.'
+                    : pickFx.nextChooserName
+                      ? ` — the two chits swapped and ${pickFx.nextChooserName} takes the turn.`
+                      : ' — the two chits changed hands.'}
                 </>
               )}
             </p>

@@ -9,15 +9,15 @@ Aara Kallan is a real-time multiplayer and AI-powered browser adaptation of the 
 ## Features
 
 - **Two Game Modes (Shared Core Engine):**
-  - **Play with Friends:** Create private rooms with unique 6-character codes, copy/share invite links, customize rounds (1, 3, 5, 10, or Custom 1–50), phase timers, rank points and the swap count, mark ready in a real-time waiting lobby (2–10 real players), and play together live. The host needs **at least two real players** before Start unlocks — AI seats complete a court but never substitute for the second human (`MIN_HUMAN_PLAYERS`). A lobby short of the four seats the ladder needs is then topped up with AI when the host starts (2 humans → 2 AI, 3 → 1, 4+ → none), each filler unique in name, avatar and id, and those seats are dismissed again on return to the lobby.
-  - **Play with AI:** Solo play against 3 to 9 computer-controlled Kerala-inspired personalities (4, 6, 8, or 10 players) across **Easy**, **Medium**, and **Hard** difficulty levels with customizable rounds (1–50) and zero external AI APIs. Bots obey exactly the same server validation as humans — they wait for the backend's answer, follow the same swap rules, and are scored through the same ledger.
+  - **Play with Friends:** Create private rooms with unique 6-character codes, copy/share invite links, customize rounds (1, 3, 5, 10, or Custom 1–50), phase timers and rank points, mark ready in a real-time waiting lobby (2–10 real players), and play together live. The host needs **at least two real players** before Start unlocks — AI seats complete a court but never substitute for the second human (`MIN_HUMAN_PLAYERS`). A lobby short of the four seats the ladder needs is then topped up with AI when the host starts (2 humans → 2 AI, 3 → 1, 4+ → none), each filler unique in name, avatar and id, and those seats are dismissed again on return to the lobby.
+  - **Play with AI:** Solo play against 3 to 9 computer-controlled Kerala-inspired personalities (4, 6, 8, or 10 players) across **Easy**, **Medium**, and **Hard** difficulty levels with customizable rounds (1–50) and zero external AI APIs. Bots obey exactly the same server validation as humans — they wait for the backend's answer, follow the same exchange and hand-off rules, and are scored through the same ledger.
 - **The Royal Ladder (server-authoritative role hunt):**
-  - Roles ride **physical chits**. Every role is dealt on a card with its own id, seat position and holder, and `rolesByPlayerId`, `cardByPlayerId` and the Raja/Rani/Mantri/Police/Kallan ids are all *derived* from that deck — handing a card to somebody else **is** the role change, so a swap cannot drift away from what the screen animates.
+  - Roles ride **physical chits**. Every role is dealt on a card with its own id, seat position and holder, and `rolesByPlayerId`, `cardByPlayerId` and the Raja/Rani/Mantri/Police/Kallan ids are all *derived* from that deck — handing a card to somebody else **is** the role change, so an exchange cannot drift away from what the screen animates.
   - The hunt climbs **Raja → Rani → (host's custom ranks) → Mantri → Police → Kallan**, and only ranks that were actually dealt are on it: a four-seat court runs Raja → Rani → Police → Kallan, and the fifth seat is filled by a sealed **Praja** decoy.
-  - **Every rung pays the price of the rank the finder held.** The chooser keeps the rank they were discovered with, so with the shipped defaults the player who finds the Rani is paid the Raja's 1000, the one who finds the Mantri is paid the Rani's 800, the Police finder the Mantri's 600 and the Kallan finder the Police's 400. The rule is read off `discovery.sequence`, so a host's custom ranks between the Rani and the Mantri price themselves the same way — nothing in the payout path is hardcoded to the four classic roles. The finder then keeps the clock and hunts the next undiscovered rank from that seat.
-  - **A wrong search really shuffles the court.** The engine validates the picked seat's role server-side, never reveals it, locks that chit out for the rest of the rung, and swaps card owners for `cardSwaps` hops (1–3, host-set). Already-discovered seats and the hunted chit can never enter a hop, the same chooser keeps hunting, nobody scores for a miss, and each hop is applied atomically before the new board is broadcast to every client.
-  - The **Police** rung is the showdown and is settled entirely server-side against `rolesByPlayerId`, never against what a client claims: naming the Kallan pays that Police their own rank's configured price and closes the round, a miss pays the Kallan their escape prize, deducts nothing from the Police and leaves them hunting. Each side is keyed once per round, so repeated misses, a late second pick and the closing watchdog can never stack a second payment — and because the hunted chit is excluded from every swap hop, the thief who is paid (or caught) is still the seat that was dealt the Kallan. The rule is identity-blind: bots score through the same ledger, and the results screen names who caught whom, or reports that the thief slipped away.
-- **Configurable Rank Points:** the host prices every rank in the lobby (`ScoringPanel`, 0–5000), custom roles carry their own value, and every award is written once to a per-round **idempotent score ledger** (`discover` / `kallan_evaded`) that is the only source the scoreboard reads — so a retried request, a double watchdog or a bot acting on a stale timer can never pay a rank twice. Points are only ever *added*: a wrong search and the card swaps it triggers pay nobody and deduct nothing, and `computeStandings` carries each player's `discoveryPoints` / `prizePoints` split so the results screen shows what the hunt earned apart from a thief's escape prize.
+  - **A correct search pays the hunter and keeps them on the clock.** The engine validates the seat server-side, exchanges exactly two chits — the hunted rank lands on the chooser's seat, their old hunter chit on the seat they searched — and awards the value of the rank the chooser *was holding*. So with the shipped defaults the player who finds the Rani banks the Raja's 1000, whoever then finds the Mantri banks the Rani's 800, the Police finder banks 600 and the Kallan finder banks 400. The rule is read off `discovery.sequence`, so a host's custom ranks between the Rani and the Mantri price themselves the same way — nothing in the payout path is hardcoded to the four classic roles. The same chooser moves down to the next rung on a fresh clock.
+  - **A wrong search exchanges those two chits and passes the turn.** Nobody scores and nothing is deducted: the seat that was searched receives the hunter chit, becomes the new chooser, and hunts the very same target role. No third card is ever touched, and only the two players' ownership moves — applied atomically before the new board is broadcast to every client. The seat that was searched is now public (it holds a known rank), while the chooser keeps the chit that was just turned over and drops back into the sealed court, so each miss burns exactly one candidate and the ladder cannot deadlock.
+  - The **Police** rung is the showdown, is settled entirely server-side against `rolesByPlayerId`, and happens once. Naming the Kallan shows **"Police Caught Kallan!"**, pays that Police their own rank's configured price and closes the round at once. Naming anyone else shows **"Kallan Escaped!"**, pays the Police nothing, exchanges no chit, hands over no turn and grants no second guess. The **Kallan scores nothing in either case** — `sanitizeSettings` forces `rolePoints.KALLAN = 0`, so no host table can price the thief. Every award is keyed once per rung, so a repeated pick, a late second request and the closing watchdog can never stack a payment. The rule is identity-blind: bots score through the same ledger, and the results screen names who caught whom, or reports that the thief slipped away.
+- **Configurable Rank Points:** the host prices every ladder rank in the lobby (`ScoringPanel`, 0–5000), custom roles carry their own authored value, the Kallan is fixed at zero, and every award is written once to a per-round **idempotent score ledger** (`discover`, keyed `discover:<rung>:<role>:<player>`) that is the only source the scoreboard reads — so a retried request, a double watchdog or a bot acting on a stale timer can never pay a rank twice. Points are only ever *added*: a wrong search and the exchange it triggers pay nobody and deduct nothing, and `computeStandings` carries each player's `discoveryPoints` alongside the `prizePoints` bucket that no round can currently fill.
 - **Traditional Roles & Flow:**
   - **Raja (രാജാവ്)**, **Rani (റാണി)**, **Mantri (മന്ത്രി)**, **Police (പോലീസ്)**, **Kallan (കള്ളൻ)**, and **Praja (പ്രജ)** for 5–10 player matches.
   - Server-authoritative secret dealing, a per-player state projection that never leaks a hidden role, the Raja reveal, the Police patrol warrant on the final rung, dramatic card flip reveals, and a full search & swap trail on the results screen.
@@ -58,8 +58,8 @@ Aara Kallan/
 │   │   ├── config/
 │   │   │   └── env.js           # Environment loading & validation
 │   │   ├── game/
-│   │   │   ├── constants.js     # Roles, ladder, rank-point presets, phase timers, swap limits
-│   │   │   ├── gameEngine.js    # Authoritative deck, ladder, swaps, ledger & state projection
+│   │   │   ├── constants.js     # Roles, ladder, rank-point presets, phase timers, locks
+│   │   │   ├── gameEngine.js    # Authoritative deck, ladder, exchanges, ledger & projection
 │   │   │   ├── aiEngine.js      # Easy / Medium / Hard bot strategies
 │   │   │   └── roomManager.js   # Room lifecycle, codes, reconnection grace periods
 │   │   └── socket/
@@ -100,7 +100,7 @@ Aara Kallan/
         │   ├── RoleCard.jsx
         │   ├── RoundSelector.jsx
         │   ├── ScoreboardPanel.jsx
-        │   ├── ScoringPanel.jsx  # host rank-price table + how many chits a miss shuffles
+        │   ├── ScoringPanel.jsx  # host rank-price table (the Kallan is fixed at zero)
         │   ├── ScratchCard.jsx  # canvas foil + pointer-event scratching
         │   ├── ToastNotification.jsx
         │   └── VoicePanel.jsx
@@ -161,13 +161,15 @@ cd backend && npm test
 ```
 
 `backend/test/socketIntegration.test.js` drives the whole match over real Socket.IO connections and
-covers the contract the UI depends on: unique chits and a real backend swap on a miss, several wrong
-picks in a row, the discovered player taking the next rung, the Police naming the Kallan to close a
-round, a Police miss paying the thief, the two-real-player gate (a solo friends room is refused, then
+covers the contract the UI depends on: unique chits and an exchange of exactly the two searched cards
+on a miss, several wrong picks in a row, the searched player taking the turn and hunting the same
+rank, a correct pick paying the hunter and advancing them down the ladder, the Police naming the
+Kallan to close a round, a Police miss paying nobody and granting no second pick, the
+two-real-player gate (a solo friends room is refused, then
 two humans start and exactly two uniquely-named AI seats join), two humans topped up with AI, a bot
 taking a validated turn,
 every client animating an identical board with sealed roles never leaking, and a refresh during a
-swap restoring the server state without repeating the swap or the payment.
+trade restoring the server state without repeating the exchange or the payment.
 
 **Socket events.** The client emits `create_room`, `join_room`, `leave_room`, `reconnect`,
 `player_ready`, `start_game`, `update_settings`, `custom_role_save`, `custom_role_remove`,

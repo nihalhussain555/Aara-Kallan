@@ -226,11 +226,6 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                     <span className="text-gold-800 font-semibold">
                       Discovery: {entry.stats?.discoveryPoints || 0} pts
                     </span>
-                    {Boolean(entry.stats?.prizePoints) && (
-                      <span className="text-forest-700 font-semibold">
-                        Thief prize: {entry.stats.prizePoints} pts
-                      </span>
-                    )}
                     <span>Raja: {entry.stats?.timesRaja || 0}</span>
                     <span>Rani: {entry.stats?.timesRani || 0}</span>
                     <span>Police: {entry.stats?.timesPolice || 0}</span>
@@ -295,7 +290,9 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                     <div className="mt-1 text-[10px] xs:text-[11px] text-ink-muted leading-snug whitespace-normal max-w-[13rem]">
                       {r.caught
                         ? `${nameOf(r.policeId)} named ${nameOf(r.accusedId ?? r.kallanId)}`
-                        : `${nameOf(r.kallanId)} was never named`}
+                        : r.accusedId && r.accusedId !== r.kallanId
+                          ? `${nameOf(r.accusedId)} was named, but the Kallan sat on ${nameOf(r.kallanId)}'s chit`
+                          : `${nameOf(r.kallanId)} was never named`}
                     </div>
                   </td>
                   {standings.map((s) => {

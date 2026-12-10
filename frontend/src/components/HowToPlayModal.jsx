@@ -91,19 +91,24 @@ export default function HowToPlayModal({ open, onClose }) {
               seat. He confirms the throne and takes the very first search.
             </li>
             <li>
-              <strong className="text-ink">Climb The Ladder:</strong> The Raja hunts the Rani, the
-              Rani hunts the next rank down, and so on until the Police. Only the current chooser may
-              search, and only sealed chits are offered.
+              <strong className="text-ink">Climb The Ladder:</strong> The Raja starts by hunting the
+              Rani. Name the right seat and that rank&rsquo;s chit moves onto your seat, you bank the
+              value of the rank you were holding, and you go straight on down the ladder &mdash; one
+              hunter can clear the whole court. Only the current chooser may search, and only sealed
+              chits are offered.
             </li>
             <li>
-              <strong className="text-ink">A Miss Really Shuffles The Court:</strong> A wrong search
-              reveals nothing, scores nothing, and swaps two players&rsquo; real chits on the server.
-              Already-discovered ranks never move, so the hunt keeps narrowing.
+              <strong className="text-ink">A Miss Trades Chits And Turns:</strong> A wrong search
+              reveals nothing and scores nothing. Your chit and theirs are simply exchanged, so the
+              player you searched now holds the hunter&rsquo;s rank, takes the turn, and hunts the very
+              same target. Only those two cards ever move.
             </li>
             <li>
               <strong className="text-ink">The Police Ends The Round:</strong> On the final rung the
-              Police names the Kallan. Correct — the Police banks their rank&rsquo;s points. Wrong —
-              the Kallan banks the escape prize instead. Either way the round is over.
+              Police names one seat and the round closes there. Correct &mdash; &ldquo;Police Caught
+              Kallan!&rdquo; and the Police banks their rank&rsquo;s points. Wrong &mdash;
+              &ldquo;Kallan Escaped!&rdquo; and nobody is paid for the call. No chit is exchanged on
+              that miss and there is no second guess.
             </li>
             <li>
               <strong className="text-ink">Grand Reveal &amp; Scoring:</strong> Every chit flips open,
@@ -117,8 +122,9 @@ export default function HowToPlayModal({ open, onClose }) {
           <p className="text-sm text-ink-soft leading-relaxed">
             A rank&rsquo;s points are paid to the player who <em>found</em> it, not to the player who
             held it. The host prices every rank before the match, so the Raja&rsquo;s crown may be
-            worth 1,000 in one room and 1,200 in another. The Kallan is the exception — its value is
-            the prize the thief keeps for surviving the Police&rsquo;s search.
+            worth 1,000 in one room and 1,200 in another. The Kallan is the exception in both
+            directions: it is never priced, never paid, and scores nothing whether it is caught or
+            escapes.
           </p>
         </div>
 

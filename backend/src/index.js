@@ -9,7 +9,6 @@ import { loadBackendEnv, parseClientUrls, validateEnv } from './config/env.js';
 import { RoomManager } from './game/roomManager.js';
 import { registerSocketHandlers } from './socket/socketHandler.js';
 import {
-  CARD_SWAP_LIMITS,
   DEFAULT_ROLE_POINTS,
   MAX_ROUNDS,
   MIN_HUMAN_PLAYERS,
@@ -84,7 +83,6 @@ export function createAppServer(options = {}) {
       defaultRolePoints: DEFAULT_ROLE_POINTS,
       rolePointsPresets: ROLE_POINTS_PRESETS,
       rolePointsLimits: { min: ROLE_POINTS_MIN, max: ROLE_POINTS_MAX },
-      cardSwapLimits: CARD_SWAP_LIMITS,
       courtSize: { minPlayers: MIN_PLAYERS, minHumanPlayers: MIN_HUMAN_PLAYERS },
       phaseTimerLimits: PHASE_TIMER_LIMITS,
       roundOptions: {

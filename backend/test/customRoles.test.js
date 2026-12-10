@@ -156,29 +156,36 @@ test('custom role points settle into the round scores beside the royal roles', (
     ROLES.KALLAN,
   ]);
 
-  // Walk the ladder: the Charana holder gets a turn of their own and is paid their authored
-  // 320 for finding the Police, exactly like a royal rung.
-  let chooser = rs.rajaId;
+  // Walk the ladder. A correct pick keeps the turn with the finder, so one seat hunts every
+  // rung and banks the host-authored Charana price exactly like a royal rung.
+  const crownSeat = rs.rajaId;
   while (rs.discovery.targetRole !== ROLES.KALLAN) {
     rs.discovery.lockedUntil = 0;
     const target = rs.cards.find((c) => c.role === rs.discovery.targetRole).holderId;
-    const res = submitDiscoveryPick(rs, players, chooser, target, DEFAULT_SETTINGS);
+    const res = submitDiscoveryPick(rs, players, rs.discovery.chooserId, target, DEFAULT_SETTINGS);
     assert.equal(res.correct, true, JSON.stringify(res));
-    chooser = target;
+    assert.equal(rs.discovery.chooserId, crownSeat, 'the finder carries the search downward');
   }
   rs.discovery.lockedUntil = 0;
-  submitDiscoveryPick(rs, players, chooser, rs.kallanId, DEFAULT_SETTINGS);
+  submitDiscoveryPick(rs, players, crownSeat, rs.kallanId, DEFAULT_SETTINGS);
   assert.equal(rs.resolution.caught, true);
 
-  const entry = rs.roundScores[holder.id];
-  assert.equal(entry.role, custom[0].id);
-  assert.equal(entry.roleName, 'Charana');
-  assert.equal(entry.totalPoints, 320);
-  assert.equal(entry.basePoints, 320);
-  assert.equal(roleMetaFor(entry.role, custom).name, 'Charana');
-  assert.equal(rs.roundScores[rs.rajaId].totalPoints, DEFAULT_ROLE_POINTS[ROLES.RAJA]);
-  assert.equal(rs.roundScores[rs.raniId].totalPoints, DEFAULT_ROLE_POINTS[ROLES.RANI]);
-  assert.equal(rs.roundScores[rs.policeId].totalPoints, DEFAULT_ROLE_POINTS[ROLES.POLICE]);
+  const hunter = rs.roundScores[crownSeat];
+  assert.deepEqual(
+    hunter.discoveries.map((e) => e.amount).sort((a, b) => a - b),
+    [320, 400, 800, 1000],
+    'the Charana rung pays its authored value into the same seat as the royal rungs'
+  );
+  assert.equal(hunter.totalPoints, 320 + 800 + 1000 + DEFAULT_ROLE_POINTS[ROLES.POLICE]);
+  const charanaPay = rs.scoreLedger.find((e) => e.roleId === custom[0].id);
+  assert.equal(charanaPay.amount, 320);
+  assert.equal(charanaPay.roleName, 'Charana');
+  assert.equal(roleMetaFor(charanaPay.roleId, custom).name, 'Charana');
+  // The seat that was found as the Charana now carries the rung above it, and never hunted.
+  assert.equal(rs.rolesByPlayerId[holder.id], ROLES.RANI);
+  assert.equal(rs.roundScores[holder.id].roleName, 'Rani');
+  assert.equal(rs.roundScores[holder.id].totalPoints, 0);
+  assert.equal(rs.policeId, crownSeat, 'the crown chased the whole ladder down');
   assert.equal(rs.roundScores[rs.kallanId].totalPoints, 0);
   // The sealed citizen never scores: it was only ever a decoy.
   const praja = players.find((p) => rs.rolesByPlayerId[p.id] === ROLES.PRAJA);
@@ -195,17 +202,15 @@ test('a room without custom roles scores from the configured rank table only', (
   acknowledgeRaja(rs, rs.rajaId, 'Raja', settings, players);
   assert.deepEqual(rs.customRoles, []);
 
-  let chooser = rs.rajaId;
+  const crownSeat = rs.rajaId;
   while (rs.discovery.targetRole !== ROLES.KALLAN) {
     rs.discovery.lockedUntil = 0;
     const target = rs.cards.find((c) => c.role === rs.discovery.targetRole).holderId;
-    submitDiscoveryPick(rs, players, chooser, target, settings);
-    chooser = target;
+    submitDiscoveryPick(rs, players, rs.discovery.chooserId, target, settings);
   }
   rs.discovery.lockedUntil = 0;
-  submitDiscoveryPick(rs, players, chooser, rs.kallanId, settings);
-  assert.equal(rs.roundScores[rs.rajaId].totalPoints, 1000);
-  assert.equal(rs.roundScores[rs.policeId].totalPoints, 111, 'the edited table is honoured');
+  submitDiscoveryPick(rs, players, crownSeat, rs.kallanId, settings);
+  assert.equal(rs.roundScores[crownSeat].totalPoints, 1000 + 800 + 111);
   assert.equal(rs.roundScores[rs.kallanId].totalPoints, 0);
   assert.equal(
     rs.scoreLedger.reduce((sum, e) => sum + e.amount, 0),

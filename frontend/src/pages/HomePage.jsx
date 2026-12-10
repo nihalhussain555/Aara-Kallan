@@ -26,19 +26,19 @@ const STEPS = [
     step: '02',
     icon: Search,
     title: 'Climb the Ladder',
-    desc: "Raja finds the Rani, the Rani finds the rank below, and each finder banks their own rank's points and takes the next search.",
+    desc: "The Raja hunts the Rani. Every correct search banks the value of the rank you were holding and hands you the next rung down — one hunter can clear the ladder.",
   },
   {
     step: '03',
     icon: ShieldCheck,
-    title: 'Miss? The Court Really Shuffles',
-    desc: 'A wrong search scores nothing and swaps two sealed chits for real on the server, so the next deduction is genuinely harder.',
+    title: 'Miss? Chits And Turns Trade',
+    desc: 'A wrong search scores nothing: your chit swaps with the seat you named, and that player takes the turn hunting the very same rank.',
   },
   {
     step: '04',
     icon: Coins,
     title: 'Police vs Kallan & Score',
-    desc: 'The final rung names the thief. Call it right and the Police is paid; miss and the Kallan keeps the escape prize. Then every chit flips open.',
+    desc: 'The final rung names the thief once. Call it right and the Police is paid; miss and the Kallan walks. Either way the thief scores nothing, then every chit flips open.',
   },
 ];
 

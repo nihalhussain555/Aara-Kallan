@@ -810,7 +810,7 @@
   gap: 0.4rem;
 }
 
-/* Segmented options (round counts, swap counts, timer presets). One class for the
+/* Segmented options (round counts, timer presets). One class for the
    whole family of "pick a number" button rows, selected state carried by the
    aria-pressed the markup already sets. */
 .btn-choice {

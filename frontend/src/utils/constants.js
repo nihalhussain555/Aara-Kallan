@@ -45,10 +45,6 @@ export const PHASE_TIMER_LIMITS = {
 /** Host-facing presets for the two timers that gate a player's decision. */
 export const TIMER_CHOICES = [10, 15, 20, 30, 45, 60];
 
-/** How many chits change hands after a wrong pick. */
-export const CARD_SWAP_LIMITS = { min: 1, max: 3, default: 1 };
-export const CARD_SWAP_CHOICES = [1, 2, 3];
-
 /** A court is dealt between these many seats; AI tops up a friends room to the minimum. */
 export const MIN_PLAYERS = 4;
 /** Real players a friends room needs before the host may start. Mirrors the server's gate. */
@@ -68,7 +64,7 @@ export const ROLE_POINTS_MAX = 5000;
 
 /**
  * Points are what a rung pays its finder: the Raja who uncovers the Rani banks RAJA's value.
- * KALLAN is the one exception — it is the thief's prize for surviving the Police's search.
+ * KALLAN is the one exception — the thief never scores, caught or not, so no table prices it.
  */
 export const ROLE_POINTS_PRESETS = {
   classic: {
@@ -80,14 +76,14 @@ export const ROLE_POINTS_PRESETS = {
   highStakes: {
     key: 'highStakes',
     label: 'High Stakes',
-    description: 'Every rung pays more, and a hidden Kallan is worth 300',
-    points: { RAJA: 1200, RANI: 900, MANTRI: 700, POLICE: 500, KALLAN: 300, PRAJA: 0 },
+    description: 'Every rung pays more — the thief still never scores',
+    points: { RAJA: 1200, RANI: 900, MANTRI: 700, POLICE: 500, KALLAN: 0, PRAJA: 0 },
   },
   friendly: {
     key: 'friendly',
     label: 'Friendly Court',
-    description: 'The thief and the citizens earn a living too',
-    points: { RAJA: 1000, RANI: 700, MANTRI: 500, POLICE: 300, KALLAN: 400, PRAJA: 100 },
+    description: 'A gentler ladder, and the citizens earn a living too',
+    points: { RAJA: 1000, RANI: 700, MANTRI: 500, POLICE: 300, KALLAN: 0, PRAJA: 100 },
   },
 };
 
@@ -141,7 +137,7 @@ export const ROLE_UI = {
     rewardKind: 'find',
     foundRole: ROLES.MANTRI,
     description:
-      'Found by the Raja, then takes the search herself and hunts the next rank down the ladder.',
+      'Found by the hunter above. The chit travels: whoever uncovers the Rani keeps the turn and drops down the ladder.',
   },
   MANTRI: {
     id: ROLES.MANTRI,
@@ -153,7 +149,7 @@ export const ROLE_UI = {
     rewardKind: 'find',
     foundRole: ROLES.POLICE,
     description:
-      'A middle rung when the court is large enough to seat one: found from above, then searches below.',
+      'A middle rung when the court is large enough to seat one: a wrong search moves the hunter chit onto the seat that was named, and that player takes the turn.',
   },
   POLICE: {
     id: ROLES.POLICE,
@@ -174,9 +170,9 @@ export const ROLE_UI = {
     badge: 'bg-charcoal-600/12 text-charcoal-700 border-charcoal-500/40',
     accent: '#292a27',
     defaultPoints: DEFAULT_ROLE_POINTS.KALLAN,
-    rewardKind: 'escape',
+    rewardKind: 'thief',
     description:
-      'Sits at the bottom of the ladder, sealed among the chits. Every wrong search shuffles the court around the thief.',
+      'Sits at the bottom of the ladder, sealed among the chits. The Police names one seat and the round ends there — caught or escaped, the thief scores nothing.',
   },
   PRAJA: {
     id: ROLES.PRAJA,
@@ -269,10 +265,8 @@ export function roleUiFor(roleId, customRoles = [], rolePoints = null) {
   const ui = ROLE_UI[roleId];
   if (!ui) return { ...ROLE_UI.PRAJA, pointsLabel: 'No reward' };
   const label =
-    ui.rewardKind === 'escape'
-      ? points > 0
-        ? `${points} pts for evading the Police`
-        : 'Nothing — survival is the prize'
+    ui.rewardKind === 'thief'
+      ? 'Nothing — caught or not, the Kallan never scores'
       : ui.rewardKind === 'none'
       ? 'Off the ladder'
       : `${points} pts for finding ${ui.foundRole ? ROLE_UI[ui.foundRole]?.name || 'the next rank' : 'the next rank'}`;
