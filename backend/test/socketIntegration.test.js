@@ -162,6 +162,32 @@ function autoScratch(socket) {
   });
 }
 
+/**
+ * Plays the one real seat of a solo AI court whenever the chits put it on the clock. The crown is
+ * dealt, not chosen, so a hands-off client can be sitting on the Raja's chit: the court cannot
+ * open until it summons itself, and its rung simply expires if it never names a seat.
+ */
+function autoPlaySolo(socket) {
+  let picking = false;
+  socket.on('room_state', (room) => {
+    const rs = room?.roundState;
+    const me = room?.viewerId;
+    if (!rs || !me) return;
+    if (rs.phase === GAME_PHASES.RAJA_REVEAL && rs.rajaId === me && !rs.rajaAcknowledged) {
+      socket.emit('raja_ack', {}, () => {});
+      return;
+    }
+    const d = rs.discovery;
+    if (!d || d.complete || d.chooserId !== me || !d.canChoose || picking) return;
+    const targetId = (d.candidateIds || [])[0];
+    if (!targetId) return;
+    picking = true;
+    socket.emit('discovery_pick', { targetId }, () => {
+      picking = false;
+    });
+  });
+}
+
 async function startApp() {
   const app = createAppServer();
   await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
@@ -1547,10 +1573,11 @@ test('custom roles ride the ladder over sockets and price themselves', async () 
   }
 });
 
-test('a full AI room deals, hunts and settles itself without a human touching it', async () => {
+test('a full AI court plays itself, answering only the rung the deal hands its own seat', async () => {
   const app = await startApp();
   const client = ioc(app.url, { transports: ['websocket'], forceNew: true });
   autoScratch(client);
+  autoPlaySolo(client);
   const watcher = watchRoomStates(client);
   const log = watchEvents(client);
 
@@ -1580,7 +1607,7 @@ test('a full AI room deals, hunts and settles itself without a human touching it
       ROLES.KALLAN,
     ]);
 
-    // The whole match plays out on server timers: nobody scratches, chooses or advances.
+    // The match runs on server timers: no test step scratches, chooses or advances a phase.
     const over = await watcher.waitForState(
       (r) => r.status === 'GAME_OVER' && r.standings?.length === 6,
       150000,

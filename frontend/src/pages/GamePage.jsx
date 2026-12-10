@@ -216,7 +216,6 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       prevPhaseRef.current = rs.phase;
       setSelectedTargetId(null);
       setConfirmPick(false);
-      setPickFx(null);
 
       if (rs.phase === GAME_PHASES.RAJA_REVEAL) {
         soundFx.rajaHorn();
@@ -281,6 +280,9 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       });
       if (data?.correct) soundFx.identifyCorrect();
       else soundFx.identifyWrong();
+      // This timer, not the phase effect, owns the banner's lifetime: the pick that finds the
+      // Police enters POLICE_IDENTIFY and the final call enters REVEAL_ROLES in the same tick as
+      // selection_result, so clearing on phase change would cut the celebration short.
       clearTimeout(pickFxTimerRef.current);
       pickFxTimerRef.current = setTimeout(() => setPickFx(null), RESULT_FX_MS);
     };
