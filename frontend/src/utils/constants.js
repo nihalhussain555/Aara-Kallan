@@ -30,14 +30,19 @@ export const TIMED_ACTION_PHASES = [
   GAME_PHASES.POLICE_IDENTIFY,
 ];
 
-/** Seconds of the phase countdown at which the UI switches to its urgent style. */
+/** Seconds of the phase countdown at which the UI switches to its warning style. */
 export const TIMER_WARNING_SECONDS = 10;
+/** Seconds of the phase countdown at which the UI switches to its critical alarm style. */
+export const TIMER_CRITICAL_SECONDS = 5;
+
+/** Mirrors backend/src/game/constants.js — the freeze after a pick before the next clock starts. */
+export const TURN_TRANSITION_MS = 5000;
 
 export const PHASE_TIMER_LIMITS = {
   roleAssignmentSeconds: { min: 8, max: 30, default: 15, label: 'Chit Scratch' },
   rajaRevealSeconds: { min: 4, max: 30, default: 10, label: 'Raja Summon' },
-  discoverySeconds: { min: 8, max: 60, default: 20, label: 'Each Search' },
-  policeIdentifySeconds: { min: 8, max: 90, default: 25, label: 'Police Hunt' },
+  discoverySeconds: { min: 8, max: 120, default: 45, label: 'Each Search' },
+  policeIdentifySeconds: { min: 8, max: 180, default: 60, label: 'Police Hunt' },
   revealSeconds: { min: 3, max: 20, default: 5, label: 'Card Reveal' },
   roundResultsSeconds: { min: 3, max: 60, default: 5, label: 'Round Results' },
 };

@@ -28,8 +28,9 @@ import {
   DEFAULT_SETTINGS,
   GAME_PHASES,
   PHASE_TIMER_LIMITS,
-  PICK_LOCK_MS,
+  TURN_TRANSITION_MS,
   ROLES,
+  TIMER_CRITICAL_SECONDS,
   TIMER_WARNING_SECONDS,
 } from '../src/game/constants.js';
 
@@ -402,9 +403,17 @@ test('TEST 2: a wrong pick exchanges exactly those two chits and hands the turn 
   assert.equal(getDiscoveryCandidateIds(rs, players).includes(raniSeat), true);
   assert.ok(rs.discovery.lockedUntil > Date.now() - 1000);
   assert.equal(
-    rs.discovery.lockedUntil - Date.now() <= PICK_LOCK_MS + 50,
+    rs.discovery.lockedUntil - Date.now() <= TURN_TRANSITION_MS + 50,
     true,
     'the pick lock is bounded'
+  );
+  // The next chooser's decision clock starts only after the transition freeze, so the
+  // pause between turns never eats into their thinking time.
+  assert.equal(rs.phaseStartedAt, rs.discovery.lockedUntil);
+  assert.equal(
+    rs.phaseDeadline - rs.phaseStartedAt,
+    PHASE_TIMER_LIMITS.discoverySeconds.default * 1000,
+    'the re-armed rung keeps its full configured duration'
   );
 });
 
@@ -899,6 +908,12 @@ test('sanitizeSettings clamps phase timers and prices the Kallan at nothing', ()
     'RANI',
   ]);
   assert.equal(TIMER_WARNING_SECONDS, 10);
+  assert.equal(TIMER_CRITICAL_SECONDS, 5);
+  // Shipped defaults: 45s per discovery pick, 60s for the Police's final call.
+  assert.equal(PHASE_TIMER_LIMITS.discoverySeconds.default, 45);
+  assert.equal(PHASE_TIMER_LIMITS.policeIdentifySeconds.default, 60);
+  assert.equal(DEFAULT_SETTINGS.phaseTimers.discoverySeconds, 45);
+  assert.equal(DEFAULT_SETTINGS.phaseTimers.policeIdentifySeconds, 60);
 });
 
 test('validateRoundCount supports 1 to 50 custom rounds', () => {

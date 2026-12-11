@@ -2,6 +2,7 @@ import {
   GAME_PHASES,
   MIN_PLAYERS,
   ROLES,
+  AI_THINKING_MS,
 } from '../game/constants.js';
 import {
   acknowledgeRaja,
@@ -23,6 +24,7 @@ import {
 } from '../game/gameEngine.js';
 import {
   chooseDiscoveryTarget,
+  getAiThinkingDelayMs,
   getBotDelayMs,
   getBotQuip,
   getChooserQuipKey,
@@ -33,8 +35,6 @@ import { attachVoiceHandlers } from './voiceHandlers.js';
 const ROLE_REVEAL_GRACE_MS = 12000;
 /** Beat given to the last player's reveal animation before the Raja is summoned. */
 const ROLE_ASSIGNMENT_CLOSING_MS = 1400;
-/** Slowest an AI chooser may take on a rung; the engine clamps it to the rung's deadline. */
-const PICK_BOT_DELAY_MAX_MS = 3000;
 
 export function registerSocketHandlers(io, roomManager) {
   /**
@@ -523,6 +523,10 @@ export function registerSocketHandlers(io, roomManager) {
     const chooser = room.players.find((p) => p.id === d.chooserId);
     if (!chooser?.isBot) return;
 
+    // A bot's think starts when the rung's own clock starts: during the between-turn
+    // transition the engine refuses every pick, the bot's included. `scheduleAiAction`
+    // then clamps the total inside the rung's server-owned deadline.
+    const transitionLead = Math.max(0, (rs.phaseStartedAt ?? Date.now()) - Date.now()) + 250;
     scheduleAiAction(
       room,
       () => {
@@ -536,7 +540,7 @@ export function registerSocketHandlers(io, roomManager) {
         if (!targetId) return;
         applyDiscoveryPick(room, chooser, targetId);
       },
-      getBotDelayMs(room.difficulty, 1600, PICK_BOT_DELAY_MAX_MS)
+      transitionLead + getAiThinkingDelayMs()
     );
   }
 

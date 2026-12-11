@@ -37,6 +37,7 @@ import {
   roleUiFor,
   SCRATCH_REVEAL_AT,
   TIMER_WARNING_SECONDS,
+  TIMER_CRITICAL_SECONDS,
 } from '../utils/constants';
 import {
   ALERT_WINDOW_SECONDS,
@@ -44,11 +45,14 @@ import {
   getAlertSeconds,
 } from '../utils/alertSettings';
 import { clearSession, emitAsync, getSocket } from '../utils/socket';
-import { formatClock, remainingSeconds, serverNow } from '../utils/serverClock';
+import {
+  effectiveRemainingSeconds,
+  formatClock,
+  serverNow,
+} from '../utils/serverClock';
 import { soundFx } from '../utils/sound';
+import InstructionPanel from '../components/InstructionPanel';
 
-/** How long the engine freezes a rung after a pick, so one search animates at a time. */
-const PICK_LOCK_MS = 1400;
 const SWAP_FX_MS = 1500;
 const RESULT_FX_MS = 2200;
 
@@ -100,6 +104,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
   const me = players.find((p) => p.id === room?.viewerId);
   const isHost = room?.hostId === room?.viewerId;
   const warningSeconds = room?.timerWarningSeconds ?? TIMER_WARNING_SECONDS;
+  const criticalSeconds = room?.timerCriticalSeconds ?? TIMER_CRITICAL_SECONDS;
 
   const d = rs?.discovery || null;
   const ladder = d?.sequence || [];
@@ -118,17 +123,20 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
   const caughtThisRound = Boolean(rs?.resolution?.caught);
 
   // Countdown driven by the server's absolute phase deadline, corrected for the
-  // local clock offset learned from every room_state / time_sync push.
+  // local clock offset learned from every room_state / time_sync push. A phase may be
+  // scheduled to start after the between-turn transition; the displayed clock then holds
+  // at the phase's full duration until the server-owned decision clock actually arms.
   useEffect(() => {
     if (!rs?.phaseDeadline) {
       setSecondsLeft(0);
       return undefined;
     }
-    const update = () => setSecondsLeft(remainingSeconds(rs.phaseDeadline));
+    const update = () =>
+      setSecondsLeft(effectiveRemainingSeconds(rs.phaseDeadline, rs.phaseStartedAt));
     update();
     const id = setInterval(update, 200);
     return () => clearInterval(id);
-  }, [rs?.phaseDeadline, rs?.phase, rs?.roundNumber]);
+  }, [rs?.phaseDeadline, rs?.phaseStartedAt, rs?.phase, rs?.roundNumber]);
 
   // The per-pick freeze is its own shorter deadline. It is read as an absolute timestamp
   // rather than the projection's `unlocked` flag, which is stamped when the server built the
@@ -156,7 +164,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     const previous = phaseRef.current;
     phaseRef.current = { key, deadline: rs.phaseDeadline };
 
-    const remaining = remainingSeconds(rs.phaseDeadline);
+    const remaining = effectiveRemainingSeconds(rs.phaseDeadline, rs.phaseStartedAt);
     const expiryNotice = "Time's Up! Moving to the next phase.";
     if (remaining <= 0) {
       if (expiredNotifiedRef.current !== key) {
@@ -192,13 +200,13 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     // Showing both on the same tick would let the interval notice hide "Time's Up!".
     if (announcedExpiry) return;
 
-    const urgent = remaining <= 5;
+    const urgent = remaining <= criticalSeconds;
     soundFx.alertTick(urgent);
     showToast(
       remaining === 1 ? '1 second remaining!' : `${remaining} seconds remaining!`,
       urgent ? 'error' : 'warning'
     );
-  }, [secondsLeft, rs?.phaseDeadline, rs?.phase, rs?.roundNumber, rs?.phaseStartedAt, showToast]);
+  }, [secondsLeft, rs?.phaseDeadline, rs?.phaseStartedAt, rs?.phase, rs?.roundNumber, showToast, criticalSeconds]);
 
   // Phase/round cues: reset the local selection and play the beat for the new moment.
   useEffect(() => {
@@ -418,7 +426,9 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     const isChooser = p.id === d?.chooserId;
     const found = revealedIds.includes(p.id);
     const searched = triedIds.includes(p.id);
-    const eligible = iAmChooser && !gridFrozen && candidateIds.includes(p.id);
+    // `expired` is the server's own verdict on the deadline: the grid dies the instant the
+    // rung's clock runs out, even before the watchdog's next broadcast lands.
+    const eligible = iAmChooser && !gridFrozen && !rs?.expired && candidateIds.includes(p.id);
     return { isChooser, found, searched, eligible };
   }
 
@@ -441,6 +451,10 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
   }
 
   function handleOpenSearch() {
+    if (rs?.expired) {
+      showToast("Time's up! This search turn has closed.", 'error');
+      return;
+    }
     if (!selectedTargetId) {
       showToast('Select the sealed chit you want to search first.', 'info');
       return;
@@ -497,21 +511,31 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
   const fxPicked = players.find((p) => p.id === pickFx?.targetId);
 
   // One countdown reads on two surfaces: the paper status bar and the cloth bar
-  // pinned under the header on a phone. Gold while there is time, brass when it is
-  // tight, and the burgundy alarm only in the last five seconds.
+  // pinned under the header on a phone. Gold while there is time, brass at the
+  // 10-second warning, and the burgundy alarm inside the last 5 seconds.
   const timerTone =
-    secondsLeft <= 5
+    secondsLeft <= criticalSeconds
       ? 'bg-burgundy-600/14 border-burgundy-600/60 text-burgundy-800 animate-timer-alarm'
       : secondsLeft <= warningSeconds
       ? 'bg-gold-500/20 border-gold-600/60 text-gold-800'
       : 'bg-parchment-2 border-gold-600/35 text-gold-800';
 
   const timerToneFelt =
-    secondsLeft <= 5
+    secondsLeft <= criticalSeconds
       ? 'bg-burgundy-600/45 border-burgundy-200/60 text-burgundy-100 animate-timer-alarm'
       : secondsLeft <= warningSeconds
       ? 'bg-gold-500/28 border-gold-400/65 text-gold-100'
       : 'bg-forest-950/70 border-gold-600/35 text-gold-200';
+
+  // A small always-visible label, independent of the player's toast/sound settings.
+  const timerLabel =
+    secondsLeft <= 0
+      ? "Time's up!"
+      : secondsLeft <= criticalSeconds
+        ? 'Hurry!'
+        : secondsLeft <= warningSeconds
+          ? 'Running low'
+          : null;
 
   // When the cloth ticker is up it already carries the round and the countdown, so
   // the paper status bar drops its own copies rather than saying it twice.
@@ -536,6 +560,11 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
             >
               <Clock className="w-4 h-4" />
               <span>{formatClock(secondsLeft)}</span>
+              {timerLabel && (
+                <span className="font-sans text-[9px] font-extrabold uppercase tracking-wide opacity-90 whitespace-nowrap">
+                  {timerLabel}
+                </span>
+              )}
             </span>
             {voice.joined && (
               <div className="flex items-center gap-1.5 shrink-0">
@@ -608,6 +637,11 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
             >
               <Clock className="w-4 h-4 shrink-0" />
               <span>{formatClock(secondsLeft)}</span>
+              {timerLabel && (
+                <span className="font-sans text-[10px] font-extrabold uppercase tracking-wide opacity-90 whitespace-nowrap">
+                  {timerLabel}
+                </span>
+              )}
             </div>
           )}
 
@@ -621,6 +655,14 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
           </button>
         </div>
       </div>
+
+      {/* Contextual coach: what to do right now, why the board changed, what the clock does. */}
+      <InstructionPanel
+        room={room}
+        secondsLeft={secondsLeft}
+        warningSeconds={warningSeconds}
+        criticalSeconds={criticalSeconds}
+      />
 
       {/* The ladder itself: which rung was found, which is being hunted, which is still sealed. */}
       {ladder.length > 0 && (
@@ -997,18 +1039,22 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                 <div className="space-y-2.5">
                   <button
                     type="button"
-                    disabled={!selectedTargetId || submitting || gridFrozen}
+                    disabled={!selectedTargetId || submitting || gridFrozen || rs?.expired}
                     onClick={handleOpenSearch}
                     className="btn-action btn-gold disabled:opacity-45 cursor-pointer"
                   >
-                    {rs.phase === GAME_PHASES.POLICE_IDENTIFY ? (
+                    {submitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : rs.phase === GAME_PHASES.POLICE_IDENTIFY ? (
                       <Siren className="w-4 h-4" />
                     ) : (
                       <Search className="w-4 h-4" />
                     )}
-                    {selectedTargetId
-                      ? `Search ${pickedTarget?.name || 'this chit'} for the ${targetMeta?.name || 'rank'}`
-                      : 'Select a Sealed Chit Above'}
+                    {submitting
+                      ? 'Sending your call...'
+                      : selectedTargetId
+                        ? `Search ${pickedTarget?.name || 'this chit'} for the ${targetMeta?.name || 'rank'}`
+                        : 'Select a Sealed Chit Above'}
                   </button>
                   <p className="text-[11px] text-ink-muted text-center">
                     {candidateIds.length} chit{candidateIds.length === 1 ? '' : 's'} left to search ·

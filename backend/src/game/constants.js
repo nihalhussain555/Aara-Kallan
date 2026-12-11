@@ -70,8 +70,10 @@ export const TIMED_ACTION_PHASES = [
   GAME_PHASES.POLICE_IDENTIFY,
 ];
 
-/** Remaining seconds at which every client flags the countdown as urgent. */
+/** Remaining seconds at which every client flags the countdown as a warning. */
 export const TIMER_WARNING_SECONDS = 10;
+/** Remaining seconds at which the countdown switches to its critical alarm style. */
+export const TIMER_CRITICAL_SECONDS = 5;
 
 /**
  * The discovery ladder, highest rank first. The host's custom roles slot in below the
@@ -154,26 +156,31 @@ export const ROUND_RESULTS_AUTO_NEXT_MS = 5000;
 /**
  * Server-side phase durations. `discoverySeconds` is the clock a single chooser gets to
  * find the rank below them; every hand-off of the search — to the player who stole the
- * chooser's card, or down to the next rung — re-arms it, so a longer ladder simply means
- * more timed turns rather than a longer one.
+ * chooser's card, or down to the next rung — re-arms it after TURN_TRANSITION_MS, so a
+ * longer ladder simply means more timed turns rather than a longer one.
  */
 export const PHASE_TIMER_LIMITS = {
   // The deal window is how long players get to scratch their chit, so it stays wide
   // and generous; the phase still ends early the moment everyone has revealed.
   roleAssignmentSeconds: { min: 8, max: 30, default: 15 },
   rajaRevealSeconds: { min: 4, max: 30, default: 10 },
-  discoverySeconds: { min: 8, max: 60, default: 20 },
-  policeIdentifySeconds: { min: 8, max: 90, default: 25 },
+  discoverySeconds: { min: 8, max: 120, default: 45 },
+  policeIdentifySeconds: { min: 8, max: 180, default: 60 },
   revealSeconds: { min: 3, max: 20, default: 5 },
   roundResultsSeconds: { min: 3, max: 60, default: 5 },
 };
 
 /**
- * After any accepted pick the rung is locked for this long, so the court can render the
- * exchange and the turn passing before the next one lands. A second pick inside the window
- * is refused by the engine, which is what makes an exchange atomic across all clients.
+ * After any accepted pick the rung is frozen for this long, so the court can render the
+ * exchange and the turn passing before the next one lands. The next chooser's decision
+ * clock only starts once this transition ends, so nobody loses thinking time to the
+ * animation. A second pick inside the window is refused by the engine, which is what
+ * makes an exchange atomic across all clients.
  */
-export const PICK_LOCK_MS = 1400;
+export const TURN_TRANSITION_MS = 5000;
+
+/** How long an AI chooser takes to act on a rung: a random 3–6 second think. */
+export const AI_THINKING_MS = { min: 3000, max: 6000 };
 
 export const DEFAULT_SETTINGS = {
   totalRounds: 5,

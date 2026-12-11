@@ -337,7 +337,7 @@ function boardsAfter(court, picks, phaseDeadline = null, timeoutMs = 10000) {
   );
 }
 
-/** The engine freezes a rung for PICK_LOCK_MS after any accepted pick so one search animates. */
+/** The engine freezes a rung for TURN_TRANSITION_MS after any accepted pick so one search animates. */
 async function outlastLock(court, idx = 0, ack = null, lead = 200) {
   const lockedUntil = ack?.lockedUntil ?? court.rungState(idx)?.lockedUntil;
   if (lockedUntil && lockedUntil > Date.now()) {
@@ -1590,7 +1590,10 @@ test('a full AI court plays itself, answering only the rung the deal hands its o
       aiConfig: { playerCount: 6, difficulty: 'medium' },
       settings: {
         totalRounds: 2,
-        phaseTimers: { ...STEADY_PHASE_TIMERS, discoverySeconds: 14, policeIdentifySeconds: 14 },
+        // Steady clocks: bots answer on their own 5s transition + 3-6s think schedule, so a
+        // roomier decision window costs the match no extra time — it only stops a loaded
+        // test runner's event-loop lag from expiring a rung before the bot timer lands.
+        phaseTimers: STEADY_PHASE_TIMERS,
       },
     });
     assert.equal(created.ok, true);
@@ -1608,9 +1611,10 @@ test('a full AI court plays itself, answering only the rung the deal hands its o
     ]);
 
     // The match runs on server timers: no test step scratches, chooses or advances a phase.
+    // Two rounds of a six-seat ladder take ~130s idle; the margin covers a loaded runner.
     const over = await watcher.waitForState(
       (r) => r.status === 'GAME_OVER' && r.standings?.length === 6,
-      150000,
+      240000,
       'the AI match finished on its own'
     );
     assert.equal(log.count('round_started'), 1, 'round 2 auto-started');

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { AI_BOT_PROFILES, AVATARS, ROLES } from './constants.js';
+import { AI_BOT_PROFILES, AI_THINKING_MS, AVATARS, ROLES } from './constants.js';
 import { getDiscoveryCandidateIds } from './gameEngine.js';
 
 function pickRandom(items) {
@@ -118,4 +118,15 @@ export function getBotDelayMs(difficulty = 'medium', minBase = 800, maxBase = 18
   const multiplier = difficulty === 'hard' ? 0.85 : difficulty === 'easy' ? 1.1 : 1.0;
   const span = Math.max(100, maxBase - minBase);
   return Math.round((minBase + crypto.randomInt(0, span)) * multiplier);
+}
+
+/**
+ * How long an AI chooser spends thinking on its rung: a flat 3–6 second window, identical
+ * on every difficulty so the "AI is thinking" beat never leaks how well it will pick.
+ * The scheduler adds the between-turn transition on top and the engine clamps the whole
+ * thing to the rung's server-owned deadline.
+ */
+export function getAiThinkingDelayMs() {
+  const span = Math.max(100, AI_THINKING_MS.max - AI_THINKING_MS.min);
+  return AI_THINKING_MS.min + crypto.randomInt(0, span);
 }

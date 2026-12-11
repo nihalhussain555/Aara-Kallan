@@ -9,9 +9,10 @@ import {
   CORE_ROLE_IDS,
   ROLE_POINTS_MIN,
   ROLE_POINTS_MAX,
-  PICK_LOCK_MS,
+  TURN_TRANSITION_MS,
   ALWAYS_DEALT_ROLES,
   TIMER_WARNING_SECONDS,
+  TIMER_CRITICAL_SECONDS,
   MIN_PLAYERS,
   MAX_PLAYERS,
   MIN_ROUNDS,
@@ -562,8 +563,21 @@ export function acknowledgeRaja(roundState, actorId, rajaName, settings, players
  * Opens ladder step `stepIndex` with `chooserId` on the clock. The rung that seeks the
  * Kallan always runs in POLICE_IDENTIFY — by construction the Police sits directly above
  * the Kallan — and every rung above it runs in DISCOVERY.
+ *
+ * `transitionMs` delays the start of the chooser's decision clock so the court can watch
+ * the previous pick's exchange first. The server deadline still owns the turn absolutely:
+ * `phaseDeadline` is the only expiry, and it is set from `phaseStartedAt + the configured
+ * timer`, so a reconnecting client recovers both the pause and the remaining time.
  */
-export function enterDiscoveryStep(roundState, players, settings, stepIndex, chooserId, now = Date.now()) {
+export function enterDiscoveryStep(
+  roundState,
+  players,
+  settings,
+  stepIndex,
+  chooserId,
+  now = Date.now(),
+  transitionMs = 0
+) {
   const d = roundState.discovery;
   d.stepIndex = stepIndex;
   d.chooserId = chooserId;
@@ -573,7 +587,7 @@ export function enterDiscoveryStep(roundState, players, settings, stepIndex, cho
   d.attempts = 0;
 
   const isFinal = d.targetRole === ROLES.KALLAN;
-  setPhase(roundState, isFinal ? GAME_PHASES.POLICE_IDENTIFY : GAME_PHASES.DISCOVERY, settings, now);
+  setPhase(roundState, isFinal ? GAME_PHASES.POLICE_IDENTIFY : GAME_PHASES.DISCOVERY, settings, now + transitionMs);
   if (isFinal) publishPatrolClue(roundState, players, now);
   return roundState.phaseDeadline - now;
 }
@@ -726,8 +740,9 @@ export function submitDiscoveryPick(roundState, players, actorId, targetId, sett
 
   d.attempts += 1;
   // Locked before anything else can be derived: one pick animates at a time, and a second
-  // request inside the window is refused instead of queueing a second exchange.
-  d.lockedUntil = now + PICK_LOCK_MS;
+  // request inside the window is refused instead of queueing a second exchange. The lock
+  // ends exactly when the next chooser's decision clock starts (see setPhase below).
+  d.lockedUntil = now + TURN_TRANSITION_MS;
   const stepRecord = {
     stepIndex: d.stepIndex,
     role: targetRole,
@@ -794,8 +809,9 @@ export function submitDiscoveryPick(roundState, players, actorId, targetId, sett
     d.revealedIds = d.revealedIds.filter((id) => id !== actorId);
     d.revealedIds.push(targetId);
     d.chooserId = targetId;
-    // The rung does not move: the new chooser is hunting the very same rank, on a fresh clock.
-    setPhase(roundState, GAME_PHASES.DISCOVERY, settings, now);
+    // The rung does not move: the new chooser is hunting the very same rank. Their fresh
+    // clock starts once the exchange finishes animating, so the freeze costs them nothing.
+    setPhase(roundState, GAME_PHASES.DISCOVERY, settings, now + TURN_TRANSITION_MS);
     pushEvent(
       roundState,
       `${picked?.name} was not the ${roleName} — the two chits are exchanged, so ${picked?.name} ` +
@@ -835,8 +851,8 @@ export function submitDiscoveryPick(roundState, players, actorId, targetId, sett
     now
   );
   // The finder takes the discovered rank and keeps the turn; the found player carries the
-  // rank the finder just paid out.
-  enterDiscoveryStep(roundState, players, settings, d.stepIndex + 1, actorId, now);
+  // rank the finder just paid out. The next rung's clock starts after the transition freeze.
+  enterDiscoveryStep(roundState, players, settings, d.stepIndex + 1, actorId, now, TURN_TRANSITION_MS);
   const nextRole = roleMetaFor(d.targetRole, roundState.customRoles)?.name || d.targetRole;
   pushEvent(
     roundState,
@@ -1236,6 +1252,7 @@ export function projectRoomForPlayer(room, viewerPlayerId) {
     // count down against the identical authoritative deadline.
     serverTime: Date.now(),
     timerWarningSeconds: TIMER_WARNING_SECONDS,
+    timerCriticalSeconds: TIMER_CRITICAL_SECONDS,
     players,
     roundState: sanitizedRound,
     roundHistory: room.roundHistory,
