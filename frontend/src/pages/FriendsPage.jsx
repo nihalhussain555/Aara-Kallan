@@ -199,6 +199,7 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
         {/* Create Room */}
         <form
           onSubmit={handleCreateRoom}
+          data-tour="create-room"
           className="panel p-4 xs:p-5 sm:p-6 flex flex-col justify-between gap-5"
         >
           <div className="space-y-4">
@@ -277,6 +278,7 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
         {/* Join Room */}
         <form
           onSubmit={handleJoinRoom}
+          data-tour="join-room"
           className="panel p-4 xs:p-5 sm:p-6 flex flex-col justify-between gap-5"
         >
           <div className="space-y-4">

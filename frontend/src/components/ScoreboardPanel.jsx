@@ -2,11 +2,11 @@ import React from 'react';
 import { Trophy, Crown, History } from 'lucide-react';
 import AvatarBadge from './AvatarBadge';
 
-export default function ScoreboardPanel({ players = [], roundHistory = [], currentViewerId }) {
+export default function ScoreboardPanel({ players = [], roundHistory = [], currentViewerId, ...props }) {
   const sorted = [...players].sort((a, b) => (b.score || 0) - (a.score || 0));
 
   return (
-    <div className="panel-felt p-3.5 xs:p-4 space-y-4">
+    <div data-tour="standings" {...props} className="panel-felt p-3.5 xs:p-4 space-y-4">
       <div>
         <div className="flex items-center justify-between gap-2 mb-3">
           <h3 className="kicker-felt text-sm flex items-center gap-2 min-w-0">

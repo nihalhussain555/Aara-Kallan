@@ -25,6 +25,29 @@ import { soundFx } from './utils/sound';
 import { getAlertSeconds, setAlertSeconds } from './utils/alertSettings';
 import useInstallPrompt from './hooks/useInstallPrompt';
 import useNetworkStatus from './hooks/useNetworkStatus';
+import GuidedTour from './components/GuidedTour';
+import HelpCenter from './components/HelpCenter';
+
+const TUTORIAL_KEY = 'aara-tutorial-complete-v1';
+const UPDATE_KEY = 'aara-whats-new-ack';
+const UPDATES = [{ version: '2026.12.11', date: 'December 11, 2026', title: 'Interactive tours are here', steps: [
+  { title: 'Find help anytime', body: 'Open Help in the top bar to replay the game tutorial or read earlier updates.', target: '[data-tour="help"]', example: 'Your guide stays one tap away.' },
+  { title: 'Follow a guided tour', body: 'Tours point to real controls and explain one change at a time. Use Previous, Next, or Got It.', target: '[data-tour="play-friends"]', example: 'The progress bar shows how many steps remain.' },
+]}];
+const TUTORIAL = { label: 'First time guide', steps: [
+  { title: 'Start a game with friends', body: 'Choose Play with Friends to open room options. You can also play alone with AI.', target: '[data-tour="play-friends"]', route: '/', example: '👥 Friends · 🤖 AI' },
+  { title: 'Create a room', body: 'Enter your guest name, choose match settings, then tap Create Room. Share the 6-character code with friends.', target: '[data-tour="create-room"]', route: '/friends', example: 'You become the host.' },
+  { title: 'Join a room', body: 'Enter your name and your host’s 6-character code, then tap Join Room.', target: '[data-tour="join-room"]', route: '/friends', example: 'Example code: K7M9P2' },
+  { title: 'How a round works', body: 'The game secretly deals roles. The Raja begins searching down the rank ladder. Other players watch, bluff, and protect their secret.', target: '[data-tour="role-showcase"]', route: '/', example: 'Raja → Rani → Mantri → Police → Kallan' },
+  { title: 'Know your role', body: 'Raja leads the hunt; Rani, Mantri and other ranks can earn points; Police makes the final Kallan call; Kallan tries to escape; Praja is a decoy role.', target: '[data-tour="role-showcase"]', route: '/', example: 'Your private card tells you who you are.' },
+  { title: 'Choose another player', body: 'When it is your turn, tap an eligible player’s sealed seat, then press Search to confirm your guess.', target: '[data-tour="role-showcase"]', icon: '👆', example: 'Example: “Is this the Rani?”' },
+  { title: 'A wrong pick swaps chits', body: 'For a normal rank, a wrong guess earns no points. You and that player exchange role cards, and they search for the same rank.', target: '[data-tour="role-showcase"]', icon: '🔄', example: 'Wrong guess → swap cards → turn passes.' },
+  { title: 'A correct pick moves the hunt', body: 'A correct guess earns the hunter the points for that rank. The hunt continues to the next rank.', target: '[data-tour="role-showcase"]', icon: '✨', example: 'Correct guess → points → next rank.' },
+  { title: 'Police looks for Kallan', body: 'Police gets one final guess. Name the Kallan and Police scores. A wrong final call lets Kallan escape; there is no card swap.', target: '[data-tour="role-showcase"]', icon: '🚨', example: 'Police finds Kallan → Police is paid.' },
+  { title: 'Score and win', body: 'Rank points add up over the match. The player with the highest total when all rounds finish wins. The Kallan scores nothing.', target: '[data-tour="role-showcase"]', icon: '🏆', example: 'Check Royal Standings for the live totals.' },
+] };
+
+function readStorage(key, fallback = '') { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
 
 function AppShell() {
   const navigate = useNavigate();
@@ -36,9 +59,39 @@ function AppShell() {
   const [alertSeconds, setAlertSecondsState] = useState(getAlertSeconds());
   const [toast, setToast] = useState(null);
   const [reconnecting, setReconnecting] = useState(false);
+  const [tour, setTour] = useState(null);
+  const [tourIndex, setTourIndex] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [tutorialDone, setTutorialDone] = useState(() => readStorage(TUTORIAL_KEY) === 'yes');
+  const [updateAck, setUpdateAck] = useState(() => readStorage(UPDATE_KEY));
 
   const online = useNetworkStatus();
   const install = useInstallPrompt();
+
+  useEffect(() => {
+    if (location.pathname === '/' && !tutorialDone && !tour) { setTour(TUTORIAL); setTourIndex(0); }
+  }, [location.pathname, tutorialDone, tour]);
+  useEffect(() => {
+    if (!tour) return;
+    const wanted = tour.steps[tourIndex]?.route;
+    if (wanted && location.pathname !== wanted) navigate(wanted, { replace: true });
+  }, [tour, tourIndex, location.pathname, navigate]);
+  useEffect(() => {
+    if (tutorialDone && !tour && updateAck !== UPDATES[0].version && location.pathname === '/') {
+      setTour(UPDATES[0]); setTourIndex(0);
+    }
+  }, [tour, updateAck, location.pathname, tutorialDone]);
+
+  const finishTour = (completed = true) => {
+    if (tour === TUTORIAL) {
+      try { localStorage.setItem(TUTORIAL_KEY, 'yes'); } catch {} setTutorialDone(true);
+    } else if (tour?.version) {
+      if (completed) { try { localStorage.setItem(UPDATE_KEY, tour.version); } catch {} setUpdateAck(tour.version); }
+    }
+    setTour(null); setTourIndex(0);
+  };
+  const startTutorial = () => { setHelpOpen(false); setTour(TUTORIAL); setTourIndex(0); };
+  const openUpdate = (update) => { setHelpOpen(false); setTour(update); setTourIndex(0); };
 
   const showToast = useCallback((message, type = 'info') => {
     setToast({ id: Date.now(), message, type });
@@ -170,6 +223,7 @@ function AppShell() {
         online={online}
         canInstall={install.canInstall}
         onInstall={install.promptInstall}
+        onOpenHelp={() => setHelpOpen(true)}
       />
 
       <PwaUpdateNotice inActiveMatch={room?.status === 'IN_GAME'} />
@@ -258,6 +312,8 @@ function AppShell() {
       </footer>
 
       <HowToPlayModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+      <HelpCenter open={helpOpen} onClose={() => setHelpOpen(false)} onRestart={startTutorial} updates={UPDATES} onOpenUpdate={openUpdate} />
+      {tour && <GuidedTour tour={tour} index={tourIndex} onNext={() => setTourIndex((n) => Math.min(n + 1, tour.steps.length - 1))} onPrevious={() => setTourIndex((n) => Math.max(0, n - 1))} onSkip={() => finishTour(false)} onFinish={() => finishTour(true)} />}
       <ToastNotification toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );

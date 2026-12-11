@@ -80,6 +80,7 @@ export default function HomePage({ canInstall = false, onInstall }) {
             <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 pt-1 sm:pt-2">
               <Link
                 to="/friends"
+                data-tour="play-friends"
                 className="btn-action btn-gold w-full sm:w-auto min-h-[52px] px-6 sm:px-7 rounded-xl text-[15px] sm:text-base"
               >
                 <Users className="w-5 h-5 shrink-0" />
@@ -137,7 +138,7 @@ export default function HomePage({ canInstall = false, onInstall }) {
           {/* The showcase sits on a felt mat with a wood rim, the way a hand is laid out
               on a table — no glow behind it. */}
           <div className="lg:col-span-5 flex flex-col items-center">
-            <div className="w-full flex justify-center">
+            <div className="w-full flex justify-center" data-tour="role-showcase">
               <div className="rounded-2xl border border-gold-600/30 bg-forest-950/45 p-4 xs:p-5 shadow-[inset_0_1px_0_rgba(244,235,221,0.06)]">
                 <RoleCard
                   role={previewRole}

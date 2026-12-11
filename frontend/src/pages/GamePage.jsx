@@ -711,7 +711,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
               )}
             </div>
 
-            <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-3 md:grid-cols-4 gap-2.5 xs:gap-3 sm:gap-3.5">
+            <div data-tour="player-seats" className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-3 md:grid-cols-4 gap-2.5 xs:gap-3 sm:gap-3.5">
               {players.map((p) => {
                 const isMe = p.id === room.viewerId;
                 const isRaja = p.id === rs.rajaId;
@@ -940,7 +940,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
               )}
             </div>
 
-            <div className="md:col-span-7 space-y-4 min-w-0">
+            <div data-tour="search-action" className="md:col-span-7 space-y-4 min-w-0">
               <div className="space-y-1">
                 <span className="text-[11px] font-bold uppercase tracking-widest text-gold-700">
                   {dealPhase && !rs.myRoleRevealed ? 'Your Role' : 'Your Role & Action'}

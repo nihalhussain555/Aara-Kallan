@@ -34,6 +34,7 @@ export default function Navbar({
   online = true,
   canInstall = false,
   onInstall,
+  onOpenHelp,
 }) {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -132,6 +133,7 @@ export default function Navbar({
             <BookOpen className="w-4 h-4" />
             Rules
           </button>
+          <button type="button" data-tour="help" onClick={onOpenHelp} className="px-3 py-1.5 rounded-md text-sm font-semibold text-ivory-300/80 hover:text-gold-200 hover:bg-forest-700/50 flex items-center gap-1.5"><BookOpen className="w-4 h-4"/>Help</button>
         </nav>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -270,6 +272,7 @@ export default function Navbar({
                 </span>
                 How to Play
               </button>
+              <button type="button" data-tour="help" onClick={() => { setMenuOpen(false); onOpenHelp?.(); }} className="w-full flex items-center gap-3 px-3.5 py-3.5 rounded-lg text-base font-semibold text-ivory-200 hover:bg-forest-700/60 text-left"><span className="w-8 h-8 rounded-md bg-forest-800 border border-gold-600/25 grid place-items-center"><BookOpen className="w-4 h-4 text-gold-300"/></span>Help & updates</button>
 
               {canInstall && (
                 <button
