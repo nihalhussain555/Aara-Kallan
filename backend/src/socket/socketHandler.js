@@ -455,8 +455,12 @@ export function registerSocketHandlers(io, roomManager) {
           chooserId: actorPlayer.id,
           targetId,
           correct: res.correct,
-          foundRole: res.foundRole,
-          foundRoleMeta: roleMetaFor(res.foundRole, rs.customRoles),
+          // A miss must not name the role behind the selected seat. That role stays
+          // private until the round's explicit reveal_roles event.
+          foundRole: res.correct ? res.foundRole : null,
+          foundRoleMeta: res.correct ? roleMetaFor(res.foundRole, rs.customRoles) : null,
+          targetRole: res.step.targetRole,
+          targetRoleMeta: roleMetaFor(res.step.targetRole, rs.customRoles),
           award: res.award || null,
           endsRound: Boolean(res.endsRound),
           nextChooserId: res.nextChooserId || null,
@@ -819,6 +823,7 @@ export function registerSocketHandlers(io, roomManager) {
       const res = roomManager.saveCustomRole(room, player.id, {
         id: payload.id,
         name: payload.name,
+        description: payload.description,
         points: payload.points,
       });
       if (!res.ok) {

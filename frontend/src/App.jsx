@@ -56,6 +56,7 @@ function AppShell() {
   const [room, setRoom] = useState(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [muted, setMuted] = useState(soundFx.muted);
+  const [soundVolume, setSoundVolume] = useState(soundFx.volume);
   const [alertSeconds, setAlertSecondsState] = useState(getAlertSeconds());
   const [toast, setToast] = useState(null);
   const [reconnecting, setReconnecting] = useState(false);
@@ -67,6 +68,13 @@ function AppShell() {
 
   const online = useNetworkStatus();
   const install = useInstallPrompt();
+
+  useEffect(() => {
+    if (muted || soundVolume === 0) return undefined;
+    const unlock = () => soundFx.unlock();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    return () => window.removeEventListener('pointerdown', unlock);
+  }, [muted, soundVolume]);
 
   useEffect(() => {
     if (location.pathname === '/' && !tutorialDone && !tour) { setTour(TUTORIAL); setTourIndex(0); }
@@ -173,10 +181,15 @@ function AppShell() {
       }
     };
 
+    const handleGameStarted = (data) => {
+      showToast(`Game starting — Round ${data?.roundNumber || 1}. Your secret role card is being dealt.`, 'info');
+    };
+
     socket.on('connect', attemptReconnect);
     socket.on('room_state', handleRoomState);
     socket.on('time_sync', handleTimeSync);
     socket.on('role_assignment', handleRoleAssignment);
+    socket.on('game_started', handleGameStarted);
 
     if (socket.connected) {
       attemptReconnect();
@@ -187,6 +200,7 @@ function AppShell() {
       socket.off('room_state', handleRoomState);
       socket.off('time_sync', handleTimeSync);
       socket.off('role_assignment', handleRoleAssignment);
+      socket.off('game_started', handleGameStarted);
     };
   }, [showToast]);
 
@@ -205,6 +219,12 @@ function AppShell() {
   const handleToggleMute = () => {
     const next = soundFx.toggleMute();
     setMuted(next);
+    if (!next) soundFx.unlock();
+  };
+
+  const handleSoundVolumeChange = (value) => {
+    setSoundVolume(soundFx.setVolume(value));
+    if (value > 0 && !muted) soundFx.unlock();
   };
 
   const handleAlertSecondsChange = (value) => {
@@ -217,6 +237,8 @@ function AppShell() {
         onOpenRules={() => setRulesOpen(true)}
         muted={muted}
         onToggleMute={handleToggleMute}
+        soundVolume={soundVolume}
+        onSoundVolumeChange={handleSoundVolumeChange}
         alertSeconds={alertSeconds}
         onAlertSecondsChange={handleAlertSecondsChange}
         activeRoom={room}
@@ -311,7 +333,7 @@ function AppShell() {
         </div>
       </footer>
 
-      <HowToPlayModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+      <HowToPlayModal open={rulesOpen} onClose={() => setRulesOpen(false)} room={room} />
       <HelpCenter open={helpOpen} onClose={() => setHelpOpen(false)} onRestart={startTutorial} updates={UPDATES} onOpenUpdate={openUpdate} />
       {tour && <GuidedTour tour={tour} index={tourIndex} onNext={() => setTourIndex((n) => Math.min(n + 1, tour.steps.length - 1))} onPrevious={() => setTourIndex((n) => Math.max(0, n - 1))} onSkip={() => finishTour(false)} onFinish={() => finishTour(true)} />}
       <ToastNotification toast={toast} onDismiss={() => setToast(null)} />

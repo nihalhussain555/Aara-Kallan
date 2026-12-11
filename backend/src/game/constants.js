@@ -208,6 +208,7 @@ export const MAX_CUSTOM_ROLES = MAX_PLAYERS - 5;
 export const CUSTOM_ROLE_ID_PREFIX = 'cr';
 export const CUSTOM_ROLE_NAME_MIN = 2;
 export const CUSTOM_ROLE_NAME_MAX = 16;
+export const CUSTOM_ROLE_DESCRIPTION_MAX = 180;
 export const CUSTOM_ROLE_POINTS_MIN = 0;
 export const CUSTOM_ROLE_POINTS_MAX = 5000;
 

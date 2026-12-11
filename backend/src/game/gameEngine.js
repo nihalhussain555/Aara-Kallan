@@ -20,6 +20,7 @@ import {
   CUSTOM_ROLE_ID_PREFIX,
   CUSTOM_ROLE_NAME_MIN,
   CUSTOM_ROLE_NAME_MAX,
+  CUSTOM_ROLE_DESCRIPTION_MAX,
   CUSTOM_ROLE_POINTS_MIN,
   CUSTOM_ROLE_POINTS_MAX,
   ROUND_RESULTS_AUTO_NEXT_MS,
@@ -54,7 +55,7 @@ function isCustomRoleId(value) {
 }
 
 /**
- * Normalises a room's custom role list into `{ id, name, points }` entries. Malformed
+ * Normalises a room's custom role list into `{ id, name, description, points }` entries. Malformed
  * rows are dropped rather than thrown, and the uniqueness rules — a name may not repeat
  * (case-insensitively), may not shadow a royal role, and no two roles may score the same
  * — are enforced here so every caller inherits them.
@@ -80,7 +81,15 @@ export function sanitizeCustomRoles(input) {
     if (RESERVED_ROLE_NAMES.has(key) || usedNames.has(key) || usedPoints.has(points)) continue;
     usedNames.add(key);
     usedPoints.add(points);
-    roles.push({ id: isCustomRoleId(raw?.id) ? raw.id : newCustomRoleId(), name, points });
+    const description = typeof raw?.description === 'string'
+      ? raw.description.trim().replace(/\s+/g, ' ').slice(0, CUSTOM_ROLE_DESCRIPTION_MAX)
+      : '';
+    roles.push({
+      id: isCustomRoleId(raw?.id) ? raw.id : newCustomRoleId(),
+      name,
+      ...(description ? { description } : {}),
+      points,
+    });
   }
   return roles;
 }
@@ -122,7 +131,10 @@ export function validateCustomRoleDraft(draft = {}, siblings = []) {
       error: `${pointsTwin.name} already scores ${points} points — every role needs its own value.`,
     };
   }
-  return { ok: true, role: { id: isCustomRoleId(draft.id) ? draft.id : newCustomRoleId(), name, points } };
+  const description = typeof draft.description === 'string'
+    ? draft.description.trim().replace(/\s+/g, ' ').slice(0, CUSTOM_ROLE_DESCRIPTION_MAX)
+    : '';
+  return { ok: true, role: { id: isCustomRoleId(draft.id) ? draft.id : newCustomRoleId(), name, ...(description ? { description } : {}), points } };
 }
 
 /**
@@ -139,7 +151,7 @@ export function roleMetaFor(roleId, customRoles = []) {
     name: custom.name,
     malayalam: null,
     title: 'Custom Court Role',
-    description: `A role devised by the host. It scores a flat ${custom.points} points whenever it is dealt.`,
+    description: custom.description || `A host-created rank. Find the next rank below it to earn ${custom.points} points.`,
     isCustom: true,
     points: custom.points,
   };

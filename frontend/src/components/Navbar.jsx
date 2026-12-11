@@ -35,6 +35,8 @@ export default function Navbar({
   canInstall = false,
   onInstall,
   onOpenHelp,
+  soundVolume = 0.7,
+  onSoundVolumeChange,
 }) {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -131,8 +133,12 @@ export default function Navbar({
             className="px-3 py-1.5 rounded-md text-sm font-semibold text-ivory-300/80 border border-transparent hover:text-gold-200 hover:bg-forest-700/50 transition-colors flex items-center gap-1.5 cursor-pointer"
           >
             <BookOpen className="w-4 h-4" />
-            Rules
+            How to Play
           </button>
+          <label className="hidden xl:flex items-center gap-2 px-2 py-1.5 rounded-md border border-gold-600/25 text-ivory-300" title="Sound volume">
+            <span className="text-[11px] font-semibold">Vol</span>
+            <input type="range" min="0" max="1" step="0.05" value={soundVolume} onChange={(event) => onSoundVolumeChange(Number(event.target.value))} aria-label="Sound volume" className="w-20 accent-gold-500" />
+          </label>
           <button type="button" data-tour="help" onClick={onOpenHelp} className="px-3 py-1.5 rounded-md text-sm font-semibold text-ivory-300/80 hover:text-gold-200 hover:bg-forest-700/50 flex items-center gap-1.5"><BookOpen className="w-4 h-4"/>Help</button>
         </nav>
 
@@ -307,6 +313,10 @@ export default function Navbar({
                     </option>
                   ))}
                 </select>
+              </div>
+              <div className="pt-2 flex items-center justify-between gap-3 px-1">
+                <span className="flex items-center gap-2 text-sm font-semibold text-ivory-200"><Volume2 className="w-4 h-4 text-gold-400"/>Sound volume</span>
+                <input type="range" min="0" max="1" step="0.05" value={soundVolume} onChange={(event) => onSoundVolumeChange(Number(event.target.value))} aria-label="Sound volume" className="w-28 accent-gold-500" />
               </div>
             </div>
           </div>

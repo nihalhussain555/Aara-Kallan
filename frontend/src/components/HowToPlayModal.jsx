@@ -1,143 +1,62 @@
 import React from 'react';
-import { X, Crown, Users, Gem, Search, EyeOff, ScrollText } from 'lucide-react';
-import { ROLES, roleUiFor } from '../utils/constants';
+import { X, Target, ArrowDown, Repeat2, Trophy, Siren } from 'lucide-react';
+import { ROLES, DEFAULT_ROLE_POINTS, roleUiFor } from '../utils/constants';
+import { RoleIllustration } from './RoleCard';
 
-/**
- * The house rules, printed as a paper sheet laid on the table rather than a dark modal:
- * headings are engraved caps, ranks carry their chit's own ink.
- */
-export default function HowToPlayModal({ open, onClose }) {
+function taskFor(role, ui) {
+  if (role === ROLES.RAJA) return 'Lead the round. Pick a sealed player seat and search for the Rani.';
+  if (role === ROLES.POLICE) return 'Make one final choice: name the player you believe is Kallan.';
+  if (role === ROLES.KALLAN) return 'Stay hidden. The Police gets one final guess; the round ends after it.';
+  if (role === ROLES.PRAJA) return 'You are a decoy outside the search ladder. Keep your role secret.';
+  return `When you take the turn, search for the next rank below ${ui.name}.`;
+}
+function earnsFor(role, ui) {
+  if (role === ROLES.KALLAN) return 'Never scores points, whether caught or not.';
+  if (role === ROLES.PRAJA) return 'No points. Praja is a decoy outside the search ladder.';
+  return `Find the next rank to earn ${ui.points} points. A wrong pick earns nothing.`;
+}
+
+export default function HowToPlayModal({ open, onClose, room }) {
   if (!open) return null;
-
-  const rolesList = [
-    { key: ROLES.RAJA, icon: Crown },
-    { key: ROLES.RANI, icon: Gem },
-    { key: ROLES.MANTRI, icon: ScrollText },
-    { key: ROLES.POLICE, icon: Search },
-    { key: ROLES.KALLAN, icon: EyeOff },
-    { key: ROLES.PRAJA, icon: Users },
-  ];
+  const customRoles = room?.customRoles || [];
+  const rolePoints = room?.settings?.rolePoints || DEFAULT_ROLE_POINTS;
+  const roles = [ROLES.RAJA, ROLES.RANI, ...customRoles.map((role) => role.id), ROLES.MANTRI, ROLES.POLICE, ROLES.KALLAN, ROLES.PRAJA];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-forest-950/80">
-      {/* Sheet rises from the bottom on phones so it is reachable one-handed. */}
-      <div className="panel relative w-full max-w-2xl max-h-[90dvh] overflow-y-auto overscroll-contain rounded-t-2xl sm:rounded-xl shadow-lift pt-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] px-4 xs:px-5 sm:p-8 animate-sheet-up">
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute top-3 right-3 w-11 h-11 grid place-items-center rounded-lg text-ink-muted hover:text-ink hover:bg-ink/5 cursor-pointer"
-          aria-label="Close rules"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-2 pr-12">
-          <span className="chip font-ml">කളി නിയමങ്ങൾ</span>
-          <h2 className="t-section font-bold text-ink">How to Play Aara Kallan</h2>
+    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-forest-950/80" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section className="panel relative w-full max-w-4xl max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl sm:rounded-2xl shadow-lift p-4 xs:p-5 sm:p-8 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+        <button type="button" onClick={onClose} className="absolute top-2 right-2 sm:top-3 sm:right-3 w-11 h-11 grid place-items-center rounded-lg text-ink-muted hover:text-ink hover:bg-ink/5" aria-label="Close How to Play"><X /></button>
+        <div className="pr-12">
+          <span className="chip font-ml">കളി നിയമങ്ങൾ</span>
+          <h2 id="guide-title" className="t-section font-bold text-ink mt-2">How to Play & Role Guide</h2>
+          <p className="text-sm text-ink-soft mt-2 leading-relaxed">Find the hidden roles, earn points, and help the Police catch the Kallan. Roles stay secret during play; this guide explains what each role does without showing who has it.</p>
         </div>
-        <p className="text-sm text-ink-soft mb-6 leading-relaxed">
-          A modern online adaptation of the beloved Malayalam parlor game{' '}
-          <strong className="text-ink">Kallan Police</strong>. Each round deals a secret foiled chit.
-          Scratch it open yourself — only you see your role until the grand reveal!
-        </p>
 
-        <div className="space-y-3 mb-6">
-          <h3 className="kicker">The Royal Ladder</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {rolesList.map(({ key, icon: Icon }) => {
-              const r = roleUiFor(key);
-              return (
-                <div key={key} className="panel-inset p-3 flex gap-2.5 items-start">
-                  <span
-                    className="w-8 h-8 shrink-0 grid place-items-center rounded-md border"
-                    style={{
-                      color: r.accent,
-                      borderColor: `${r.accent}55`,
-                      backgroundColor: `${r.accent}14`,
-                    }}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex items-baseline gap-2">
-                      <span className="font-display text-sm font-bold text-ink">{r.name}</span>
-                      <span className="font-ml text-[11px]" style={{ color: r.accent }}>
-                        {r.malayalam}
-                      </span>
-                    </div>
-                    <p className="text-xs text-ink-soft mt-0.5 leading-relaxed">{r.description}</p>
-                    <span className="inline-block mt-1 text-[11px] font-bold text-gold-800">
-                      {r.pointsLabel}
-                    </span>
-                  </div>
+        <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-3">
+          <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><Target className="w-4 h-4 text-gold-700"/>The goal</h3><p className="text-sm text-ink-soft mt-1.5">The Raja starts the hunt. Players search the rank ladder one seat at a time. Earn the most points across all rounds to win.</p></article>
+          <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><ArrowDown className="w-4 h-4 text-gold-700"/>The rank ladder</h3><p className="text-sm text-ink-soft mt-1.5">Raja → Rani → {customRoles.length ? `${customRoles.map((role) => role.name).join(' → ')} → ` : ''}Mantri (larger rooms) → Police → Kallan. Praja is a decoy outside the ladder.</p></article>
+          <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><Repeat2 className="w-4 h-4 text-gold-700"/>Choose a player</h3><p className="text-sm text-ink-soft mt-1.5">On your turn, tap an eligible sealed seat, then press Search to confirm. A correct choice reveals that rank, awards your rank’s configured points, and keeps the turn moving down the ladder. A wrong choice earns no points: your cards exchange and the selected player takes the same turn.</p></article>
+          <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><Siren className="w-4 h-4 text-gold-700"/>Police and the final call</h3><p className="text-sm text-ink-soft mt-1.5">Police gets one final guess at Kallan. A correct call earns Police points and catches Kallan. A wrong call lets Kallan escape. No cards exchange on this final call; then the round ends and roles are revealed.</p></article>
+        </div>
+
+        <div className="mt-6">
+          <div className="flex flex-wrap items-end justify-between gap-2 mb-3"><div><h3 className="kicker">Meet the roles</h3><p className="text-xs text-ink-muted mt-1">Points shown use this room’s settings.</p></div><span className="chip"><Trophy className="w-3.5 h-3.5"/> Highest total wins</span></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            {roles.map((role) => {
+              const ui = roleUiFor(role, customRoles, rolePoints);
+              return <article key={role} className="panel-inset p-3.5 flex gap-3 min-w-0">
+                <div className="shrink-0 w-[4.5rem] h-[6.25rem] rounded-lg border bg-[#f5eddd] flex flex-col items-center justify-center" style={{ borderColor: `${ui.accent}66`, color: ui.accent }}>
+                  <RoleIllustration role={role} customRoles={customRoles} className="w-12 h-12" />
+                  <span className="font-display text-[11px] font-bold text-ink mt-1">{ui.name}</span>
+                  <span className="text-[9px] text-ink-muted">{ui.rewardKind === 'thief' ? 'No points' : `${ui.points} pts`}</span>
                 </div>
-              );
+                <div className="min-w-0"><h4 className="font-display font-bold text-ink">{ui.name}</h4><p className="text-xs text-ink-soft mt-1 leading-relaxed">{ui.description}</p><p className="text-xs text-ink mt-2"><strong>What to do:</strong> {taskFor(role, ui)}</p><p className="text-xs text-gold-800 mt-1"><strong>Points:</strong> {earnsFor(role, ui)}</p></div>
+              </article>;
             })}
           </div>
         </div>
-
-        <div className="space-y-3">
-          <h3 className="kicker">Round Flow (Steps 1–6)</h3>
-          <ol className="space-y-2 text-sm text-ink-soft list-decimal list-inside marker:font-display marker:font-bold marker:text-gold-700">
-            <li>
-              <strong className="text-ink">Scratch Your Secret Chit:</strong> Every seat is dealt a
-              foiled role card. Scratch the silver coating with your finger or mouse — half of it is
-              enough, and the chit flips open the moment you get there. Only you see what is written
-              on it. A four-seat court holds the Raja, Rani, Police and Kallan; bigger courts add the
-              Mantri and sealed Praja decoys. The hunt begins once every chit is open.
-            </li>
-            <li>
-              <strong className="text-ink">The Raja Is Crowned:</strong> The Raja is the one public
-              seat. He confirms the throne and takes the very first search.
-            </li>
-            <li>
-              <strong className="text-ink">Climb The Ladder:</strong> The Raja starts by hunting the
-              Rani. Name the right seat and that rank&rsquo;s chit moves onto your seat, you bank the
-              value of the rank you were holding, and you go straight on down the ladder &mdash; one
-              hunter can clear the whole court. Only the current chooser may search, and only sealed
-              chits are offered.
-            </li>
-            <li>
-              <strong className="text-ink">A Miss Trades Chits And Turns:</strong> A wrong search
-              reveals nothing and scores nothing. Your chit and theirs are simply exchanged, so the
-              player you searched now holds the hunter&rsquo;s rank, takes the turn, and hunts the very
-              same target. Only those two cards ever move.
-            </li>
-            <li>
-              <strong className="text-ink">The Police Ends The Round:</strong> On the final rung the
-              Police names one seat and the round closes there. Correct &mdash; &ldquo;Police Caught
-              Kallan!&rdquo; and the Police banks their rank&rsquo;s points. Wrong &mdash;
-              &ldquo;Kallan Escaped!&rdquo; and nobody is paid for the call. No chit is exchanged on
-              that miss and there is no second guess.
-            </li>
-            <li>
-              <strong className="text-ink">Grand Reveal &amp; Scoring:</strong> Every chit flips open,
-              the server&rsquo;s award ledger is shown and the match standings update.
-            </li>
-          </ol>
-        </div>
-
-        <div className="mt-5 space-y-2">
-          <h3 className="kicker">Who Earns What</h3>
-          <p className="text-sm text-ink-soft leading-relaxed">
-            A rank&rsquo;s points are paid to the player who <em>found</em> it, not to the player who
-            held it. The host prices every rank before the match, so the Raja&rsquo;s crown may be
-            worth 1,000 in one room and 1,200 in another. The Kallan is the exception in both
-            directions: it is never priced, never paid, and scores nothing whether it is caught or
-            escapes.
-          </p>
-        </div>
-
-        <div className="mt-6 flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn-action btn-gold w-auto px-5"
-          >
-            Got It, Let’s Play!
-          </button>
-        </div>
-      </div>
+        <div className="mt-6 flex justify-end"><button type="button" onClick={onClose} className="btn-action btn-gold w-auto px-5">Got It, Let’s Play!</button></div>
+      </section>
     </div>
   );
 }

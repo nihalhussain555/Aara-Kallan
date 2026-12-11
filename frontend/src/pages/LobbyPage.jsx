@@ -27,6 +27,7 @@ import ScoringPanel from '../components/ScoringPanel';
 import {
   CUSTOM_ROLE_NAME_MAX,
   CUSTOM_ROLE_NAME_MIN,
+  CUSTOM_ROLE_DESCRIPTION_MAX,
   CUSTOM_ROLE_POINTS_MAX,
   CUSTOM_ROLE_POINTS_MIN,
   MAX_CUSTOM_ROLES,
@@ -38,7 +39,7 @@ import {
 } from '../utils/constants';
 import { clearSession, emitAsync } from '../utils/socket';
 
-const EMPTY_ROLE_DRAFT = { id: null, name: '', points: '' };
+const EMPTY_ROLE_DRAFT = { id: null, name: '', description: '', points: '' };
 
 /**
  * Mirrors the backend's rules so the host hears about a clash before a round trip. The
@@ -180,7 +181,7 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
       return;
     }
     const name = String(roleDraft.name).trim().replace(/\s+/g, ' ');
-    const payload = { id: roleDraft.id, name, points: Number(roleDraft.points) };
+    const payload = { id: roleDraft.id, name, description: roleDraft.description.trim(), points: Number(roleDraft.points) };
 
     setRoleBusy(true);
     const res = await emitAsync('custom_role_save', payload);
@@ -523,7 +524,7 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
                             disabled={roleBusy}
                             onClick={() => {
                               setRoleError('');
-                              setRoleDraft({ id: r.id, name: r.name, points: String(r.points) });
+                              setRoleDraft({ id: r.id, name: r.name, description: r.description || '', points: String(r.points) });
                             }}
                             className="btn-paper btn-inline min-h-[36px] px-2.5 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-50"
                           >
@@ -582,6 +583,16 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
                     className="field w-[76px] shrink-0 px-2.5 text-sm"
                   />
                 </div>
+
+                <textarea
+                  aria-label="Custom role description"
+                  value={roleDraft.description}
+                  maxLength={CUSTOM_ROLE_DESCRIPTION_MAX}
+                  onChange={(e) => setRoleDraft((d) => ({ ...d, description: e.target.value }))}
+                  placeholder="Simple description (optional)"
+                  rows={2}
+                  className="field w-full px-3 py-2 text-sm resize-y"
+                />
 
                 {roleError && (
                   <p className="text-[11px] text-burgundy-700 font-semibold leading-relaxed">

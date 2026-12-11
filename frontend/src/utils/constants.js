@@ -191,6 +191,7 @@ export const ROLE_UI = {
 export const MAX_CUSTOM_ROLES = MAX_PLAYERS - 5;
 export const CUSTOM_ROLE_NAME_MIN = 2;
 export const CUSTOM_ROLE_NAME_MAX = 16;
+export const CUSTOM_ROLE_DESCRIPTION_MAX = 180;
 export const CUSTOM_ROLE_POINTS_MIN = 0;
 export const CUSTOM_ROLE_POINTS_MAX = 5000;
 
@@ -257,7 +258,7 @@ export function roleUiFor(roleId, customRoles = [], rolePoints = null) {
       defaultPoints: custom.points,
       rewardKind: 'find',
       pointsLabel: `${points} pts for finding the rank below`,
-      description: `A rung authored by the host, seated between the Rani and the Mantri. Finding the rank below it pays ${points}.`,
+      description: custom.description || `A host-created rank between the Rani and Mantri. Find the next rank below it to earn ${points} points.`,
       isCustom: true,
       points: custom.points,
     };

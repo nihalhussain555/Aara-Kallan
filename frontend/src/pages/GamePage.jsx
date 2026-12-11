@@ -89,6 +89,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
   const expiredNotifiedRef = useRef(null);
   const pickFxTimerRef = useRef(null);
   const swapFxTimerRef = useRef(null);
+  const lastPickResultRef = useRef(null);
 
   const rs = room?.roundState;
   const players = room?.players || [];
@@ -213,6 +214,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     }
 
     if (prevPhaseRef.current !== rs.phase) {
+      const previousPhase = prevPhaseRef.current;
       prevPhaseRef.current = rs.phase;
       setSelectedTargetId(null);
       setConfirmPick(false);
@@ -221,6 +223,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
         soundFx.rajaHorn();
       } else if (rs.phase === GAME_PHASES.POLICE_IDENTIFY) {
         soundFx.identifyTurn();
+        if (previousPhase !== null) showToast('Police final round: choose one player you believe is Kallan.', 'warning');
       } else if (rs.phase === GAME_PHASES.REVEAL_ROLES) {
         if (caughtThisRound) {
           soundFx.caughtFanfare();
@@ -228,6 +231,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
         } else {
           soundFx.escapedSting();
         }
+      } else if (rs.phase === GAME_PHASES.ROUND_RESULTS && previousPhase !== null) {
+        showToast(`Round ${rs.roundNumber} completed. Check the score breakdown.`, 'success');
       }
     }
 
@@ -238,7 +243,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       setAiFx(null);
       setSelectedTargetId(null);
     }
-  }, [rs?.phase, rs?.roundNumber, d?.stepIndex, caughtThisRound]);
+  }, [rs?.phase, rs?.roundNumber, d?.stepIndex, caughtThisRound, showToast]);
 
   // Room voice chat: WebRTC mesh, signalled through the existing room socket.
   const {
@@ -260,6 +265,15 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
     const onChooserChanged = (data) => {
       if (data?.aiTurn || data?.chooserIsBot !== true) setAiFx(null);
+      if (data?.chooserId === room?.viewerId) {
+        const rank = data?.targetRoleMeta?.name || 'the next rank';
+        showToast(`Your turn started. Search for the ${rank}.`, 'warning');
+      }
+    };
+    const onSelectionSubmitted = (data) => {
+      if (!data || data.chooserId === room?.viewerId) return;
+      showToast(`${data.chooserName || 'A player'} is choosing a sealed seat.`, 'info');
+      soundFx.selection();
     };
     const onAiTurn = (data) => {
       if (!data?.chooserId) return;
@@ -274,12 +288,15 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
         correct: Boolean(data?.correct),
         foundRole: data?.foundRole ?? null,
         foundRoleMeta: data?.foundRoleMeta || null,
+        targetRole: data?.targetRole || null,
+        targetRoleMeta: data?.targetRoleMeta || null,
         award: data?.award || null,
         nextChooserName: data?.nextChooserName || null,
         endsRound: Boolean(data?.endsRound),
       });
-      if (data?.correct) soundFx.identifyCorrect();
-      else soundFx.identifyWrong();
+      lastPickResultRef.current = { stepIndex: data?.stepIndex, correct: Boolean(data?.correct) };
+      if (!data?.endsRound && data?.correct) soundFx.scoreAward();
+      else if (!data?.endsRound) soundFx.identifyWrong();
       // This timer, not the phase effect, owns the banner's lifetime: the pick that finds the
       // Police enters POLICE_IDENTIFY and the final call enters REVEAL_ROLES in the same tick as
       // selection_result, so clearing on phase change would cut the celebration short.
@@ -290,24 +307,30 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       const seats = (data?.swaps || []).flatMap((s) => [s.fromPlayerId, s.toPlayerId]);
       if (seats.length === 0) return;
       setSwapFx({ seats: [...new Set(seats)], stepIndex: data?.stepIndex ?? null });
-      soundFx.cardFlip();
+      soundFx.cardExchange();
+      const correctPick = lastPickResultRef.current?.stepIndex === data?.stepIndex && lastPickResultRef.current.correct;
+      showToast(correctPick
+        ? 'Cards moved as the correct rank was revealed.'
+        : 'Wrong pick: cards exchanged. The selected player takes the turn.', 'info');
       clearTimeout(swapFxTimerRef.current);
       swapFxTimerRef.current = setTimeout(() => setSwapFx(null), SWAP_FX_MS);
     };
 
     socket.on('chooser_changed', onChooserChanged);
+    socket.on('selection_submitted', onSelectionSubmitted);
     socket.on('ai_turn_started', onAiTurn);
     socket.on('selection_result', onSelectionResult);
     socket.on('card_swapped', onCardSwapped);
     return () => {
       socket.off('chooser_changed', onChooserChanged);
+      socket.off('selection_submitted', onSelectionSubmitted);
       socket.off('ai_turn_started', onAiTurn);
       socket.off('selection_result', onSelectionResult);
       socket.off('card_swapped', onCardSwapped);
       clearTimeout(pickFxTimerRef.current);
       clearTimeout(swapFxTimerRef.current);
     };
-  }, []);
+  }, [room?.viewerId, showToast]);
 
   useEffect(() => {
     if (rs?.policeClue) soundFx.cluePing();
@@ -441,24 +464,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     setConfirmPick(false);
     setSelectedTargetId(null);
     // The ack reports the raw rank id; only the room's own role list can name it.
-    const hunted = roleUiFor(res.foundRole, customRoles, rolePoints)?.name || res.foundRole;
-    if (res.correct) {
-      showToast(
-        `Found the ${hunted}!${
-          res.award ? ` +${res.award.amount} pts.` : ''
-        }${res.endsRound ? '' : ' You keep the turn.'}`,
-        'success'
-      );
-    } else if (res.endsRound) {
-      showToast(`Not the ${hunted}. The thief slips away and scores nothing.`, 'error');
-    } else {
-      showToast(
-        res.nextChooserName
-          ? `Not the ${hunted} — your chit traded with ${res.nextChooserName}, who now hunts the ${hunted}.`
-          : `Not the ${hunted} — the two chits changed hands.`,
-        'info'
-      );
-    }
+    // The authoritative selection_result/card_swapped events drive shared feedback for
+    // everyone in the room; don't also show a local acknowledgement toast here.
   }
 
   async function handleDeclareAlibi() {
@@ -733,7 +740,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                     key={p.id}
                     type="button"
                     disabled={!eligible}
-                    onClick={() => eligible && setSelectedTargetId(p.id)}
+                    onClick={() => { if (eligible) { setSelectedTargetId(p.id); soundFx.selection(); } }}
                     aria-pressed={selected}
                     className={`seat relative text-left p-2.5 xs:p-3 flex flex-col justify-between gap-2 min-h-[150px] sm:min-h-[168px] overflow-hidden ${
                       swapping ? 'animate-swap-slide' : ''
@@ -1303,7 +1310,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
               ) : (
                 <>
                   {fxPicked?.name || 'That player'} is not the{' '}
-                  {pickFx.foundRoleMeta?.name || 'rank'}
+                  {pickFx.targetRoleMeta?.name || 'rank'}
                   {pickFx.endsRound
                     ? ' — the thief walks, and scores nothing.'
                     : pickFx.nextChooserName
