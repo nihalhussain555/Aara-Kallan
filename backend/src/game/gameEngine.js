@@ -252,19 +252,18 @@ export function validateRoleHierarchy(playerCount, customRoles = []) {
 
 /**
  * Clamps the room's per-rank point table. Custom roles keep their own authored value, so
- * only the core ranks are normalised here — and the Kallan is not one of them: the thief
- * scores nothing, caught or free, so no host setting can price the bottom rung.
+ * only the core ranks are normalised here. The Kallan is a priced rank like any other: the
+ * thief is paid on the final call (the POLICE value when caught, their own value when free),
+ * and both numbers are host-editable.
  */
 export function sanitizeRolePoints(input = {}) {
   const merged = { ...DEFAULT_ROLE_POINTS };
   for (const key of CORE_ROLE_IDS) {
-    if (key === ROLES.KALLAN) continue;
     const val = Number(input?.[key]);
     if (Number.isFinite(val) && val >= ROLE_POINTS_MIN && val <= ROLE_POINTS_MAX) {
       merged[key] = Math.round(val);
     }
   }
-  merged[ROLES.KALLAN] = 0;
   return merged;
 }
 
@@ -684,15 +683,15 @@ function awardScore(roundState, { playerId, roleId, amount, kind, stepIndex = nu
 }
 
 /**
- * A chooser names one sealed seat, and those two chits trade places.
+ * A chooser names one sealed seat. Exactly one of two things happens, never both:
  *
- * - Wrong: the searched player takes the chooser's rank and the turn with it. Same rung, same
- *   hunted rank, and nobody scores.
- * - Correct: the rank steps into the light and the chooser banks their own rank's points, then
- *   the two chits trade — so the finder now holds the discovered rank and hunts the next one
- *   down.
- * - The Police's rung against the Kallan is the exception: one call ends the round, no chit
- *   moves and the turn never passes.
+ * - Correct: NO chit moves. The chooser banks their own rank's points, the found seat steps
+ *   into the light holding the rank that was hunted, and that found player takes the turn
+ *   and hunts the next rung down.
+ * - Wrong: the two chits — and only those two — are exchanged. The searched player now holds
+ *   the chooser's rank, takes the turn, and hunts the very same rung. Nobody scores.
+ * - The final rung against the Kallan is settled by `resolveRound`: no chit moves, the turn
+ *   never passes, and the thief is paid for whichever way the single call lands.
  *
  * Server-authoritative: identity, phase, eligibility, in-flight lock and deadline are all
  * re-checked here.
@@ -768,16 +767,22 @@ export function submitDiscoveryPick(roundState, players, actorId, targetId, sett
       attempts: d.attempts,
       submittedAt: now,
     };
-    // Only a catch scores, and only for the Police: the Kallan is worth nothing either way.
+    // §4: the final call pays exactly one seat — the thief — and resolveRound owns that
+    // payout, both when the call lands and when it is missed. The caller scores nothing.
+    // A seat thrown into the last rung by earlier exchanges is not the Police, so the bounty
+    // is priced by the seat's real rank rather than the rung's nominal one.
+    const finalFinderRole = roundState.rolesByPlayerId[actorId];
     const award = correct
-      ? awardScore(roundState, {
-          playerId: actorId,
-          roleId: chooserRole,
-          amount: pointsForRole(chooserRole, settings, roundState.customRoles),
+      ? {
+          key: `final:${rungIndex}:${finalFinderRole}:${targetId}`,
+          playerId: targetId,
+          roleId: finalFinderRole,
+          roleName: roleMetaFor(finalFinderRole, roundState.customRoles)?.name || finalFinderRole,
+          amount: pointsForRole(finalFinderRole, settings, roundState.customRoles),
           kind: 'discover',
-          stepIndex: rungIndex,
-          reason: `Named ${picked?.name} as the Kallan`,
-        })
+          stepIndex: null,
+          reason: `${chooser?.name || 'The final chooser'} named ${picked?.name} as the Kallan`,
+        }
       : null;
     resolveRound(roundState, players, settings, { caught: correct, by: 'POLICE' }, now);
     return {
@@ -795,14 +800,14 @@ export function submitDiscoveryPick(roundState, players, actorId, targetId, sett
     };
   }
 
-  // Any other rung exchanges exactly the two chits the court was watching.
-  const swap = exchangeCards(roundState, actorId, targetId, now);
-  stepRecord.swaps = swap ? [swap] : [];
-  d.swaps.push(...stepRecord.swaps);
-  d.swapLog.push(...stepRecord.swaps);
   d.history.push(stepRecord);
 
   if (!correct) {
+    // A miss trades exactly the two chits the court was watching, and nothing else.
+    const swap = exchangeCards(roundState, actorId, targetId, now);
+    stepRecord.swaps = swap ? [swap] : [];
+    d.swaps.push(...stepRecord.swaps);
+    d.swapLog.push(...stepRecord.swaps);
     // The searched seat now holds the chooser's rank, so it is the public one; the chooser
     // keeps the chit that was just ruled out and drops back into the sealed court.
     d.triedIds.push(actorId);
@@ -850,13 +855,14 @@ export function submitDiscoveryPick(roundState, players, actorId, targetId, sett
     'found',
     now
   );
-  // The finder takes the discovered rank and keeps the turn; the found player carries the
-  // rank the finder just paid out. The next rung's clock starts after the transition freeze.
-  enterDiscoveryStep(roundState, players, settings, d.stepIndex + 1, actorId, now, TURN_TRANSITION_MS);
+  // No chit moves: the found seat keeps the rank that just stepped into the light, so that
+  // seat is handed the hunt for the rung below. The next rung's clock starts after the
+  // transition freeze.
+  enterDiscoveryStep(roundState, players, settings, d.stepIndex + 1, targetId, now, TURN_TRANSITION_MS);
   const nextRole = roleMetaFor(d.targetRole, roundState.customRoles)?.name || d.targetRole;
   pushEvent(
     roundState,
-    `${chooser?.name} is the ${roleName} now and keeps hunting for the ${nextRole}!`,
+    `${picked?.name} is the ${roleName} and takes the hunt down to the ${nextRole}!`,
     'turn',
     now
   );
@@ -867,7 +873,7 @@ export function submitDiscoveryPick(roundState, players, actorId, targetId, sett
     foundRole: targetRole,
     swaps: stepRecord.swaps,
     award,
-    nextChooserId: actorId,
+    nextChooserId: targetId,
     candidates: getDiscoveryCandidateIds(roundState, players),
     lockedUntil: d.lockedUntil,
     at: now,
@@ -947,25 +953,70 @@ export function submitAlibi(roundState, actorId) {
 
 
 /**
- * Single settlement path for a round: scores every player and opens the reveal.
- * `by` is POLICE when the ladder reached the Kallan, DISCOVERY when it broke below.
+ * Single settlement path for a round: pays the thief for whichever way the final call landed,
+ * scores every player and opens the reveal. `by` is POLICE when the ladder reached the
+ * Kallan rung, DISCOVERY when it broke below — either way the round settles as decided.
  */
 export function resolveRound(roundState, players, settings, { caught, by }, now = Date.now()) {
   roundState.resolution = { caught, by, at: now };
   roundState.discovery.complete = true;
   roundState.discovery.lockedUntil = null;
+
+  // The thief is the one seat always paid on the final call: caught, they collect the points
+  // the finder's rank was worth; free, they collect the Kallan's own value. `awardScore` is
+  // idempotent, so a watchdog double-settle can never pay this twice.
+  const thiefId = roundState.kallanId;
+  const thief = players.find((p) => p.id === thiefId);
+  // The caller's rank at the moment of the call: the last Kallan-rung pick records the seat
+  // that made it, which still holds the rung-above chit because a settled call moves nothing.
+  const finalPick = [...(roundState.discovery.history || [])]
+    .reverse()
+    .find((step) => step.role === ROLES.KALLAN);
+  const finderRoleId =
+    roundState.rolesByPlayerId[finalPick?.chooserId ?? roundState.discovery.chooserId] ||
+    ROLES.POLICE;
+  const payout = caught
+    ? { roleId: finderRoleId, reason: `Named as the Kallan and paid the finder's rank bounty` }
+    : {
+        roleId: ROLES.KALLAN,
+        reason:
+          by === 'DISCOVERY'
+            ? 'The ladder broke above the thief: never named, so the escape bounty is theirs'
+            : 'Slipped the final call — the escape bounty is theirs',
+      };
+  const bounty = pointsForRole(payout.roleId, settings, roundState.customRoles);
+  awardScore(roundState, {
+    playerId: thiefId,
+    roleId: payout.roleId,
+    amount: bounty,
+    kind: 'discover',
+    stepIndex: null,
+    reason: payout.reason,
+  });
+
   roundState.roundScores = calculateRoundScores(roundState, players, settings);
   setPhase(roundState, GAME_PHASES.REVEAL_ROLES, settings, now);
 
-  const policePlayer = players.find((p) => p.id === roundState.policeId);
-  const brokenRole = roundState.discovery.targetRole;
+  const finalChooser = players.find(
+    (p) => p.id === (finalPick?.chooserId ?? roundState.discovery.chooserId)
+  );
+  const finalCall = roundState.identification
+    ? `${finalChooser?.name || 'The court'} was on the final call`
+    : 'Time ran out before anyone made the final call';
   roundState.events.push({
     id: `evt-${now}-resolve-${roundState.events.length}`,
     text: caught
-      ? `${policePlayer?.name} (Police) named the Kallan — POLICE CAUGHT KALLAN! The whole ladder stands revealed.`
+      ? `POLICE CAUGHT KALLAN! ${thief?.name || 'The thief'} was named — and takes the ${
+          roleMetaFor(payout.roleId, roundState.customRoles)?.name || payout.roleId
+        } bounty of ${bounty} points. The whole ladder stands revealed.`
       : by === 'DISCOVERY'
-        ? `The court never found the ${roleMetaFor(brokenRole, roundState.customRoles)?.name || brokenRole}. KALLAN ESCAPED — and the thief scores nothing.`
-        : 'The Police struck out on the final rung. KALLAN ESCAPED — and the thief scores nothing.',
+        ? `The court never found the ${
+            roleMetaFor(roundState.discovery.targetRole, roundState.customRoles)?.name ||
+            roundState.discovery.targetRole
+          }. KALLAN ESCAPED — ${thief?.name || 'the thief'} walks away with the ${
+            bounty
+          }-point escape bounty.`
+        : `KALLAN ESCAPED — ${finalCall}, so ${thief?.name || 'the thief'} banks the ${bounty}-point escape bounty.`,
     type: caught ? 'caught' : 'escaped',
     timestamp: now,
   });
@@ -1019,8 +1070,8 @@ export function calculateRoundScores(roundState, players, settings = {}) {
 function fallbackReason(role, rung, roundState) {
   if (role === ROLES.KALLAN) {
     return roundState.resolution?.caught
-      ? 'Caught red-handed — the Kallan never scores'
-      : 'Never named — the Kallan still scores nothing';
+      ? 'Caught red-handed — the final bounty was set to zero, so nothing moved'
+      : 'Never named — the escape bounty was set to zero, so nothing moved';
   }
   return rung >= 0
     ? 'Held a ladder rank the court never got to hunt with'

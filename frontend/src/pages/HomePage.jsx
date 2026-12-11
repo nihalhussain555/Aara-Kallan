@@ -26,7 +26,7 @@ const STEPS = [
     step: '02',
     icon: Search,
     title: 'Climb the Ladder',
-    desc: "The Raja hunts the Rani. Every correct search banks the value of the rank you were holding and hands you the next rung down — one hunter can clear the ladder.",
+    desc: "The Raja hunts the Rani. Every correct search banks the value of the rank you were holding and passes the turn to the seat you just found — the hunt walks down one hand-off at a time.",
   },
   {
     step: '03',
@@ -38,7 +38,7 @@ const STEPS = [
     step: '04',
     icon: Coins,
     title: 'Police vs Kallan & Score',
-    desc: 'The final rung names the thief once. Call it right and the Police is paid; miss and the Kallan walks. Either way the thief scores nothing, then every chit flips open.',
+    desc: 'The final rung names the thief once. Call it right and the thief banks the value of your rank; miss and they keep their own bounty and walk. The caller scores nothing either way, then every chit flips open.',
   },
 ];
 

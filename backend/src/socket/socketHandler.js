@@ -492,10 +492,10 @@ export function registerSocketHandlers(io, roomManager) {
         event: 'role_discovered',
         payload: () => ({
           roundNumber: rs.roundNumber,
-          // The pick exchanged the two chits, so the rank that just stepped into the light now
-          // sits on the finder's seat; the seat that was searched carries the rung above it.
-          playerId: actorPlayer.id,
-          playerName: actorPlayer.name,
+          // A correct pick moves no chit, so the discovered rank still sits on the seat that
+          // was searched — and that same seat is handed the hunt for the rung below.
+          playerId: targetId,
+          playerName: picked?.name || null,
           searchedId: targetId,
           searchedName: picked?.name || null,
           role: res.foundRole,

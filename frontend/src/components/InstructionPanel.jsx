@@ -70,8 +70,8 @@ function headlineFor(ctx) {
             title: 'Find the Kallan. You have only one chance.',
             lines: [
               'Tap one player, then confirm the name.',
-              'Right: the Police scores. Wrong: the Kallan escapes free.',
-              'This call ends the round either way — no second pick.',
+              'Whichever way it lands, the thief is the seat that is paid — your call only decides what they bank.',
+              'This call ends the round either way — no second pick, and no chit moves.',
             ],
           }
         : {
@@ -79,8 +79,8 @@ function headlineFor(ctx) {
             title: `Find the player holding ${targetName}`,
             lines: [
               `Select one sealed chit and press Search.`,
-              `Wrong pick: your chit trades with theirs, and they take the turn. No points are lost.`,
-              `Correct pick: you earn the points for the rank you just found, and hunt one rung lower.`,
+              `Wrong pick: your chit trades with theirs, they take the turn, and the same rank is still the target. No points are lost.`,
+              `Correct pick: nothing is exchanged, you bank the points your own rank is worth, and the seat you found hunts one rung lower.`,
             ],
           };
     }
@@ -111,13 +111,13 @@ function headlineFor(ctx) {
       lines: caught
         ? [
             'Every chit is flipped open — the whole ladder stands revealed.',
-            'The Police named the thief, so the Police rank was paid.',
-            'The Kallan scores nothing, caught or free.',
+            'The thief was named, so they bank the points the caller’s rank was worth.',
+            'The Police scores nothing for making the call.',
           ]
         : [
             'Every chit is flipped open — the whole ladder stands revealed.',
-            'The thief was never named, so the Kallan walks free.',
-            'The Kallan scores nothing either way.',
+            'The thief was never named, so they walk free with the Kallan bounty.',
+            'Nobody else is paid for the missed call.',
           ],
     };
   }
@@ -149,10 +149,11 @@ function whyLine(ctx) {
 
   if (lastPick.correct) {
     if (lastPick.role === 'KALLAN') {
-      return `${whom} really was the Kallan — the Police named the thief, so the Police rank is paid. The Kallan scores nothing.`;
+      const bounty = roleUiFor(lastPick.chooserRole, customRoles, rolePoints)?.points || 0;
+      return `${whom} really was the Kallan. The final call pays the thief rather than the caller, so ${whom} banks the ${bounty} pts the caller's rank was worth and the round is settled.`;
     }
     const finderPts = roleUiFor(lastPick.chooserRole, customRoles, rolePoints)?.points || 0;
-    return `${by} found the ${hunted} and banks ${finderPts} pts — points always pay the rank that was searching, as the reward for reading the court right. ${by} keeps the turn and hunts one rung lower.`;
+    return `${by} found the ${hunted} and banks ${finderPts} pts — points always pay the rank that was searching, as the reward for reading the court right. No chit moved, so ${whom} takes the turn and hunts one rung lower.`;
   }
   return `${whom} is not the ${hunted}. A wrong pick just trades the two chits: ${whom} now carries the searching role, so the search hands over to them. Nobody loses points for guessing.`;
 }
@@ -212,8 +213,8 @@ export default function InstructionPanel({ room, secondsLeft, warningSeconds, cr
 
   const timeoutNote = ctx.searching
     ? ctx.isFinalRung
-      ? 'If the clock hits 0:00, no call is made — Kallan escapes and nobody is paid for it.'
-      : 'If the clock hits 0:00, this search ends — the round settles as a Kallan escape.'
+      ? 'If the clock hits 0:00, no call is made — the Kallan escapes and banks their own bounty.'
+      : 'If the clock hits 0:00, this search ends — the round settles as a Kallan escape, and the thief is paid.'
     : null;
 
   return (

@@ -188,8 +188,11 @@ test('a full bot-driven match resolves the ladder and scores exactly one award p
     const res = submitDiscoveryPick(rs, room.players, chooser.id, target, DEFAULT_SETTINGS);
     assert.equal(res.ok, true, JSON.stringify(res));
     if (res.correct) {
-      // The discoverer is paid their own rank, and only once per rung.
-      assert.equal(rs.scoreLedger.filter((e) => e.stepIndex === res.rung).length, 1);
+      // Above the Kallan the discoverer is paid their own rank, once per rung. The final call
+      // is resolveRound's business: its bounty goes to the thief with a null stepIndex.
+      if (!res.endsRound) {
+        assert.equal(rs.scoreLedger.filter((e) => e.stepIndex === res.rung).length, 1);
+      }
     } else {
       assert.equal(res.award, null);
     }
@@ -199,6 +202,8 @@ test('a full bot-driven match resolves the ladder and scores exactly one award p
   assert.ok(rs.roundScores);
   const keys = rs.scoreLedger.map((e) => e.key);
   assert.equal(new Set(keys).size, keys.length, 'no duplicated awards across the whole ladder');
+  // Whichever way the court landed it, the thief was credited for the final call.
+  assert.equal(rs.scoreLedger.some((e) => e.playerId === rs.kallanId), true);
   const total = Object.values(rs.roundScores).reduce((sum, s) => sum + s.totalPoints, 0);
   assert.equal(
     total,

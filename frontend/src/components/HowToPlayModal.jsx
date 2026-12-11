@@ -11,7 +11,8 @@ function taskFor(role, ui) {
   return `When you take the turn, search for the next rank below ${ui.name}.`;
 }
 function earnsFor(role, ui) {
-  if (role === ROLES.KALLAN) return 'Never scores points, whether caught or not.';
+  if (role === ROLES.KALLAN)
+    return `Paid on the final call: ${ui.points} points if the Police misses, the caller’s rank value if named.`;
   if (role === ROLES.PRAJA) return 'No points. Praja is a decoy outside the search ladder.';
   return `Find the next rank to earn ${ui.points} points. A wrong pick earns nothing.`;
 }
@@ -35,8 +36,8 @@ export default function HowToPlayModal({ open, onClose, room }) {
         <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-3">
           <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><Target className="w-4 h-4 text-gold-700"/>The goal</h3><p className="text-sm text-ink-soft mt-1.5">The Raja starts the hunt. Players search the rank ladder one seat at a time. Earn the most points across all rounds to win.</p></article>
           <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><ArrowDown className="w-4 h-4 text-gold-700"/>The rank ladder</h3><p className="text-sm text-ink-soft mt-1.5">Raja → Rani → {customRoles.length ? `${customRoles.map((role) => role.name).join(' → ')} → ` : ''}Mantri (larger rooms) → Police → Kallan. Praja is a decoy outside the ladder.</p></article>
-          <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><Repeat2 className="w-4 h-4 text-gold-700"/>Choose a player</h3><p className="text-sm text-ink-soft mt-1.5">On your turn, tap an eligible sealed seat, then press Search to confirm. A correct choice reveals that rank, awards your rank’s configured points, and keeps the turn moving down the ladder. A wrong choice earns no points: your cards exchange and the selected player takes the same turn.</p></article>
-          <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><Siren className="w-4 h-4 text-gold-700"/>Police and the final call</h3><p className="text-sm text-ink-soft mt-1.5">Police gets one final guess at Kallan. A correct call earns Police points and catches Kallan. A wrong call lets Kallan escape. No cards exchange on this final call; then the round ends and roles are revealed.</p></article>
+          <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><Repeat2 className="w-4 h-4 text-gold-700"/>Choose a player</h3><p className="text-sm text-ink-soft mt-1.5">On your turn, tap an eligible sealed seat, then press Search to confirm. A correct choice reveals that rank, awards the points your own rank is worth, and hands the turn to the player you found. A wrong choice earns no points: your cards exchange and the selected player takes the same turn.</p></article>
+          <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><Siren className="w-4 h-4 text-gold-700"/>Police and the final call</h3><p className="text-sm text-ink-soft mt-1.5">Police gets one final guess at Kallan, and no cards exchange on it. Name the thief and they are paid the Police value — “Police Caught Kallan!”. Name the wrong seat and the thief keeps their own value and escapes. Then the round ends and every role is revealed.</p></article>
         </div>
 
         <div className="mt-6">
@@ -48,7 +49,7 @@ export default function HowToPlayModal({ open, onClose, room }) {
                 <div className="shrink-0 w-[4.5rem] h-[6.25rem] rounded-lg border bg-[#f5eddd] flex flex-col items-center justify-center" style={{ borderColor: `${ui.accent}66`, color: ui.accent }}>
                   <RoleIllustration role={role} customRoles={customRoles} className="w-12 h-12" />
                   <span className="font-display text-[11px] font-bold text-ink mt-1">{ui.name}</span>
-                  <span className="text-[9px] text-ink-muted">{ui.rewardKind === 'thief' ? 'No points' : `${ui.points} pts`}</span>
+                  <span className="text-[9px] text-ink-muted">{ui.rewardKind === 'none' ? 'No points' : `${ui.points} pts`}</span>
                 </div>
                 <div className="min-w-0"><h4 className="font-display font-bold text-ink">{ui.name}</h4><p className="text-xs text-ink-soft mt-1 leading-relaxed">{ui.description}</p><p className="text-xs text-ink mt-2"><strong>What to do:</strong> {taskFor(role, ui)}</p><p className="text-xs text-gold-800 mt-1"><strong>Points:</strong> {earnsFor(role, ui)}</p></div>
               </article>;

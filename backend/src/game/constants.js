@@ -41,7 +41,7 @@ export const ROLE_META = {
     name: 'Kallan',
     malayalam: 'കള്ളൻ',
     title: 'The Phantom Thief',
-    description: 'Sits at the bottom of the ladder, hidden among the sealed chits. Never named until the Police strikes gold.',
+    description: 'Sits at the bottom of the ladder, hidden among the sealed chits. Caught or free, the thief is paid when the final call lands.',
   },
   [ROLES.PRAJA]: {
     id: ROLES.PRAJA,
@@ -93,8 +93,9 @@ export const ALWAYS_DEALT_ROLES = [ROLES.RAJA, ROLES.RANI, ROLES.POLICE, ROLES.K
 /**
  * Configurable points per rank. A rung's value is what its holder earns for discovering
  * the rank below them, so the ladder pays out top-down: the Raja who finds the Rani banks
- * `rolePoints.RAJA`. The Kallan is the one rank that is never priced: the thief scores
- * nothing whether the Police names them or not, so `sanitizeRolePoints` pins it to 0.
+ * `rolePoints.RAJA`. The Kallan is priced too: whoever holds the thief's chit is paid on the
+ * final call — the configured POLICE value when caught, the configured KALLAN value when the
+ * Police strike out — so both figures are host-editable like every other rank.
  * Custom roles carry their own `points` on the role definition and are not listed here.
  */
 export const CORE_ROLE_IDS = [
@@ -114,8 +115,8 @@ export const DEFAULT_ROLE_POINTS = {
   [ROLES.RANI]: 800,
   [ROLES.MANTRI]: 600,
   [ROLES.POLICE]: 400,
-  // Never a prize: the Kallan scores 0 whether the Police catches them or not.
-  [ROLES.KALLAN]: 0,
+  // Paid to the thief on the final call: this value if caught, this value's own rank if free.
+  [ROLES.KALLAN]: 200,
   [ROLES.PRAJA]: 0,
 };
 
@@ -131,7 +132,7 @@ export const ROLE_POINTS_PRESETS = {
       [ROLES.RANI]: 900,
       [ROLES.MANTRI]: 700,
       [ROLES.POLICE]: 500,
-      [ROLES.KALLAN]: 0,
+      [ROLES.KALLAN]: 300,
       [ROLES.PRAJA]: 0,
     },
   },
@@ -142,7 +143,7 @@ export const ROLE_POINTS_PRESETS = {
       [ROLES.RANI]: 700,
       [ROLES.MANTRI]: 500,
       [ROLES.POLICE]: 300,
-      [ROLES.KALLAN]: 0,
+      [ROLES.KALLAN]: 150,
       [ROLES.PRAJA]: 100,
     },
   },

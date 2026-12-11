@@ -14,10 +14,12 @@ import {
   pendingRoleReveals,
   pointsForRole,
   projectRoomForPlayer,
+  resolveRound,
   roleMetaFor,
   sanitizePhaseTimers,
   sanitizeRolePoints,
   sanitizeSettings,
+  shuffleArray,
   submitDiscoveryPick,
   syncRolesFromCards,
   validateRoleHierarchy,
@@ -229,18 +231,23 @@ test('projectRoomForPlayer never leaks a sealed role, on a card or in a seat', (
     assert.equal(card.role, card.holderId === rs.rajaId ? ROLES.RAJA : null);
   }
 
-  // Found seats become public, and the reveal phase opens everything. A discovery exchanges
-  // the two chits, so the finder is now the publicly-known Rani and the seat that was found
-  // carries the crown.
+  // Found seats become public, and the reveal phase opens everything. A discovery moves no
+  // chit, so the found seat is published with the very rank that was hunted — and the crown
+  // stays sealed on the finder's own seat.
   settle(rs);
   const crownSeat = rs.rajaId;
   const rani = seatHolding(rs, ROLES.RANI);
   submitDiscoveryPick(rs, players, crownSeat, rani, DEFAULT_SETTINGS);
   const afterFind = projectRoomForPlayer(room, viewer.id);
   assert.deepEqual(afterFind.roundState.discovery.revealedIds.slice().sort(), [crownSeat, rani].sort());
-  assert.equal(afterFind.players.find((p) => p.id === rani).role, ROLES.RAJA);
-  assert.equal(afterFind.players.find((p) => p.id === crownSeat).role, ROLES.RANI);
-  assert.equal(rs.rajaId, rani, 'the Raja chit travelled to the seat that was found');
+  assert.equal(afterFind.players.find((p) => p.id === rani).role, ROLES.RANI);
+  assert.equal(afterFind.players.find((p) => p.id === crownSeat).role, ROLES.RAJA);
+  assert.equal(
+    afterFind.roundState.cards.find((c) => c.holderId === rani).role,
+    ROLES.RANI,
+    'the chit that was found publishes its own rank'
+  );
+  assert.equal(rs.rajaId, crownSeat, 'the crown never left the finder after a correct pick');
   expireDiscoveryStep(rs, players, DEFAULT_SETTINGS);
   const revealed = projectRoomForPlayer(room, viewer.id);
   assert.deepEqual(revealed.roundState.revealedRoles, rs.rolesByPlayerId);
@@ -305,7 +312,7 @@ test('only the Raja may summon the court, and only once', () => {
 });
 
 // --- BRIEF TEST 1: four players, the Raja finds the Rani.
-test('TEST 1: a correct pick reveals the rank, pays the finder their own role and keeps them hunting', () => {
+test('TEST 1: a correct pick reveals the rank, pays the finder their own role, moves no chit and passes the turn', () => {
   const { players, rs, settings } = openCourt(4);
   assert.deepEqual(rs.discovery.sequence, [
     ROLES.RAJA,
@@ -326,25 +333,26 @@ test('TEST 1: a correct pick reveals the rank, pays the finder their own role an
   assert.equal(res.rung, 1, 'the result is attributed to the rung that was played');
   assert.deepEqual(rs.discovery.revealedIds, [crownSeat, raniSeat]);
 
-  // §2: the finder becomes the holder of the rank they uncovered, so exactly the two chits
-  // trade and no seat beside them moves.
-  assert.equal(movedChits(rs, before).length, 2, 'only the chooser and the found seat change hands');
-  assert.equal(rs.rolesByPlayerId[crownSeat], ROLES.RANI);
-  assert.equal(rs.rolesByPlayerId[raniSeat], ROLES.RAJA);
-  assert.equal(rs.raniId, crownSeat, 'the Rani chit now sits on the seat that found her');
-  assert.equal(rs.rajaId, raniSeat, 'the crown travels to the seat that was found');
+  // §2 NON-NEGOTIABLE: a correct selection exchanges no cards. Every chit stays exactly
+  // where it was, so the found seat still carries the rank that stepped into the light.
+  assert.deepEqual(res.swaps, [], 'a discovery reports no exchange');
+  assert.deepEqual(movedChits(rs, before), [], 'no chit changes hands on a correct pick');
+  assert.equal(rs.rolesByPlayerId[crownSeat], ROLES.RAJA);
+  assert.equal(rs.rolesByPlayerId[raniSeat], ROLES.RANI);
+  assert.equal(rs.raniId, raniSeat, 'the Rani chit never leaves the seat it was found on');
+  assert.equal(rs.rajaId, crownSeat, 'the crown stays on the finder');
 
-  // §2/§4: the discovery pays the rank the chooser was holding, to the chooser.
+  // §2: the discovery pays the rank the chooser was holding, to the chooser.
   assert.equal(res.award.playerId, crownSeat);
   assert.equal(res.award.roleId, ROLES.RAJA);
   assert.equal(res.award.amount, pointsForRole(ROLES.RAJA, settings));
   assert.equal(res.award.amount, 1000);
   assert.deepEqual(ledgerKeys(rs), [`discover:1:${ROLES.RAJA}:${crownSeat}`]);
 
-  // §2: the same seat carries the next rung, hunting the rank below the one it just found.
-  assert.equal(res.nextChooserId, crownSeat);
+  // §2: the DISCOVERED player becomes the next chooser, hunting the rung below their own.
+  assert.equal(res.nextChooserId, raniSeat);
   assert.equal(res.step.stepIndex, 2);
-  assert.equal(rs.discovery.chooserId, crownSeat);
+  assert.equal(rs.discovery.chooserId, raniSeat);
   assert.equal(rs.discovery.stepIndex, 2);
   assert.equal(rs.discovery.targetRole, ROLES.POLICE);
   assert.equal(rs.phase, GAME_PHASES.DISCOVERY);
@@ -465,17 +473,23 @@ test('TEST 3: repeated wrong picks exchange two chits each, never score, and lea
   }
   assert.equal(rs.resolution.caught, true);
   const awarded = rs.scoreLedger.filter((e) => e.kind === 'discover');
+  // One rung award per rung above the Kallan, plus the final-call bounty resolveRound pays
+  // the thief — that payout carries a null stepIndex, so it never collides with a rung award.
   assert.equal(awarded.length, rs.discovery.sequence.length - 1);
   assert.equal(new Set(awarded.map((e) => e.key)).size, awarded.length, 'no duplicate awards');
+  const thiefPay = rs.scoreLedger.find((e) => e.playerId === rs.kallanId);
+  assert.ok(thiefPay, '§4A: the caught thief is paid for the final call');
+  // The catch pays the value of the rank the final caller actually holds — the same
+  // "points of the chooser's current role" rule every rung above follows.
+  assert.equal(thiefPay.roleId, rs.discovery.history.at(-1).chooserRole);
   assert.equal(
-    rs.scoreLedger.some((e) => e.roleId === ROLES.KALLAN),
-    false,
-    '§4: the Kallan rung is never a payout'
+    thiefPay.amount,
+    pointsForRole(rs.discovery.history.at(-1).chooserRole, settings)
   );
 });
 
-// --- BRIEF TEST 4: a correct pick steps down the host-authored ladder.
-test('TEST 4: the finder keeps the turn and hunts the next highest configured role', () => {
+// --- BRIEF TEST 4: a correct pick steps the FOUND seat down the host-authored ladder.
+test('TEST 4: the discovered seat takes the turn and hunts the next highest configured role', () => {
   const custom = [
     { id: 'cr-a', name: 'Amachan', points: 300 },
     { id: 'cr-b', name: 'Yuvraj', points: 150 },
@@ -505,26 +519,39 @@ test('TEST 4: the finder keeps the turn and hunts the next highest configured ro
   const raniSeat = seatHolding(rs, ROLES.RANI);
   const found = submitDiscoveryPick(rs, players, crownSeat, raniSeat, settings);
   assert.equal(found.correct, true);
-  assert.equal(rs.discovery.chooserId, crownSeat, 'the finder keeps the turn, they do not pass it on');
-  assert.equal(rs.rolesByPlayerId[crownSeat], ROLES.RANI);
+  assert.deepEqual(found.swaps, [], 'the discovery exchanges no cards');
+  assert.equal(rs.rolesByPlayerId[raniSeat], ROLES.RANI, 'the found seat keeps the rank found on it');
+  assert.equal(
+    rs.discovery.chooserId,
+    raniSeat,
+    'the player holding the discovered role becomes the next chooser'
+  );
   assert.equal(
     rs.discovery.targetRole,
     'cr-a',
     'the next highest configured role is hunted, not a hardcoded Mantri'
   );
-  assert.equal(rs.raniId, crownSeat);
   assert.equal(roleMetaFor(rs.discovery.targetRole, rs.customRoles).name, 'Amachan');
 
-  // The second rung pays the rank the finder is now holding: the Rani price, to the same seat.
+  // The second rung is hunted by the Rani herself and pays the Rani price to her seat.
   settle(rs);
   const amachanSeat = seatHolding(rs, 'cr-a');
-  const second = submitDiscoveryPick(rs, players, crownSeat, amachanSeat, settings);
-  assert.equal(second.award.playerId, crownSeat);
+  const second = submitDiscoveryPick(rs, players, raniSeat, amachanSeat, settings);
+  assert.equal(second.correct, true);
+  assert.equal(second.award.playerId, raniSeat);
   assert.equal(second.award.roleId, ROLES.RANI);
   assert.equal(second.award.amount, 800);
-  assert.equal(rs.discovery.chooserId, crownSeat);
+  assert.deepEqual(
+    ledgerKeys(rs),
+    [
+      `discover:1:${ROLES.RAJA}:${crownSeat}`,
+      `discover:2:${ROLES.RANI}:${raniSeat}`,
+    ],
+    'each rung pays its own finder, not one seat all the way down'
+  );
+  assert.equal(rs.discovery.chooserId, amachanSeat);
   assert.equal(rs.discovery.targetRole, 'cr-b');
-  assert.equal(rs.rolesByPlayerId[crownSeat], 'cr-a');
+  assert.equal(rs.rolesByPlayerId[amachanSeat], 'cr-a');
   // A seat that has been found carries a public rank and is never searched again this rung.
   for (const cleared of [raniSeat, amachanSeat]) {
     assert.equal(rs.discovery.revealedIds.includes(cleared), true);
@@ -592,14 +619,94 @@ function toFinalRung(rs, players, settings) {
   return rs.discovery.chooserId;
 }
 
-// --- BRIEF TEST 5: the Police names the Kallan (scenario A).
-test('TEST 5: naming the Kallan pays the Police, scores the thief nothing and ends the round at once', () => {
-  // A host-priced Kallan must not survive sanitising: §4 pins the thief at zero.
+// --- The brief's worked example, dealt exactly as written: P1 Raja, P2 Police, P3 Rani,
+// P4 Kallan, then the six picks the spec plays out.
+test('the spec worked example lands P1=800, P2=0, P3=400, P4=1000', () => {
+  const players = makePlayers(4);
+  const [p1, p2, p3, p4] = players.map((p) => p.id);
+  const settings = settingsWith({
+    rolePoints: { ...DEFAULT_ROLE_POINTS, [ROLES.KALLAN]: 900 },
+  });
+  const rs = createNewRound(players, 1, settings);
+  const fixed = { [p1]: ROLES.RAJA, [p2]: ROLES.POLICE, [p3]: ROLES.RANI, [p4]: ROLES.KALLAN };
+  // Re-deal the shuffled chits so the ranks land on the seats the example names, then rebuild
+  // every derived index from the cards — the same way a scratch reveal would.
+  rs.cards.forEach((card) => {
+    card.holderId = Object.keys(fixed).find((id) => fixed[id] === card.role);
+  });
+  syncRolesFromCards(rs);
+  players.forEach((p) => markRoleRevealed(rs, p.id));
+  advanceToRajaReveal(rs, settings);
+  acknowledgeRaja(rs, p1, 'Player 1', settings, players);
+
+  // Pick 1 — the Raja names P4 and misses: the two chits trade and P4 takes the turn.
+  settle(rs);
+  const first = submitDiscoveryPick(rs, players, p1, p4, settings);
+  assert.equal(first.correct, false);
+  assert.equal(rs.rolesByPlayerId[p1], ROLES.KALLAN);
+  assert.equal(rs.rolesByPlayerId[p4], ROLES.RAJA);
+  assert.equal(rs.discovery.chooserId, p4);
+  assert.equal(rs.discovery.targetRole, ROLES.RANI, 'a miss keeps hunting the same rank');
+
+  // Pick 2 — P4 finds the Rani on P3: +1000 to P4, no chit moves, P3 takes the hunt.
+  settle(rs);
+  const second = submitDiscoveryPick(rs, players, p4, p3, settings);
+  assert.equal(second.correct, true);
+  assert.equal(second.award.playerId, p4);
+  assert.equal(second.award.amount, 1000);
+  assert.equal(rs.rolesByPlayerId[p3], ROLES.RANI, 'a discovery moves no chit');
+  assert.equal(rs.discovery.chooserId, p3);
+  assert.equal(rs.discovery.targetRole, ROLES.POLICE);
+
+  // Pick 3 — P3 names P1 and misses: their chits trade, so P1 now holds the Rani.
+  settle(rs);
+  const third = submitDiscoveryPick(rs, players, p3, p1, settings);
+  assert.equal(third.correct, false);
+  assert.equal(rs.rolesByPlayerId[p1], ROLES.RANI);
+  assert.equal(rs.rolesByPlayerId[p3], ROLES.KALLAN, 'the Raja chit went the other way, so P3 is now the thief');
+  assert.equal(rs.discovery.chooserId, p1);
+  assert.equal(rs.discovery.targetRole, ROLES.POLICE);
+
+  // Pick 4 — P1 finds the Police on P2: +800 to P1, P2 takes the hunt for the Kallan.
+  settle(rs);
+  const fourth = submitDiscoveryPick(rs, players, p1, p2, settings);
+  assert.equal(fourth.correct, true);
+  assert.equal(fourth.award.playerId, p1);
+  assert.equal(fourth.award.amount, 800);
+  assert.equal(rs.discovery.chooserId, p2);
+  assert.equal(rs.discovery.targetRole, ROLES.KALLAN);
+
+  // Pick 5 — P2 names the Kallan chit sitting on P3: P3 banks the Police value, round over.
+  settle(rs);
+  const fifth = submitDiscoveryPick(rs, players, p2, p3, settings);
+  assert.equal(fifth.correct, true);
+  assert.equal(fifth.endsRound, true);
+  assert.equal(rs.rolesByPlayerId[p3], ROLES.KALLAN, 'the third exchange moved the thief here');
+  assert.equal(rs.rolesByPlayerId[p1], ROLES.RANI, 'and the Rani rode the same exchange to P1');
+  assert.equal(fifth.award.playerId, p3);
+  assert.equal(fifth.award.roleId, ROLES.POLICE);
+  assert.equal(fifth.award.amount, pointsForRole(ROLES.POLICE, settings));
+
+  assert.deepEqual(
+    {
+      p1: rs.roundScores[p1].totalPoints,
+      p2: rs.roundScores[p2].totalPoints,
+      p3: rs.roundScores[p3].totalPoints,
+      p4: rs.roundScores[p4].totalPoints,
+    },
+    { p1: 800, p2: 0, p3: 400, p4: 1000 }
+  );
+});
+
+// --- BRIEF TEST 5: the final call is correct (scenario A).
+test('TEST 5: naming the Kallan settles at once — no exchange, and the thief banks the finder rank bounty', () => {
+  // A host-priced Kallan is a real number now, so the catch (finder's rank) and the escape
+  // (the Kallan's own rank) pay visibly different amounts.
   const settings = sanitizeSettings({
     ...structuredClone(DEFAULT_SETTINGS),
     rolePoints: { ...DEFAULT_ROLE_POINTS, [ROLES.KALLAN]: 900 },
   });
-  assert.equal(settings.rolePoints[ROLES.KALLAN], 0);
+  assert.equal(settings.rolePoints[ROLES.KALLAN], 900, '§1: the Kallan is host-configurable');
 
   // Seven seats keeps two sealed citizens, which is what lets the patrol post a warrant.
   const { players, rs } = openCourt(7, settings);
@@ -610,19 +717,22 @@ test('TEST 5: naming the Kallan pays the Police, scores the thief nothing and en
     ROLES.POLICE,
     ROLES.KALLAN,
   ]);
-  const crownSeat = rs.rajaId;
   const policeSeat = toFinalRung(rs, players, settings);
+  // Under the no-swap rule each rank stays on the seat it was found on, so rung k was banked
+  // by the seat that hunted it: the crown, then the Rani seat, then the Mantri seat.
+  const raniSeat = rs.discovery.history[0].targetId;
+  const mantriSeat = rs.discovery.history[1].targetId;
   assert.equal(rs.phase, GAME_PHASES.POLICE_IDENTIFY);
-  assert.equal(rs.discovery.chooserId, rs.policeId);
+  assert.equal(rs.discovery.chooserId, policeSeat);
+  assert.equal(rs.rolesByPlayerId[policeSeat], ROLES.POLICE, 'the final chooser truly holds the Police chit');
   assert.equal(rs.policeAction.publicClue.type, 'WARRANT');
   assert.equal(rs.policeAction.publicClue.suspectIds.length, 2);
   assert.ok(rs.policeAction.publicClue.suspectIds.includes(rs.kallanId));
-  // Every rung above was banked by the one seat that kept the turn all the way down.
-  assert.equal(policeSeat, crownSeat);
+  // Each rung paid its own finder, so the awards are spread across the seats that hunted.
   assert.deepEqual(ledgerKeys(rs), [
-    `discover:1:${ROLES.RAJA}:${crownSeat}`,
-    `discover:2:${ROLES.RANI}:${crownSeat}`,
-    `discover:3:${ROLES.MANTRI}:${crownSeat}`,
+    `discover:1:${ROLES.RAJA}:${rs.rajaId}`,
+    `discover:2:${ROLES.RANI}:${raniSeat}`,
+    `discover:3:${ROLES.MANTRI}:${mantriSeat}`,
   ]);
   const before = holderByCard(rs);
 
@@ -630,12 +740,17 @@ test('TEST 5: naming the Kallan pays the Police, scores the thief nothing and en
   assert.equal(res.ok, true);
   assert.equal(res.correct, true);
   assert.equal(res.endsRound, true);
+  // §4A: the points go to the player holding the Kallan, priced at the caller's own rank —
+  // here the Police chit, exactly as the brief's §4A words it.
+  assert.equal(rs.rolesByPlayerId[policeSeat], ROLES.POLICE);
+  assert.equal(res.award.playerId, rs.kallanId);
   assert.equal(res.award.roleId, ROLES.POLICE);
-  assert.equal(res.award.playerId, policeSeat);
   assert.equal(res.award.amount, pointsForRole(ROLES.POLICE, settings));
+  assert.notEqual(res.award.playerId, policeSeat, 'the finder themselves is never paid for the catch');
+  assert.notEqual(res.award.amount, pointsForRole(ROLES.RANI, settings));
   // §3A: the catch is settled on the call itself — no exchange, no hand-off.
   assert.deepEqual(res.swaps, []);
-  assert.equal(movedChits(rs, before).length, 0, 'the final call moves no chit');
+  assert.deepEqual(movedChits(rs, before), [], 'the final call moves no chit');
   assert.equal(res.nextChooserId, undefined, 'the final call never passes the turn');
   assert.equal(rs.identification.correct, true);
   assert.equal(rs.identification.targetId, rs.kallanId);
@@ -643,64 +758,68 @@ test('TEST 5: naming the Kallan pays the Police, scores the thief nothing and en
   assert.equal(rs.resolution.by, 'POLICE');
   assert.equal(rs.discovery.complete, true);
   assert.equal(rs.discovery.lockedUntil, null);
-  assert.equal(rs.discovery.chooserId, policeSeat);
   assert.equal(rs.phase, GAME_PHASES.REVEAL_ROLES);
-  assert.equal(rs.roundScores[rs.kallanId].totalPoints, 0, '§4: the Kallan is never paid');
-  assert.equal(rs.roundScores[rs.kallanId].bonusPoints, 0);
-  assert.match(rs.roundScores[rs.kallanId].reason, /Caught red-handed/);
-  assert.equal(rs.roundScores[policeSeat].totalPoints, 1000 + 800 + 600 + 400);
+  assert.equal(rs.roundScores[rs.kallanId].totalPoints, pointsForRole(ROLES.POLICE, settings));
+  assert.match(rs.roundScores[rs.kallanId].reason, /Named as the Kallan/);
+  assert.equal(rs.roundScores[policeSeat].totalPoints, 0, 'the final caller scores nothing');
+  assert.equal(rs.roundScores[raniSeat].totalPoints, pointsForRole(ROLES.RANI, settings));
+  const catchEvent = rs.events.filter((e) => e.type === 'caught').at(-1);
+  assert.match(catchEvent.text, /POLICE CAUGHT KALLAN/i);
 
   // The search is over: no second selection, and no re-settlement of the round.
   assert.equal(submitDiscoveryPick(rs, players, policeSeat, rs.kallanId, settings).ok, false);
-  expireDiscoveryStep(rs, players, settings);
+  assert.equal(expireDiscoveryStep(rs, players, settings).ok, false);
   assert.equal(rs.discovery.complete, true);
+  // Rung 4 pays once: a retry and a watchdog race can never double-credit the catch.
   assert.deepEqual(ledgerKeys(rs).sort(), [
-    `discover:1:${ROLES.RAJA}:${crownSeat}`,
-    `discover:2:${ROLES.RANI}:${crownSeat}`,
-    `discover:3:${ROLES.MANTRI}:${crownSeat}`,
-    `discover:4:${ROLES.POLICE}:${crownSeat}`,
+    `discover:1:${ROLES.RAJA}:${rs.rajaId}`,
+    `discover:2:${ROLES.RANI}:${raniSeat}`,
+    `discover:3:${ROLES.MANTRI}:${mantriSeat}`,
+    `discover:-:${res.award.roleId}:${rs.kallanId}`,
   ].sort());
-  assert.equal(
-    rs.scoreLedger.some((e) => e.roleId === ROLES.KALLAN),
-    false,
-    '§4: the Kallan rung is not a payout, in any direction'
-  );
 });
 
-// --- BRIEF TEST 6: the Police names the wrong seat (scenario B).
-test('TEST 6: a wrong final call ends the round with no exchange, no hand-off and no second pick', () => {
+// --- BRIEF TEST 6: the final call is wrong (scenario B).
+test('TEST 6: a wrong final call ends the round with no exchange, no hand-off, and the thief banks the escape bounty', () => {
   const settings = sanitizeSettings({
     ...structuredClone(DEFAULT_SETTINGS),
-    rolePoints: { ...DEFAULT_ROLE_POINTS, [ROLES.KALLAN]: 900 },
+    rolePoints: { ...DEFAULT_ROLE_POINTS, [ROLES.KALLAN]: 250 },
   });
   const { players, rs } = openCourt(6, settings);
   const policeSeat = toFinalRung(rs, players, settings);
+  const raniSeat = rs.discovery.history[0].targetId;
   const thief = rs.kallanId;
   const before = holderByCard(rs);
 
   const wrong = wrongSeatFor(rs, players);
-  assert.ok(wrong, 'the sealed citizen gives the Police a wrong seat to find');
+  assert.ok(wrong, 'the sealed citizen gives the final chooser a wrong seat to find');
   const res = submitDiscoveryPick(rs, players, policeSeat, wrong, settings);
   assert.equal(res.ok, true);
   assert.equal(res.correct, false);
-  assert.equal(res.award, null, '§3B: an unsuccessful attempt never pays the Police');
-  assert.equal(res.endsRound, true, '§3B: the miss settles the round immediately');
+  assert.equal(res.award, null, '§4B: an unsuccessful final call never pays the Police');
+  assert.equal(res.endsRound, true, '§4B: the miss settles the round immediately');
   assert.equal(res.nextChooserId, undefined);
   // No card exchange, no chooser transfer.
   assert.deepEqual(res.swaps, []);
   assert.deepEqual(movedChits(rs, before), [], 'no chit moves on the final call');
-  assert.equal(rs.discovery.chooserId, policeSeat, 'the Police keeps their seat');
+  assert.equal(rs.discovery.chooserId, policeSeat, 'the final chooser keeps their seat');
   assert.equal(rs.kallanId, thief, 'the Kallan chit never moved');
   assert.equal(rs.identification.correct, false);
   assert.equal(rs.identification.targetId, wrong);
   assert.equal(rs.resolution.caught, false);
   assert.equal(rs.resolution.by, 'POLICE');
   assert.equal(rs.phase, GAME_PHASES.REVEAL_ROLES);
-  assert.equal(rs.roundScores[thief].totalPoints, 0, '§4: an escaped Kallan still scores nothing');
-  assert.equal(rs.roundScores[thief].bonusPoints, 0);
-  assert.match(rs.roundScores[thief].reason, /Never named/);
-  // The final call itself pays nothing; the rungs already found stand.
+  // §4B: the ACTUAL Kallan player is paid their own rank's configured value.
+  assert.equal(rs.roundScores[thief].totalPoints, 250);
+  assert.equal(rs.scoreLedger.filter((e) => e.roleId === ROLES.KALLAN).length, 1);
+  assert.match(rs.roundScores[thief].reason, /Never named|escape bounty/);
+  const escapeEvent = rs.events.filter((e) => e.type === 'escaped').at(-1);
+  assert.match(escapeEvent.text, /KALLAN ESCAPED/i);
+  // The missed call itself pays no rung award to anyone.
   assert.equal(rs.scoreLedger.some((e) => e.stepIndex === 4), false);
+  assert.equal(rs.roundScores[policeSeat].totalPoints, 0, 'the missed final call pays its own caller');
+  assert.equal(rs.roundScores[raniSeat].totalPoints, 800, 'the Rani banked the rung she hunted');
+  assert.equal(rs.roundScores[wrong].totalPoints, 0, 'the wrongly named seat scores nothing');
 
   // §5: one settlement only. A second pick, then the watchdog, change nothing.
   settle(rs);
@@ -709,7 +828,8 @@ test('TEST 6: a wrong final call ends the round with no exchange, no hand-off an
   assert.match(retry.error, /No one is searching/);
   expireDiscoveryStep(rs, players, settings);
   assert.equal(rs.resolution.caught, false);
-  assert.equal(rs.scoreLedger.length, 3);
+  // The three rung awards already earned, plus exactly one escape bounty.
+  assert.equal(rs.scoreLedger.length, 4);
 });
 
 test('the final call is settled once, whichever way a long court lands it', () => {
@@ -718,26 +838,48 @@ test('the final call is settled once, whichever way a long court lands it', () =
     rolePoints: { ...DEFAULT_ROLE_POINTS, [ROLES.KALLAN]: 750 },
   });
   for (let attempt = 0; attempt < 20; attempt += 1) {
-    // Ten seats keeps several sealed decoys in play, so the Police can strike out.
+    // Ten seats keeps several sealed decoys in play, so the final chooser can strike out.
     const { players, rs } = openCourt(10, settings);
     const policeSeat = toFinalRung(rs, players, settings);
     const thief = rs.kallanId;
 
     const wrong = wrongSeatFor(rs, players);
-    assert.ok(wrong, `a 10-seat court offers the Police a wrong seat (${attempt})`);
+    assert.ok(wrong, `a 10-seat court offers the final chooser a wrong seat (${attempt})`);
     const res = submitDiscoveryPick(rs, players, policeSeat, wrong, settings);
     assert.equal(res.correct, false);
-    assert.equal(res.award, null, 'a miss never pays the Police');
+    assert.equal(res.award, null, 'a miss never pays the finder seat');
     assert.equal(rs.kallanId, thief, 'the Kallan chit is never drawn into an exchange');
     assert.equal(rs.discovery.complete, true, 'the first miss closes the ladder');
-    assert.equal(rs.roundScores[thief].totalPoints, 0, '§4: the thief is priced at nothing');
-    assert.equal(rs.scoreLedger.some((e) => e.roleId === ROLES.KALLAN), false);
-    // Nothing after the call — not even the watchdog — can pay the rung a second time.
+    // §4B: the escaped thief is paid their own configured rank value — exactly once.
+    assert.equal(rs.roundScores[thief].totalPoints, 750, '§4B: the escape bounty lands');
+    assert.equal(rs.scoreLedger.filter((e) => e.roleId === ROLES.KALLAN).length, 1);
+    // Nothing after the call — not even the watchdog — can pay the bounty a second time.
     settle(rs);
     assert.equal(submitDiscoveryPick(rs, players, thief, policeSeat, settings).ok, false);
     expireDiscoveryStep(rs, players, settings);
     assert.equal(rs.resolution.caught, false);
-    assert.equal(rs.roundScores[thief].totalPoints, 0);
+    assert.equal(rs.roundScores[thief].totalPoints, 750, 'a double settle cannot double-pay');
+    assert.equal(rs.scoreLedger.filter((e) => e.roleId === ROLES.KALLAN).length, 1);
+  }
+
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const { players, rs } = openCourt(10, settings);
+    const policeSeat = toFinalRung(rs, players, settings);
+    const thief = rs.kallanId;
+
+    const res = submitDiscoveryPick(rs, players, policeSeat, thief, settings);
+    assert.equal(res.correct, true);
+    assert.equal(res.endsRound, true);
+    // §4A: a catch pays the caller's own rank value to the thief, and pays it once.
+    assert.equal(rs.roundScores[thief].totalPoints, pointsForRole(ROLES.POLICE, settings));
+    assert.equal(rs.scoreLedger.some((e) => e.roleId === ROLES.KALLAN), false);
+    settle(rs);
+    assert.equal(submitDiscoveryPick(rs, players, policeSeat, thief, settings).ok, false);
+    expireDiscoveryStep(rs, players, settings);
+    assert.equal(rs.roundScores[thief].totalPoints, pointsForRole(ROLES.POLICE, settings));
+    // The thief is credited only by the final bounty: a retried settle adds nothing.
+    assert.equal(rs.scoreLedger.filter((e) => e.stepIndex === null).length, 1);
+    assert.equal(rs.scoreLedger.filter((e) => e.playerId === thief).length, 1);
   }
 
   // The identical rule on an all-AI court: nothing in the payout path reads `isBot`.
@@ -749,23 +891,32 @@ test('the final call is settled once, whichever way a long court lands it', () =
   const botThief = botGame.rs.kallanId;
   const wrong = wrongSeatFor(botGame.rs, botGame.players);
   const res = submitDiscoveryPick(botGame.rs, botGame.players, botChooser, wrong, settings);
-  assert.equal(res.award, null, 'an AI Police is not paid for a miss either');
+  assert.equal(res.award, null, 'an AI final chooser is not paid for a miss either');
   assert.equal(res.endsRound, true);
-  assert.equal(botGame.rs.roundScores[botThief].totalPoints, 0);
-  // Only the three rungs above the Police ever paid out; the missed final call pays nothing.
-  assert.equal(botGame.rs.scoreLedger.filter((e) => e.kind === 'discover').length, 3);
+  assert.equal(botGame.rs.roundScores[botThief].totalPoints, 750);
+  // The rungs above the final call each paid one finder; the miss pays only the escape bounty.
+  const botDiscovers = botGame.rs.scoreLedger.filter((e) => e.kind === 'discover');
+  assert.equal(botDiscovers.length, botGame.rs.discovery.sequence.length - 1);
+  assert.equal(botGame.rs.scoreLedger.filter((e) => e.stepIndex !== null).length, 3);
 });
 
-test('an expired rung settles the round as an escape and pays the Kallan nothing', () => {
+test('an expired rung settles the round as an escape and pays the thief the escape bounty', () => {
   const settings = sanitizeSettings({
     ...structuredClone(DEFAULT_SETTINGS),
     rolePoints: { ...DEFAULT_ROLE_POINTS, [ROLES.KALLAN]: 750 },
   });
   const { players, rs } = openCourt(6, settings);
   const hunter = rs.rajaId;
-  // The Raja searches once, fails, and the clock runs out before the new chooser acts.
-  const miss = submitDiscoveryPick(rs, players, hunter, wrongSeatFor(rs, players), settings);
-  assert.equal(rs.scoreLedger.length, 0);
+  const thiefSeat = rs.kallanId;
+  // The Raja searches a sealed non-thief seat, fails, and the clock runs out before the new
+  // chooser acts — the thief must stay sealed for the escape payout to be the Kallan's own.
+  const missSeat = getDiscoveryCandidateIds(rs, players).find(
+    (id) => rs.rolesByPlayerId[id] !== ROLES.RANI && id !== thiefSeat
+  );
+  const miss = submitDiscoveryPick(rs, players, hunter, missSeat, settings);
+  assert.equal(miss.correct, false);
+  assert.equal(rs.kallanId, thiefSeat, 'the thief chit stayed out of the exchange');
+  assert.equal(rs.scoreLedger.length, 0, 'a miss above the Kallan scores nothing');
   assert.equal(rs.discovery.chooserId, miss.nextChooserId);
 
   const res = expireDiscoveryStep(rs, players, settings);
@@ -775,14 +926,17 @@ test('an expired rung settles the round as an escape and pays the Kallan nothing
   assert.equal(rs.resolution.caught, false);
   assert.equal(rs.resolution.by, 'DISCOVERY');
   assert.equal(rs.phase, GAME_PHASES.REVEAL_ROLES);
-  assert.equal(rs.roundScores[rs.kallanId].totalPoints, 0);
-  assert.equal(rs.roundScores[hunter].totalPoints, 0, 'an unfinished rung pays nobody');
+  // §6: a ladder that breaks below the final rung still settles as an escape, and the thief
+  // is paid the Kallan's own configured value — no rung award ever reached the Kallan rung.
+  assert.equal(rs.roundScores[rs.kallanId].totalPoints, 750);
+  assert.equal(rs.scoreLedger.filter((e) => e.roleId === ROLES.KALLAN).length, 1);
+  assert.equal(rs.roundScores[hunter].totalPoints, 0, 'an unfinished rung pays no finder');
   // Settling twice (a watchdog racing a late client action) cannot double-pay.
   const second = expireDiscoveryStep(rs, players, settings);
   assert.equal(second.ok, false);
-  assert.equal(rs.scoreLedger.length, 0);
+  assert.equal(rs.scoreLedger.length, 1);
 
-  // An expired final rung is the same story: the round closes unpaid.
+  // An expired final rung is still an escape: the thief takes the Kallan's own value.
   const late = openCourt(6, settings);
   const policeSeat = toFinalRung(late.rs, late.players, settings);
   const caught = expireDiscoveryStep(late.rs, late.players, settings);
@@ -790,7 +944,7 @@ test('an expired rung settles the round as an escape and pays the Kallan nothing
   assert.equal(late.rs.identification.expired, true);
   assert.equal(late.rs.identification.policeId, policeSeat);
   assert.equal(late.rs.resolution.caught, false);
-  assert.equal(late.rs.roundScores[late.rs.kallanId].totalPoints, 0);
+  assert.equal(late.rs.roundScores[late.rs.kallanId].totalPoints, 750);
   assert.equal(late.rs.scoreLedger.some((e) => e.stepIndex === 4), false);
 });
 
@@ -861,6 +1015,88 @@ test('computeStandings aggregates every round once, and reports ties', () => {
   assert.equal(standings.reduce((sum, row) => sum + row.totalScore, 0), 3600);
 });
 
+test('a new round re-deals the ladder, clears the hunt, and leaves the running scoreboard alone', () => {
+  const players = makePlayers(6);
+  const settings = settingsWith({ totalRounds: 5 });
+  const running = Object.fromEntries(players.map((p) => [p.id, 0]));
+  const deals = [];
+  const deckAt = roleMultiset(createNewRound(players, 1, settings));
+
+  for (let round = 1; round <= 5; round += 1) {
+    const rs = createNewRound(players, round, settings);
+
+    // ---- A fresh deal is a sealed court again: no search state carries over from the last round.
+    assert.equal(rs.roundNumber, round);
+    assert.equal(rs.phase, GAME_PHASES.ROLE_ASSIGNMENT);
+    assert.equal(
+      rs.rajaAcknowledged,
+      false,
+      'the crown is dealt but never announced before the chits are scratched'
+    );
+    assert.equal(rs.discovery.stepIndex, 0);
+    assert.equal(rs.discovery.chooserId, null);
+    assert.equal(rs.discovery.complete, false);
+    assert.deepEqual(rs.discovery.history, []);
+    assert.deepEqual(rs.discovery.swapLog, []);
+    assert.deepEqual(rs.scoreLedger, [], 'the ledger is per-round, not per-match');
+    assert.equal(rs.roundScores, null);
+    assert.equal(rs.resolution, null);
+    assert.equal(rs.identification, null);
+    assert.deepEqual(roleMultiset(rs), deckAt, 'the same ranks are dealt every round');
+    deals.push(players.map((p) => `${p.id}:${rs.rolesByPlayerId[p.id]}`).join('|'));
+
+    // ---- Walk the whole ladder the way the court would: every rung found, one hand-off each.
+    players.forEach((p) => markRoleRevealed(rs, p.id));
+    advanceToRajaReveal(rs, settings);
+    acknowledgeRaja(rs, rs.rajaId, 'Raja', settings, players);
+    let guard = 0;
+    while (!rs.discovery.complete && guard < 10) {
+      guard += 1;
+      settle(rs);
+      const before = holderByCard(rs);
+      const res = submitDiscoveryPick(
+        rs,
+        players,
+        rs.discovery.chooserId,
+        seatHolding(rs, rs.discovery.targetRole),
+        settings
+      );
+      assert.equal(res.ok, true, JSON.stringify(res));
+      assert.deepEqual(movedChits(rs, before), [], 'a found rung never moves a chit');
+    }
+    assert.equal(rs.phase, GAME_PHASES.REVEAL_ROLES);
+
+    // ---- A watchdog that re-settles the finished round writes no second payment.
+    const settledLedger = structuredClone(rs.scoreLedger);
+    resolveRound(rs, players, settings, {
+      caught: rs.resolution.caught,
+      by: rs.resolution.by,
+    });
+    assert.deepEqual(rs.scoreLedger, settledLedger, 'the bounty is idempotent');
+    assert.equal(
+      new Set(ledgerKeys(rs)).size,
+      rs.scoreLedger.length,
+      'one key, one payment, for the whole round'
+    );
+
+    // ---- The match score is what the room accumulates between rounds.
+    for (const [playerId, score] of Object.entries(rs.roundScores)) {
+      running[playerId] += score.totalPoints;
+    }
+  }
+
+  assert.equal(
+    new Set(deals).size > 1,
+    true,
+    'five fresh deals cannot all seat the same ranks the same way'
+  );
+  assert.equal(Object.keys(running).length, players.length);
+  assert.ok(
+    Object.values(running).reduce((sum, total) => sum + total, 0) > 0,
+    'the running scoreboard carried real points across every round'
+  );
+});
+
 test('pointsForRole prices a host role by its own authored value', () => {
   const settings = settingsWith({
     rolePoints: { ...DEFAULT_ROLE_POINTS, [ROLES.MANTRI]: 600 },
@@ -874,7 +1110,7 @@ test('pointsForRole prices a host role by its own authored value', () => {
   assert.equal(pointsForRole('cr-missing', settings, custom), 0);
 });
 
-test('sanitizeSettings clamps phase timers and prices the Kallan at nothing', () => {
+test('sanitizeSettings clamps phase timers and keeps the Kallan host-priced', () => {
   const settings = sanitizeSettings({
     totalRounds: 3,
     phaseTimers: {
@@ -892,9 +1128,10 @@ test('sanitizeSettings clamps phase timers and prices the Kallan at nothing', ()
   assert.equal(settings.rolePoints[ROLES.RAJA], DEFAULT_ROLE_POINTS[ROLES.RAJA], 'out of range is ignored');
   assert.equal(settings.rolePoints[ROLES.RANI], DEFAULT_ROLE_POINTS[ROLES.RANI]);
   assert.equal(settings.rolePoints[ROLES.MANTRI], 601);
-  // §4: no host table can price the thief.
-  assert.equal(settings.rolePoints[ROLES.KALLAN], 0);
-  assert.equal(sanitizeRolePoints({ [ROLES.KALLAN]: 5000 })[ROLES.KALLAN], 0);
+  // §1: the Kallan is a host-priced rank like any other — accepted, and clamped to the cap.
+  assert.equal(settings.rolePoints[ROLES.KALLAN], 250);
+  assert.equal(sanitizeRolePoints({ [ROLES.KALLAN]: 5000 })[ROLES.KALLAN], 5000);
+  assert.equal(sanitizeRolePoints({ [ROLES.KALLAN]: 99999 })[ROLES.KALLAN], DEFAULT_ROLE_POINTS[ROLES.KALLAN]);
   assert.deepEqual(
     Object.keys(sanitizePhaseTimers({})).sort(),
     Object.keys(PHASE_TIMER_LIMITS).sort()

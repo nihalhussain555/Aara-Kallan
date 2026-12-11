@@ -147,7 +147,6 @@ test('custom role points settle into the round scores beside the royal roles', (
   const holder = players.find((p) => rs.rolesByPlayerId[p.id] === custom[0].id);
   assert.ok(holder, 'the custom role was dealt to somebody');
   assert.notEqual(holder.id, rs.kallanId);
-  assert.equal(rs.rolesByPlayerId[rs.kallanId], ROLES.KALLAN);
   assert.deepEqual(rs.discovery.sequence, [
     ROLES.RAJA,
     ROLES.RANI,
@@ -156,37 +155,52 @@ test('custom role points settle into the round scores beside the royal roles', (
     ROLES.KALLAN,
   ]);
 
-  // Walk the ladder. A correct pick keeps the turn with the finder, so one seat hunts every
-  // rung and banks the host-authored Charana price exactly like a royal rung.
+  // Walk the ladder. A correct pick passes the turn to the seat that was found, so every rung
+  // is banked by the rung above it — the host-authored Charana price pays out exactly like a
+  // royal rung, just to a different seat.
   const crownSeat = rs.rajaId;
+  let expectedFinder = crownSeat;
   while (rs.discovery.targetRole !== ROLES.KALLAN) {
     rs.discovery.lockedUntil = 0;
     const target = rs.cards.find((c) => c.role === rs.discovery.targetRole).holderId;
     const res = submitDiscoveryPick(rs, players, rs.discovery.chooserId, target, DEFAULT_SETTINGS);
     assert.equal(res.correct, true, JSON.stringify(res));
-    assert.equal(rs.discovery.chooserId, crownSeat, 'the finder carries the search downward');
+    assert.equal(res.award.playerId, expectedFinder, 'each rung pays the seat that hunted it');
+    assert.equal(rs.discovery.chooserId, target, 'the discovered player carries the search downward');
+    expectedFinder = target;
   }
   rs.discovery.lockedUntil = 0;
-  submitDiscoveryPick(rs, players, crownSeat, rs.kallanId, DEFAULT_SETTINGS);
+  const finalCall = submitDiscoveryPick(rs, players, rs.discovery.chooserId, rs.kallanId, DEFAULT_SETTINGS);
+  assert.equal(finalCall.correct, true);
   assert.equal(rs.resolution.caught, true);
 
   const hunter = rs.roundScores[crownSeat];
   assert.deepEqual(
-    hunter.discoveries.map((e) => e.amount).sort((a, b) => a - b),
-    [320, 400, 800, 1000],
-    'the Charana rung pays its authored value into the same seat as the royal rungs'
+    hunter.discoveries.map((e) => e.amount),
+    [1000],
+    'the crown only ever hunted the Rani before the turn passed down'
   );
-  assert.equal(hunter.totalPoints, 320 + 800 + 1000 + DEFAULT_ROLE_POINTS[ROLES.POLICE]);
+  assert.deepEqual(
+    rs.scoreLedger.map((e) => e.amount).sort((a, b) => a - b),
+    [320, 400, 800, 1000],
+    'the three rung awards plus the final bounty, the Charana price included'
+  );
+  assert.equal(hunter.totalPoints, 1000);
   const charanaPay = rs.scoreLedger.find((e) => e.roleId === custom[0].id);
   assert.equal(charanaPay.amount, 320);
   assert.equal(charanaPay.roleName, 'Charana');
   assert.equal(roleMetaFor(charanaPay.roleId, custom).name, 'Charana');
-  // The seat that was found as the Charana now carries the rung above it, and never hunted.
-  assert.equal(rs.rolesByPlayerId[holder.id], ROLES.RANI);
-  assert.equal(rs.roundScores[holder.id].roleName, 'Rani');
-  assert.equal(rs.roundScores[holder.id].totalPoints, 0);
-  assert.equal(rs.policeId, crownSeat, 'the crown chased the whole ladder down');
-  assert.equal(rs.roundScores[rs.kallanId].totalPoints, 0);
+  // The caller held the Police chit on the final call, so the thief collects its value and the
+  // caller itself is paid nothing for the catch.
+  const finalPick = rs.discovery.history.at(-1);
+  assert.equal(rs.rolesByPlayerId[finalPick.chooserId], ROLES.POLICE);
+  assert.equal(rs.roundScores[rs.kallanId].totalPoints, DEFAULT_ROLE_POINTS[ROLES.POLICE]);
+  assert.equal(rs.roundScores[finalPick.chooserId].totalPoints, 0);
+  // Each rung paid its own hunter: crown → Rani seat → Charana seat.
+  const raniSeat = rs.cards.find((c) => c.role === ROLES.RANI).holderId;
+  const charanaSeat = rs.cards.find((c) => c.role === custom[0].id).holderId;
+  assert.equal(rs.roundScores[raniSeat].totalPoints, 800, 'the Rani banked the Charana rung');
+  assert.equal(rs.roundScores[charanaSeat].totalPoints, 320, 'the Charana banked the Police rung');
   // The sealed citizen never scores: it was only ever a decoy.
   const praja = players.find((p) => rs.rolesByPlayerId[p.id] === ROLES.PRAJA);
   assert.equal(rs.roundScores[praja.id].totalPoints, 0);
@@ -203,15 +217,18 @@ test('a room without custom roles scores from the configured rank table only', (
   assert.deepEqual(rs.customRoles, []);
 
   const crownSeat = rs.rajaId;
+  let expectedFinder = crownSeat;
   while (rs.discovery.targetRole !== ROLES.KALLAN) {
     rs.discovery.lockedUntil = 0;
     const target = rs.cards.find((c) => c.role === rs.discovery.targetRole).holderId;
-    submitDiscoveryPick(rs, players, rs.discovery.chooserId, target, settings);
+    const res = submitDiscoveryPick(rs, players, rs.discovery.chooserId, target, settings);
+    assert.equal(res.award.playerId, expectedFinder);
+    expectedFinder = target;
   }
   rs.discovery.lockedUntil = 0;
-  submitDiscoveryPick(rs, players, crownSeat, rs.kallanId, settings);
-  assert.equal(rs.roundScores[crownSeat].totalPoints, 1000 + 800 + 111);
-  assert.equal(rs.roundScores[rs.kallanId].totalPoints, 0);
+  submitDiscoveryPick(rs, players, rs.discovery.chooserId, rs.kallanId, settings);
+  assert.equal(rs.roundScores[crownSeat].totalPoints, 1000);
+  assert.equal(rs.roundScores[rs.kallanId].totalPoints, 111, 'the catch pays the configured Police value');
   assert.equal(
     rs.scoreLedger.reduce((sum, e) => sum + e.amount, 0),
     Object.values(rs.roundScores).reduce((sum, s) => sum + s.totalPoints, 0)
