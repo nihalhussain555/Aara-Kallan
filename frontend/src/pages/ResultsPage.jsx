@@ -222,15 +222,19 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                     </div>
                   </div>
                   {/* Full-width so the four counters pair up instead of stacking one per line. */}
-                  <div className="mt-2 flex flex-wrap gap-x-2.5 xs:gap-x-3 gap-y-0.5 text-[11px] xs:text-xs text-ink-muted min-w-0">
+                  <div
+                    className="mt-2 flex flex-wrap gap-x-2.5 xs:gap-x-3 gap-y-0.5 text-[11px] xs:text-xs text-ink-muted min-w-0"
+                    title="Counts below are rounds that seat held each chit — never points"
+                  >
                     <span className="text-gold-800 font-semibold">
                       Discovery: {entry.stats?.discoveryPoints || 0} pts
                     </span>
-                    <span>Raja: {entry.stats?.timesRaja || 0}</span>
-                    <span>Rani: {entry.stats?.timesRani || 0}</span>
-                    <span>Police: {entry.stats?.timesPolice || 0}</span>
-                    <span>Kallan: {entry.stats?.timesKallan || 0}</span>
-                    <span>Escapes: {entry.stats?.kallanEscapes || 0}</span>
+                    <span className="text-ink-soft font-semibold">Rounds as:</span>
+                    <span>Raja ×{entry.stats?.timesRaja || 0}</span>
+                    <span>Rani ×{entry.stats?.timesRani || 0}</span>
+                    <span>Police ×{entry.stats?.timesPolice || 0}</span>
+                    <span>Kallan ×{entry.stats?.timesKallan || 0}</span>
+                    <span>Escaped the call ×{entry.stats?.kallanEscapes || 0}</span>
                     <span>
                       Searches: {entry.stats?.correctSearches || 0}/{entry.stats?.searchesMade || 0}
                     </span>
