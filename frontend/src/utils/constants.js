@@ -60,10 +60,10 @@ export const DEFAULT_ROLE_POINTS = {
   RAJA: 1000,
   RANI: 800,
   MANTRI: 600,
+  // Paid to the Police for naming the thief on the final call.
   POLICE: 400,
-  // Paid to whoever holds the thief's chit on the final call: this value if the call is missed,
-  // the caller's own rank value if the thief is named.
-  KALLAN: 200,
+  // The thief never scores. Mirrors the server, which pins this to 0 whatever the host sends.
+  KALLAN: 0,
   PRAJA: 0,
 };
 export const ROLE_POINTS_MIN = 0;
@@ -71,27 +71,27 @@ export const ROLE_POINTS_MAX = 5000;
 
 /**
  * Points are what a rung pays its finder: the Raja who uncovers the Rani banks RAJA's value.
- * KALLAN is priced too — the thief is the one seat the final call always pays, the caller's rank
- * value when named and the Kallan value when the court misses.
+ * The final rung breaks that pattern — POLICE is what the Police bank for naming the Kallan,
+ * and KALLAN is fixed at 0 because the thief is never a paid seat.
  */
 export const ROLE_POINTS_PRESETS = {
   classic: {
     key: 'classic',
     label: 'Classic Durbar',
-    description: 'Traditional ladder: the crown pays best, and the thief is paid to be caught',
+    description: 'Traditional ladder: the crown pays best, and the Police are paid for the catch',
     points: { ...DEFAULT_ROLE_POINTS },
   },
   highStakes: {
     key: 'highStakes',
     label: 'High Stakes',
-    description: 'Every rung pays more, and so does the thief',
-    points: { RAJA: 1200, RANI: 900, MANTRI: 700, POLICE: 500, KALLAN: 300, PRAJA: 0 },
+    description: 'Every rung pays more, and so does the catch',
+    points: { RAJA: 1200, RANI: 900, MANTRI: 700, POLICE: 500, KALLAN: 0, PRAJA: 0 },
   },
   friendly: {
     key: 'friendly',
     label: 'Friendly Court',
     description: 'A gentler ladder, and the citizens earn a living too',
-    points: { RAJA: 1000, RANI: 700, MANTRI: 500, POLICE: 300, KALLAN: 150, PRAJA: 100 },
+    points: { RAJA: 1000, RANI: 700, MANTRI: 500, POLICE: 300, KALLAN: 0, PRAJA: 100 },
   },
 };
 
@@ -169,7 +169,7 @@ export const ROLE_UI = {
     rewardKind: 'find',
     foundRole: ROLES.KALLAN,
     description:
-      'The last chooser on the ladder, and the only seat that can end the round by naming the Kallan. That call pays the thief, not the badge.',
+      'The last chooser on the ladder, and the only seat that can end the round by naming the Kallan. Name the thief and this rank’s value is yours.',
   },
   KALLAN: {
     id: ROLES.KALLAN,
@@ -180,7 +180,7 @@ export const ROLE_UI = {
     defaultPoints: DEFAULT_ROLE_POINTS.KALLAN,
     rewardKind: 'thief',
     description:
-      'Sits at the bottom of the ladder, sealed among the chits. The Police names one seat and the round ends there — caught, the thief is paid the caller’s rank value; free, their own.',
+      'Sits at the bottom of the ladder, sealed among the chits. The Police names one seat and the round ends there. The thief never scores — caught or not, the Kallan sits on 0.',
   },
   PRAJA: {
     id: ROLES.PRAJA,
@@ -275,7 +275,7 @@ export function roleUiFor(roleId, customRoles = [], rolePoints = null) {
   if (!ui) return { ...ROLE_UI.PRAJA, pointsLabel: 'No reward' };
   const label =
     ui.rewardKind === 'thief'
-      ? `Paid on the final call — ${points} pts if free, the caller’s rank if caught`
+      ? 'Never scores — 0 pts, caught or free'
       : ui.rewardKind === 'none'
       ? 'Off the ladder'
       : `${points} pts for finding ${ui.foundRole ? ROLE_UI[ui.foundRole]?.name || 'the next rank' : 'the next rank'}`;

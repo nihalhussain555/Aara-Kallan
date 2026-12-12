@@ -38,7 +38,7 @@ const STEPS = [
     step: '04',
     icon: Coins,
     title: 'Police vs Kallan & Score',
-    desc: 'The final rung names the thief once. Call it right and the thief banks the value of your rank; miss and they keep their own bounty and walk. The caller scores nothing either way, then every chit flips open.',
+    desc: 'The final rung names the thief once. Call it right and the Police bank their own rank value; miss and nobody is paid. The Kallan scores 0 either way, then every chit flips open.',
   },
 ];
 
@@ -73,7 +73,7 @@ export default function HomePage({ canInstall = false, onInstall }) {
               </p>
               <p className="text-[15px] sm:text-lg text-ivory-200/85 font-medium leading-relaxed max-w-xl">
                 Catch the thief if you can! Step into the royal Durbar, guard your secret chit, read
-                every clue, and unmask the phantom Kallan before they slip away with the gold.
+                every clue, and unmask the phantom Kallan before the final call runs out of time.
               </p>
             </div>
 

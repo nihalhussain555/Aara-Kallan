@@ -41,7 +41,7 @@ export const ROLE_META = {
     name: 'Kallan',
     malayalam: 'കള്ളൻ',
     title: 'The Phantom Thief',
-    description: 'Sits at the bottom of the ladder, hidden among the sealed chits. Caught or free, the thief is paid when the final call lands.',
+    description: 'Sits at the bottom of the ladder, hidden among the sealed chits. The thief never scores: the whole round hangs on whether the Police names them.',
   },
   [ROLES.PRAJA]: {
     id: ROLES.PRAJA,
@@ -93,9 +93,9 @@ export const ALWAYS_DEALT_ROLES = [ROLES.RAJA, ROLES.RANI, ROLES.POLICE, ROLES.K
 /**
  * Configurable points per rank. A rung's value is what its holder earns for discovering
  * the rank below them, so the ladder pays out top-down: the Raja who finds the Rani banks
- * `rolePoints.RAJA`. The Kallan is priced too: whoever holds the thief's chit is paid on the
- * final call — the configured POLICE value when caught, the configured KALLAN value when the
- * Police strike out — so both figures are host-editable like every other rank.
+ * `rolePoints.RAJA`. The POLICE value is the exception: it is what the Police earns for
+ * naming the Kallan on the final call. The Kallan is pinned to 0 and is never a paid rank —
+ * see `sanitizeRolePoints`.
  * Custom roles carry their own `points` on the role definition and are not listed here.
  */
 export const CORE_ROLE_IDS = [
@@ -107,6 +107,9 @@ export const CORE_ROLE_IDS = [
   ROLES.PRAJA,
 ];
 
+/** Ranks the scoring rules refuse to pay, whatever the host types into the pricing table. */
+export const ALWAYS_ZERO_ROLES = [ROLES.KALLAN];
+
 export const ROLE_POINTS_MIN = 0;
 export const ROLE_POINTS_MAX = 5000;
 
@@ -114,9 +117,10 @@ export const DEFAULT_ROLE_POINTS = {
   [ROLES.RAJA]: 1000,
   [ROLES.RANI]: 800,
   [ROLES.MANTRI]: 600,
+  // Paid to the Police for naming the thief on the final call.
   [ROLES.POLICE]: 400,
-  // Paid to the thief on the final call: this value if caught, this value's own rank if free.
-  [ROLES.KALLAN]: 200,
+  // The thief never scores. Pinned here and in sanitizeRolePoints.
+  [ROLES.KALLAN]: 0,
   [ROLES.PRAJA]: 0,
 };
 
@@ -132,7 +136,7 @@ export const ROLE_POINTS_PRESETS = {
       [ROLES.RANI]: 900,
       [ROLES.MANTRI]: 700,
       [ROLES.POLICE]: 500,
-      [ROLES.KALLAN]: 300,
+      [ROLES.KALLAN]: 0,
       [ROLES.PRAJA]: 0,
     },
   },
@@ -143,7 +147,7 @@ export const ROLE_POINTS_PRESETS = {
       [ROLES.RANI]: 700,
       [ROLES.MANTRI]: 500,
       [ROLES.POLICE]: 300,
-      [ROLES.KALLAN]: 150,
+      [ROLES.KALLAN]: 0,
       [ROLES.PRAJA]: 100,
     },
   },

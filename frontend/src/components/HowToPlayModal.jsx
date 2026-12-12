@@ -11,8 +11,9 @@ function taskFor(role, ui) {
   return `When you take the turn, search for the next rank below ${ui.name}.`;
 }
 function earnsFor(role, ui) {
-  if (role === ROLES.KALLAN)
-    return `Paid on the final call: ${ui.points} points if the Police misses, the caller’s rank value if named.`;
+  if (role === ROLES.KALLAN) return 'Never any points, caught or free — the thief is not a rank that can score.';
+  if (role === ROLES.POLICE)
+    return `Name the Kallan on the final call to bank ${ui.points} points. Name the wrong seat, or run out of time, and nobody is paid.`;
   if (role === ROLES.PRAJA) return 'No points. Praja is a decoy outside the search ladder.';
   return `Find the next rank to earn ${ui.points} points. A wrong pick earns nothing.`;
 }
@@ -37,7 +38,7 @@ export default function HowToPlayModal({ open, onClose, room }) {
           <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><Target className="w-4 h-4 text-gold-700"/>The goal</h3><p className="text-sm text-ink-soft mt-1.5">The Raja starts the hunt. Players search the rank ladder one seat at a time. Earn the most points across all rounds to win.</p></article>
           <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><ArrowDown className="w-4 h-4 text-gold-700"/>The rank ladder</h3><p className="text-sm text-ink-soft mt-1.5">Raja → Rani → {customRoles.length ? `${customRoles.map((role) => role.name).join(' → ')} → ` : ''}Mantri (larger rooms) → Police → Kallan. Praja is a decoy outside the ladder.</p></article>
           <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><Repeat2 className="w-4 h-4 text-gold-700"/>Choose a player</h3><p className="text-sm text-ink-soft mt-1.5">On your turn, tap an eligible sealed seat, then press Search to confirm. A correct choice reveals that rank, awards the points your own rank is worth, and hands the turn to the player you found. A wrong choice earns no points: your cards exchange and the selected player takes the same turn.</p></article>
-          <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><Siren className="w-4 h-4 text-gold-700"/>Police and the final call</h3><p className="text-sm text-ink-soft mt-1.5">Police gets one final guess at Kallan, and no cards exchange on it. Name the thief and they are paid the Police value — “Police Caught Kallan!”. Name the wrong seat and the thief keeps their own value and escapes. Then the round ends and every role is revealed.</p></article>
+          <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><Siren className="w-4 h-4 text-gold-700"/>Police and the final call</h3><p className="text-sm text-ink-soft mt-1.5">Police gets one final guess at Kallan, and no cards exchange on it. Name the thief and the Police bank their own rank value — “Police Caught Kallan!”. Name the wrong seat, or let the clock run out, and nobody is paid. Either way the Kallan scores 0, the round ends there, and every role is revealed.</p></article>
         </div>
 
         <div className="mt-6">

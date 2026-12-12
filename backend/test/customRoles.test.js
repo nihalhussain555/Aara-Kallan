@@ -183,19 +183,20 @@ test('custom role points settle into the round scores beside the royal roles', (
   assert.deepEqual(
     rs.scoreLedger.map((e) => e.amount).sort((a, b) => a - b),
     [320, 400, 800, 1000],
-    'the three rung awards plus the final bounty, the Charana price included'
+    'the three rung awards plus the final call, the Charana price included'
   );
   assert.equal(hunter.totalPoints, 1000);
   const charanaPay = rs.scoreLedger.find((e) => e.roleId === custom[0].id);
   assert.equal(charanaPay.amount, 320);
   assert.equal(charanaPay.roleName, 'Charana');
   assert.equal(roleMetaFor(charanaPay.roleId, custom).name, 'Charana');
-  // The caller held the Police chit on the final call, so the thief collects its value and the
-  // caller itself is paid nothing for the catch.
+  // The caller held the Police chit on the final call, so the badge banks its own configured
+  // value and the thief is paid nothing at all.
   const finalPick = rs.discovery.history.at(-1);
   assert.equal(rs.rolesByPlayerId[finalPick.chooserId], ROLES.POLICE);
-  assert.equal(rs.roundScores[rs.kallanId].totalPoints, DEFAULT_ROLE_POINTS[ROLES.POLICE]);
-  assert.equal(rs.roundScores[finalPick.chooserId].totalPoints, 0);
+  assert.equal(rs.roundScores[finalPick.chooserId].totalPoints, DEFAULT_ROLE_POINTS[ROLES.POLICE]);
+  assert.equal(rs.roundScores[rs.kallanId].totalPoints, 0, '§1: the Kallan never scores');
+  assert.equal(rs.scoreLedger.some((e) => e.roleId === ROLES.KALLAN), false);
   // Each rung paid its own hunter: crown → Rani seat → Charana seat.
   const raniSeat = rs.cards.find((c) => c.role === ROLES.RANI).holderId;
   const charanaSeat = rs.cards.find((c) => c.role === custom[0].id).holderId;
@@ -226,9 +227,15 @@ test('a room without custom roles scores from the configured rank table only', (
     expectedFinder = target;
   }
   rs.discovery.lockedUntil = 0;
-  submitDiscoveryPick(rs, players, rs.discovery.chooserId, rs.kallanId, settings);
+  const policeSeat = rs.discovery.chooserId;
+  submitDiscoveryPick(rs, players, policeSeat, rs.kallanId, settings);
   assert.equal(rs.roundScores[crownSeat].totalPoints, 1000);
-  assert.equal(rs.roundScores[rs.kallanId].totalPoints, 111, 'the catch pays the configured Police value');
+  assert.equal(
+    rs.roundScores[policeSeat].totalPoints,
+    111,
+    '§2: the catch pays the configured Police value to the badge'
+  );
+  assert.equal(rs.roundScores[rs.kallanId].totalPoints, 0, '§1: the thief scores nothing');
   assert.equal(
     rs.scoreLedger.reduce((sum, e) => sum + e.amount, 0),
     Object.values(rs.roundScores).reduce((sum, s) => sum + s.totalPoints, 0)

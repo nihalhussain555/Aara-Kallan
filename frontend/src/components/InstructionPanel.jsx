@@ -107,17 +107,19 @@ function headlineFor(ctx) {
     const caught = Boolean(rs.resolution?.caught);
     return {
       icon: caught ? <CheckCircle2 className="w-4 h-4" /> : <ShieldAlert className="w-4 h-4" />,
-      title: caught ? 'Police caught Kallan! The round is over.' : 'Kallan escaped! The round is over.',
+      title: caught
+        ? 'Police caught Kallan! The round is over.'
+        : 'Police failed to catch Kallan. The round is over.',
       lines: caught
         ? [
             'Every chit is flipped open — the whole ladder stands revealed.',
-            'The thief was named, so they bank the points the caller’s rank was worth.',
-            'The Police scores nothing for making the call.',
+            'The thief was named, so the Police bank their own rank value.',
+            'The Kallan scores nothing, caught or free.',
           ]
         : [
             'Every chit is flipped open — the whole ladder stands revealed.',
-            'The thief was never named, so they walk free with the Kallan bounty.',
-            'Nobody else is paid for the missed call.',
+            'The final call never named the thief, so nobody is paid for it.',
+            'The Kallan scores nothing, caught or free.',
           ],
     };
   }
@@ -149,8 +151,8 @@ function whyLine(ctx) {
 
   if (lastPick.correct) {
     if (lastPick.role === 'KALLAN') {
-      const bounty = roleUiFor(lastPick.chooserRole, customRoles, rolePoints)?.points || 0;
-      return `${whom} really was the Kallan. The final call pays the thief rather than the caller, so ${whom} banks the ${bounty} pts the caller's rank was worth and the round is settled.`;
+      const bounty = roleUiFor('POLICE', customRoles, rolePoints)?.points || 0;
+      return `${whom} really was the Kallan. The final call pays the badge rather than the thief, so ${by} banks the ${bounty} pts the Police rank is worth, the Kallan stays on 0 and the round is settled.`;
     }
     const finderPts = roleUiFor(lastPick.chooserRole, customRoles, rolePoints)?.points || 0;
     return `${by} found the ${hunted} and banks ${finderPts} pts — points always pay the rank that was searching, as the reward for reading the court right. No chit moved, so ${whom} takes the turn and hunts one rung lower.`;
@@ -213,8 +215,8 @@ export default function InstructionPanel({ room, secondsLeft, warningSeconds, cr
 
   const timeoutNote = ctx.searching
     ? ctx.isFinalRung
-      ? 'If the clock hits 0:00, no call is made — the Kallan escapes and banks their own bounty.'
-      : 'If the clock hits 0:00, this search ends — the round settles as a Kallan escape, and the thief is paid.'
+      ? "If the clock hits 0:00, no call is made — the round closes with nobody paid for it."
+      : 'If the clock hits 0:00, this search ends — the round settles there, and no reward is owed.'
     : null;
 
   return (

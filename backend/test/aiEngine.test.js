@@ -188,8 +188,8 @@ test('a full bot-driven match resolves the ladder and scores exactly one award p
     const res = submitDiscoveryPick(rs, room.players, chooser.id, target, DEFAULT_SETTINGS);
     assert.equal(res.ok, true, JSON.stringify(res));
     if (res.correct) {
-      // Above the Kallan the discoverer is paid their own rank, once per rung. The final call
-      // is resolveRound's business: its bounty goes to the thief with a null stepIndex.
+      // Above the Kallan the discoverer is paid their own rank, once per rung. The final call is
+      // booked the same way, one stepIndex higher, against the Police seat that made it.
       if (!res.endsRound) {
         assert.equal(rs.scoreLedger.filter((e) => e.stepIndex === res.rung).length, 1);
       }
@@ -202,8 +202,23 @@ test('a full bot-driven match resolves the ladder and scores exactly one award p
   assert.ok(rs.roundScores);
   const keys = rs.scoreLedger.map((e) => e.key);
   assert.equal(new Set(keys).size, keys.length, 'no duplicated awards across the whole ladder');
-  // Whichever way the court landed it, the thief was credited for the final call.
-  assert.equal(rs.scoreLedger.some((e) => e.playerId === rs.kallanId), true);
+  // §1: however the bots land it, no rung is priced as the thief and no award is written against
+  // the Kallan rank. A seat may be paid for a rank it hunted while later holding the thief chit.
+  assert.equal(rs.scoreLedger.some((e) => e.roleId === ROLES.KALLAN), false);
+  assert.equal(DEFAULT_SETTINGS.rolePoints[ROLES.KALLAN], 0, '§1: the shipped table prices the thief at 0');
+  const catchPay = rs.scoreLedger.find((e) => e.roleId === ROLES.POLICE);
+  if (rs.identification?.correct) {
+    assert.ok(catchPay, '§2: naming the thief leaves the badge’s payout in the ledger');
+    assert.equal(catchPay.playerId, rs.policeId, '§2: the Police seat is paid, not the thief');
+    assert.equal(catchPay.amount, DEFAULT_SETTINGS.rolePoints[ROLES.POLICE]);
+    assert.equal(
+      rs.scoreLedger.filter((e) => e.roleId === ROLES.POLICE).length,
+      1,
+      '§3: the catch is booked exactly once'
+    );
+  } else {
+    assert.equal(catchPay, undefined, '§3: a missed final call pays nobody');
+  }
   const total = Object.values(rs.roundScores).reduce((sum, s) => sum + s.totalPoints, 0);
   assert.equal(
     total,

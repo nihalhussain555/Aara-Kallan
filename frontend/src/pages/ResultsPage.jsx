@@ -112,7 +112,7 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
             </span>{' '}
             {playedRounds === 1 ? 'round' : 'rounds'} ended with the Kallan caught
             {caughtRounds < playedRounds &&
-              ` · the thief slipped away in ${playedRounds - caughtRounds}`}
+              ` · the final call missed in ${playedRounds - caughtRounds}`}
           </p>
         )}
 
@@ -234,7 +234,7 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                     <span>Rani ×{entry.stats?.timesRani || 0}</span>
                     <span>Police ×{entry.stats?.timesPolice || 0}</span>
                     <span>Kallan ×{entry.stats?.timesKallan || 0}</span>
-                    <span>Escaped the call ×{entry.stats?.kallanEscapes || 0}</span>
+                    <span>Missed the call ×{entry.stats?.kallanEscapes || 0}</span>
                     <span>
                       Searches: {entry.stats?.correctSearches || 0}/{entry.stats?.searchesMade || 0}
                     </span>
@@ -289,11 +289,11 @@ export default function ResultsPage({ room, onRoomCleared, showToast }) {
                           : 'bg-burgundy-600/12 text-burgundy-800 border border-burgundy-500/40'
                       }`}
                     >
-                      {r.caught ? 'Caught' : 'Escaped'}
+                      {r.caught ? 'Caught' : 'Missed'}
                     </span>
                     <div className="mt-1 text-[10px] xs:text-[11px] text-ink-muted leading-snug whitespace-normal max-w-[13rem]">
                       {r.caught
-                        ? `${nameOf(r.policeId)} named ${nameOf(r.accusedId ?? r.kallanId)}`
+                        ? `Police Caught Kallan! ${nameOf(r.policeId)} named ${nameOf(r.kallanId)}`
                         : r.accusedId && r.accusedId !== r.kallanId
                           ? `${nameOf(r.accusedId)} was named, but the Kallan sat on ${nameOf(r.kallanId)}'s chit`
                           : `${nameOf(r.kallanId)} was never named`}

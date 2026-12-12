@@ -80,7 +80,7 @@ export default function ScoreboardPanel({ players = [], roundHistory = [], curre
                           : 'bg-burgundy-600/30 border-burgundy-400/45 text-burgundy-100'
                       }`}
                     >
-                      {r.caught ? 'Kallan Caught' : 'Kallan Escaped'}
+                      {r.caught ? 'Kallan Caught' : 'Call Missed'}
                     </span>
                   </div>
                   <p className="text-ivory-300/75 break-words">

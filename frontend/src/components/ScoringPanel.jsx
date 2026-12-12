@@ -9,17 +9,19 @@ import {
 } from '../utils/constants';
 
 /**
- * The ladder ranks a host can price. PRAJA never chooses, so it is off this list; KALLAN is on
- * it because the final call pays the thief.
+ * The ladder ranks a host can price. PRAJA never chooses, so it is off this list, and KALLAN
+ * is off it too: the thief is not a rank that can be bought.
  */
-const PRICEABLE_ROLES = [ROLES.RAJA, ROLES.RANI, ROLES.MANTRI, ROLES.POLICE, ROLES.KALLAN];
+const PRICEABLE_ROLES = [ROLES.RAJA, ROLES.RANI, ROLES.MANTRI, ROLES.POLICE];
+/** Shown as a fixed row so the table still accounts for every rank on the ladder. */
+const FIXED_ZERO_ROLES = [ROLES.KALLAN];
 
 const RANK_HINT = {
   [ROLES.RAJA]: 'Paid to the crown for finding the Rani',
   [ROLES.RANI]: 'Paid to the Rani for finding the rank below',
   [ROLES.MANTRI]: 'Paid to the Mantri for finding the Police',
-  [ROLES.POLICE]: 'Paid to the thief when the Police names them on the final call',
-  [ROLES.KALLAN]: "Paid to the thief's own chit when the final call misses",
+  [ROLES.POLICE]: 'Paid to the Police for naming the Kallan on the final call',
+  [ROLES.KALLAN]: 'Always 0 — the thief never scores, caught or free',
 };
 
 function clampPoints(value) {
@@ -28,9 +30,10 @@ function clampPoints(value) {
 
 /**
  * Host-only prize table. A rank's value is what its holder banks for uncovering the rank
- * below it, and the Kallan value is what the thief collects when the final call misses, so
- * the whole payout ladder is authored here rather than being hardcoded by the engine. The
- * server clamps every number against ROLE_POINTS_MIN/MAX on receipt.
+ * below it, and the Police value is what the badge collects for naming the Kallan on the final
+ * call. The Kallan is pinned to 0 and offered no field: the thief cannot be priced, so the
+ * table shows it as a fixed row. The server clamps every number against ROLE_POINTS_MIN/MAX on
+ * receipt and zeroes the thief again on its side.
  */
 export default function ScoringPanel({
   settings,
@@ -48,12 +51,20 @@ export default function ScoringPanel({
   }, [settings?.rolePoints]);
 
   function commit(role, raw) {
+    const revert = () =>
+      setDrafts((d) => {
+        const copy = { ...d };
+        delete copy[role];
+        return copy;
+      });
+    // An emptied field is not "price this rank at 0" — it is the host abandoning an edit.
+    // Leaving it would silently pay a rank nothing, so the draft snaps back instead.
+    if (raw.trim() === '' || !Number.isFinite(Number(raw))) {
+      revert();
+      return;
+    }
     const next = clampPoints(Number(raw));
-    setDrafts((d) => {
-      const copy = { ...d };
-      delete copy[role];
-      return copy;
-    });
+    revert();
     if (next !== points[role]) {
       onChange({ rolePoints: { ...points, [role]: next } });
     }
@@ -105,6 +116,22 @@ export default function ScoringPanel({
               </div>
             );
           })}
+          {FIXED_ZERO_ROLES.map((role) => (
+            <div key={role} className="flex items-center gap-2">
+              <span className={`chip w-[74px] justify-center shrink-0 ${ROLE_UI[role].badge}`}>
+                {ROLE_UI[role].name}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div
+                  aria-label={`${ROLE_UI[role].name} points (fixed)`}
+                  className="field text-sm min-h-[40px] px-2.5 py-1.5 flex items-center text-ink-muted"
+                >
+                  0
+                </div>
+                <p className="text-[10px] text-ink-muted mt-0.5 leading-snug">{RANK_HINT[role]}</p>
+              </div>
+            </div>
+          ))}
         </div>
 
         {customRoles.length > 0 && (

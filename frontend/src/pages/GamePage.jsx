@@ -61,7 +61,7 @@ const RESULT_FX_MS = 2200;
    turn, brown is a bot talking. */
 const FEED_TONES = {
   caught: 'bg-forest-500/22 border-forest-400/40 text-forest-100',
-  escaped: 'bg-burgundy-600/28 border-burgundy-400/45 text-burgundy-100',
+  missed: 'bg-burgundy-600/28 border-burgundy-400/45 text-burgundy-100',
   found: 'bg-forest-500/18 border-forest-400/35 text-forest-200',
   search: 'bg-burgundy-600/20 border-burgundy-400/35 text-burgundy-200',
   turn: 'bg-gold-500/14 border-gold-600/40 text-gold-100',
@@ -384,7 +384,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
       }
       case GAME_PHASES.REVEAL_ROLES:
         return {
-          title: caughtThisRound ? 'Police Caught Kallan!' : 'Kallan Escaped!',
+          title: caughtThisRound ? 'Police Caught Kallan!' : 'Police Failed to Catch Kallan',
           subtitle: 'Flipping every sealed chit across the table...',
         };
       case GAME_PHASES.ROUND_RESULTS:
@@ -393,9 +393,9 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
           subtitle: caughtThisRound
             ? 'Justice prevailed in the royal Durbar — the ladder ran to the end!'
             : rs.policeIdentification?.expired
-            ? 'The clock ran out before the thief was named — the escape bounty is theirs!'
+            ? "Time's Up! Police failed to catch Kallan — no reward is owed to anyone."
             : rs.policeIdentification
-            ? 'The final call named the wrong seat — the thief banked their own bounty.'
+            ? 'The final call named the wrong seat — no reward is owed to anyone.'
             : `The hunt stalled at the ${roleUiFor(d?.targetRole, customRoles, rolePoints)?.name || 'next rank'}.`,
         };
       default:
@@ -1115,10 +1115,10 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   >
                     {caughtThisRound
                       ? `Round ${rs.roundNumber}: Police Caught Kallan!`
-                      : `Round ${rs.roundNumber}: Kallan Escaped! ${
+                      : `Round ${rs.roundNumber}: ${
                           rs.policeIdentification && !rs.policeIdentification.expired
-                            ? 'The final call named the wrong seat, so the thief banked their own bounty.'
-                            : 'The thief was never named, and the escape bounty is theirs.'
+                            ? 'the final call named the wrong seat, so no reward is owed.'
+                            : "Time's Up! Police failed to catch Kallan, and no reward is owed."
                         }`}
                   </div>
 
@@ -1184,7 +1184,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                         {step.role === ROLES.KALLAN
                           ? step.correct
                             ? 'CAUGHT'
-                            : 'ESCAPED'
+                            : 'MISSED'
                           : step.correct
                           ? 'FOUND'
                           : 'MISS · TURN PASSED'}
@@ -1288,7 +1288,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
         title={`Search ${pickedTarget?.name || 'this chit'}?`}
         description={
           rs.phase === GAME_PHASES.POLICE_IDENTIFY
-            ? 'This is the final call: name them as the Kallan and the thief is paid the value of your rank; name anyone else and the thief walks on their own bounty. Either way the round ends there, with no second search and no chit exchanged.'
+            ? 'This is the final call: name them as the Kallan and you bank the Police value; name anyone else and nobody is paid — the thief never scores either way. Either way the round ends there, with no second search and no chit exchanged.'
             : `If this is not the ${targetMeta?.name || 'rank'}, your chit and theirs are simply exchanged — they take the turn and hunt the same ${targetMeta?.name || 'rank'}. No points move.`
         }
         confirmLabel={`Name as ${targetMeta?.name || 'the rank'}`}
@@ -1335,8 +1335,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
             >
               {pickFx.endsRound
                 ? pickFx.correct
-                  ? 'KALLAN CAUGHT!'
-                  : 'KALLAN ESCAPED!'
+                  ? 'POLICE CAUGHT KALLAN!'
+                  : 'FINAL CALL MISSED!'
                 : pickFx.correct
                   ? 'RANK FOUND!'
                   : 'WRONG CHIT!'}
@@ -1351,7 +1351,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                       }`}
                   {pickFx.award
                     ? pickFx.endsRound
-                      ? ` — the thief banks ${pickFx.award.amount} pts!`
+                      ? ` — ${fxChooser?.name || 'The Police'} bank ${pickFx.award.amount} pts!`
                       : ` — ${fxChooser?.name || 'The hunter'} banks ${pickFx.award.amount} pts!`
                     : '.'}
                 </>
@@ -1360,7 +1360,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                   {fxPicked?.name || 'That player'} is not the{' '}
                   {pickFx.targetRoleMeta?.name || 'rank'}
                   {pickFx.endsRound
-                    ? ' — the thief walks, and the escape bounty is theirs.'
+                    ? ' — the round ends here, and no reward is owed.'
                     : pickFx.nextChooserName
                       ? ` — the two chits swapped and ${pickFx.nextChooserName} takes the turn.`
                       : ' — the two chits changed hands.'}
