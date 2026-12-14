@@ -213,13 +213,16 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
               </div>
             </div>
 
-            <div className="space-y-3 pt-3 rule">
-              <p className="kicker flex items-center gap-1.5">
+            <details className="pt-3 rule group/settings">
+              <summary className="kicker flex items-center gap-1.5 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
                 <Sliders className="w-3.5 h-3.5" />
                 Room Rules
-              </p>
+                <span className="ml-auto text-[11px] font-semibold text-ink-muted">
+                  {totalRounds} rounds · {ROLE_POINTS_PRESETS[presetKey].label}
+                </span>
+              </summary>
 
-              <div className="space-y-3">
+              <div className="space-y-3 pt-3">
                 <RoundSelector
                   value={totalRounds}
                   onChange={setTotalRounds}
@@ -253,7 +256,7 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
                   onChange={(patch) => setPhaseTimers(patch.phaseTimers)}
                 />
               </div>
-            </div>
+            </details>
           </div>
 
           <button

@@ -1372,3 +1372,97 @@ input[type='range']::-webkit-slider-thumb {
 .guided-tour__card--bottom { bottom: max(1rem, env(safe-area-inset-bottom)); }
 .guided-tour__card--top { top: max(1rem, env(safe-area-inset-top)); }
 @media (min-width: 640px) { .guided-tour__card { padding: 1.35rem 1.5rem; } .guided-tour__card--bottom { bottom: 2rem; } .guided-tour__card--top { top: 2rem; } }
+
+/* ============================================================ phone-first game UI
+   The board is authored for a thumb on a 360–430px phone: one focused turn hero, a
+   big tappable seat grid, and a sticky action bar within easy reach. Secondary rails
+   (standings, activity, voice, your own chit) are slide-up sheets rather than a
+   permanent sidebar, so the screen never reads as a web dashboard. Everything reuses
+   the palette and surfaces above; nothing here changes what the server owns.
+   ========================================================================== */
+
+@keyframes fx-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-fx-fade-in { animation: fx-fade-in 0.2s ease-out forwards; }
+
+/* Slide-up sheet: rises from the bottom edge on a phone, fades+scales as a centred
+   card from sm up (handled inline at the call site via responsive classes). */
+@keyframes sheetRise {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@media (min-width: 640px) {
+  @keyframes sheetRise {
+    from { transform: translateY(14px) scale(0.98); opacity: 0; }
+    to { transform: translateY(0) scale(1); opacity: 1; }
+  }
+}
+
+.sheet-rise { animation: sheetRise 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+/* The current turn is the loudest thing on screen: whose seat, which rank, what to do. */
+.turn-hero { position: relative; overflow: hidden; }
+.turn-hero-mine {
+  background-color: color-mix(in oklab, var(--color-gold-500) 15%, var(--color-parchment));
+  border-color: rgba(166, 127, 63, 0.6);
+}
+.turn-hero-other {
+  background-color: color-mix(in oklab, var(--color-forest-500) 7%, var(--color-parchment));
+}
+.turn-hero-final {
+  background-color: color-mix(in oklab, var(--color-burgundy-600) 10%, var(--color-parchment));
+  border-color: rgba(112, 47, 56, 0.5);
+}
+
+/* Sticky action bar: the one primary verb, always within thumb reach. */
+.action-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 55;
+  border-top: 1px solid rgba(193, 154, 85, 0.28);
+  background: linear-gradient(180deg, rgba(15, 32, 26, 0.72) 0%, rgba(9, 20, 16, 0.97) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  padding: 0.6rem 0.85rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
+}
+
+.bar-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.7rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(193, 154, 85, 0.34);
+  background-color: rgba(193, 154, 85, 0.1);
+  color: var(--color-gold-100);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+}
+.bar-tab:hover:not(:disabled) { background-color: rgba(193, 154, 85, 0.2); border-color: rgba(193, 154, 85, 0.6); }
+.bar-tab:active:not(:disabled) { transform: translateY(1px); }
+.bar-tab[data-on='true'] {
+  background-color: rgba(193, 154, 85, 0.3);
+  border-color: rgba(193, 154, 85, 0.8);
+  color: #fff;
+}
+.bar-tab-primary { background-color: var(--color-gold-500); color: #211813; border-color: var(--color-gold-600); }
+.bar-tab-primary:hover:not(:disabled) { background-color: var(--color-gold-400); }
+
+/* A seat you are allowed to search must be unmissable, and big enough for a thumb. */
+.seat-searchable {
+  cursor: pointer;
+  border-color: rgba(193, 154, 85, 0.75) !important;
+  box-shadow: 0 0 0 2px rgba(193, 154, 85, 0.26);
+}
+.seat-locked { cursor: not-allowed; opacity: 0.78; }

@@ -230,42 +230,50 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
           </div>
         </div>
 
-        {/* Match Options */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4 pt-4 rule">
-          <div className="min-w-0">
-            <RoundSelector
-              label="Number of Rounds"
-              value={totalRounds}
-              onChange={setTotalRounds}
-              onValidityChange={(valid, msg) => {
-                setRoundsValid(valid);
-                setRoundsError(msg);
-              }}
+        {/* Match Options — collapsed by default so the start action leads. */}
+        <details className="pt-4 rule">
+          <summary className="kicker cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+            Match settings
+            <span className="ml-2 text-[11px] font-semibold text-ink-muted">
+              {totalRounds} rounds · {ROLE_POINTS_PRESETS[presetKey].label}
+            </span>
+          </summary>
+
+          <div className="pt-3 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+              <div className="min-w-0">
+                <RoundSelector
+                  label="Number of Rounds"
+                  value={totalRounds}
+                  onChange={setTotalRounds}
+                  onValidityChange={(valid, msg) => {
+                    setRoundsValid(valid);
+                    setRoundsError(msg);
+                  }}
+                />
+              </div>
+              <div className="min-w-0">
+                <label className="kicker mb-1.5">Rank Points Preset</label>
+                <select
+                  value={presetKey}
+                  onChange={(e) => setPresetKey(e.target.value)}
+                  className="field min-h-[44px] text-sm"
+                >
+                  {Object.values(ROLE_POINTS_PRESETS).map((p) => (
+                    <option key={p.key} value={p.key}>
+                      {p.label} ({p.description})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <PhaseTimerSelector
+              settings={{ phaseTimers }}
+              onChange={(patch) => setPhaseTimers(patch.phaseTimers)}
             />
           </div>
-          <div className="min-w-0">
-            <label className="kicker mb-1.5">Rank Points Preset</label>
-            <select
-              value={presetKey}
-              onChange={(e) => setPresetKey(e.target.value)}
-              className="field min-h-[44px] text-sm"
-            >
-              {Object.values(ROLE_POINTS_PRESETS).map((p) => (
-                <option key={p.key} value={p.key}>
-                  {p.label} ({p.description})
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Phase Countdowns */}
-        <div className="pt-4 rule">
-          <PhaseTimerSelector
-            settings={{ phaseTimers }}
-            onChange={(patch) => setPhaseTimers(patch.phaseTimers)}
-          />
-        </div>
+        </details>
 
         {errorMsg && (
           <div
