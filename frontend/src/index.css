@@ -1418,19 +1418,31 @@ input[type='range']::-webkit-slider-thumb {
   border-color: rgba(112, 47, 56, 0.5);
 }
 
-/* Sticky action bar: the one primary verb, always within thumb reach. */
+/* GamePage publishes the live height of its fixed action bar here so the toast (and the
+   page's own bottom padding) can clear it on every screen size — a fixed bar has no stable
+   height once the primary label wraps on a narrow phone. Defaults to 0 off the game route. */
+:root { --game-actionbar-h: 0px; }
+
+/* Sticky action bar: the one primary verb, always within thumb reach. Sits above the toast
+   (60) so a burst of notices can never bury the Submit button, and below the confirm dialog. */
 .action-bar {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 55;
+  z-index: 70;
   border-top: 1px solid rgba(193, 154, 85, 0.28);
   background: linear-gradient(180deg, rgba(15, 32, 26, 0.72) 0%, rgba(9, 20, 16, 0.97) 100%);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   padding: 0.6rem 0.85rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
 }
+/* Centre the controls under the content column on wide screens; full-bleed bar stays. */
+.action-bar-inner { margin-inline: auto; width: 100%; max-width: 48rem; }
+
+/* Notices are transient and non-interactive, so they float clear of the action bar instead
+   of covering the Submit button. On the game route the clearance is the measured bar height. */
+.toast-stack { bottom: calc(1.15rem + env(safe-area-inset-bottom, 0px) + var(--game-actionbar-h, 0px)); }
 
 .bar-tab {
   display: inline-flex;

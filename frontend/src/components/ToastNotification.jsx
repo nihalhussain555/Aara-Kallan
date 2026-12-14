@@ -20,7 +20,8 @@ export default function ToastNotification({ toast, onDismiss }) {
   const Icon = iconMap[toast.type] || Info;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-[60] mx-auto w-full max-w-sm px-3 pb-[calc(0.9rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:right-5 sm:bottom-5 sm:px-0 sm:pb-0">
+    <div className="toast-stack fixed inset-x-0 z-[60] mx-auto w-full max-w-sm px-3 sm:inset-x-auto sm:right-5 sm:mx-0 sm:max-w-xs sm:px-0">
+      {/* bottom comes from .toast-stack so the notice floats clear of the fixed action bar. */}
       <div
         className={`panel-felt flex items-start gap-3 p-3.5 rounded-lg shadow-lift animate-reveal-pop ${
           styles[toast.type] || styles.info

@@ -32,7 +32,7 @@ export default function ConfirmDialog({
   const confirmTone = tone === 'rose' ? 'btn-danger' : 'btn-gold';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:px-4">
+    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:px-4">
       <button
         type="button"
         aria-label="Close dialog"

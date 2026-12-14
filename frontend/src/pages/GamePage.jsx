@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import {
@@ -96,6 +96,11 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
   const pickFxTimerRef = useRef(null);
   const swapFxTimerRef = useRef(null);
   const lastPickResultRef = useRef(null);
+  // Measures the fixed action bar so its height can be published to --game-actionbar-h, letting
+  // the toast clear it and the page pad its own bottom — the bar grows when the primary label
+  // wraps on a narrow phone, so a static padding value would either clip or leave a gap.
+  const actionBarRef = useRef(null);
+  const lastBarHeightRef = useRef(0);
 
   const rs = room?.roundState;
   const players = room?.players || [];
@@ -348,6 +353,23 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
     if (rs?.policeClue) soundFx.cluePing();
   }, [rs?.policeClue?.message]);
 
+  // Publish the action bar's real height to --game-actionbar-h so the toast clears it and the
+  // page pads its own bottom. Runs on every commit rather than once: the bar grows when the
+  // primary label wraps or the "confirm your choice" line appears, and this page already
+  // re-renders every 200ms from the countdown, so the value stays in sync without a
+  // ResizeObserver (which throttles in a backgrounded tab and can lag behind a layout change).
+  useLayoutEffect(() => {
+    const el = actionBarRef.current;
+    if (!el) return;
+    const h = Math.round(el.getBoundingClientRect().height);
+    if (h && h !== lastBarHeightRef.current) {
+      lastBarHeightRef.current = h;
+      document.documentElement.style.setProperty('--game-actionbar-h', `${h}px`);
+    }
+  });
+
+  useEffect(() => () => document.documentElement.style.removeProperty('--game-actionbar-h'), []);
+
   const phaseBanner = useMemo(() => {
     if (!rs) return { title: 'Preparing Round', subtitle: 'Shuffling the royal chits...' };
     switch (rs.phase) {
@@ -566,6 +588,8 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
             : <Search className="w-4 h-4" />,
         onClick: handleOpenSearch,
         disabled: !selectedTargetId || submitting || gridFrozen || rs?.expired,
+        // Once a chit is picked, the submit is the one thing to press — make it unmissable.
+        pulse: Boolean(selectedTargetId) && !submitting && !gridFrozen && !rs?.expired,
       };
     } else {
       primary = rs.rajaId !== room.viewerId && !me?.hasActed
@@ -595,7 +619,10 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
   ];
 
   return (
-    <div className="max-w-3xl mx-auto px-3 xs:px-4 sm:px-6 pt-3 xs:pt-4 pb-[10.5rem] xs:pb-[11rem] sm:pb-[11.5rem] space-y-3 xs:space-y-4">
+    <div
+      className="max-w-3xl mx-auto px-3 xs:px-4 sm:px-6 pt-3 xs:pt-4 space-y-3 xs:space-y-4"
+      style={{ paddingBottom: 'calc(var(--game-actionbar-h, 8.5rem) + 1.25rem)' }}
+    >
       {/* Compact round bar: mode/code, phase label and exit — one glance. */}
       <div className="flex items-center gap-2">
         <span className="chip px-2.5 py-1 font-display text-[11px] font-extrabold tracking-widest whitespace-nowrap shrink-0">
@@ -990,31 +1017,41 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
         </div>
       )}
 
-      {/* Fixed action bar: quick-access sheets + the one context-aware CTA, always in reach. */}
-      <div className="action-bar">
-        <div className="flex items-stretch gap-1.5 mb-2 overflow-x-auto">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setSheet(tab.id)}
-              data-on={tab.on ? 'true' : undefined}
-              className="bar-tab"
-            >
-              {tab.icon}
-              <span>{tab.label}</span>
-            </button>
-          ))}
+      {/* Fixed action bar: quick-access sheets + the one context-aware CTA, always in reach.
+          Height is measured (actionBarRef) so the toast and page padding clear it exactly. */}
+      <div ref={actionBarRef} className="action-bar">
+        <div className="action-bar-inner">
+          <div className="flex items-stretch gap-1.5 mb-2 overflow-x-auto">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSheet(tab.id)}
+                data-on={tab.on ? 'true' : undefined}
+                className="bar-tab"
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+              </button>
+            ))}
+          </div>
+          {/* In-context confirmation so the choice is legible right where you commit it. */}
+          {iAmChooser && selectedTargetId && !submitting && !gridFrozen && (
+            <p className="mb-2 text-center text-[12px] xs:text-[13px] font-semibold text-gold-100 leading-snug">
+              You selected <span className="font-extrabold text-ivory-50">{pickedTarget?.name || 'this chit'}</span>.
+              Confirm your choice?
+            </p>
+          )}
+          <button
+            type="button"
+            disabled={primary.disabled}
+            onClick={primary.onClick}
+            className={`btn-action btn-gold ${primary.pulse ? 'animate-pulse-gold' : ''} ${primary.disabled ? 'opacity-50 cursor-default' : 'cursor-pointer'}`}
+          >
+            {primary.icon}
+            {primary.label}
+          </button>
         </div>
-        <button
-          type="button"
-          disabled={primary.disabled}
-          onClick={primary.onClick}
-          className={`btn-action btn-gold ${primary.pulse ? 'animate-pulse-gold' : ''} ${primary.disabled ? 'opacity-50 cursor-default' : 'cursor-pointer'}`}
-        >
-          {primary.icon}
-          {primary.label}
-        </button>
       </div>
 
       {/* Quick-access sheets */}
