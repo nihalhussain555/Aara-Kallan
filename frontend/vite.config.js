@@ -38,7 +38,7 @@ export default defineConfig(({ mode }) => {
         // transformed modules and serve stale code while the game is being edited.
         // Test the worker against the production build instead (`npm run preview`).
         devOptions: { enabled: false },
-        includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
+        includeAssets: ['brand-logo.png', 'icons/apple-touch-icon.png'],
         manifest: {
           id: 'aara-kallan',
           name: 'Aara Kallan — Catch the thief if you can!',

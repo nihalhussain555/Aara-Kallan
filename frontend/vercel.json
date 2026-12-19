@@ -6,7 +6,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets/|sw\\.js|workbox-|manifest\\.webmanifest|icons/|favicon\\.svg).*)",
+      "source": "/((?!assets/|sw\\.js|workbox-|manifest\\.webmanifest|icons/|brand-logo\\.png).*)",
       "destination": "/index.html"
     }
   ],

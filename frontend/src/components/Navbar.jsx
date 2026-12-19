@@ -79,27 +79,11 @@ export default function Navbar({
     <header className="sticky top-0 z-40 bg-forest-900 pt-[env(safe-area-inset-top,0px)]">
       <div className="max-w-7xl mx-auto px-3 xs:px-4 sm:px-6 h-[var(--nav-bar)] flex items-center justify-between gap-2">
         <Link to="/" className="flex items-center gap-2.5 group shrink-0 min-w-0">
-          {/* Brand mark: the same crown silhouette the boot splash prints, laid on
-              a felt tile with a brass edge — not a gradient app icon. */}
-          <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-[9px] bg-forest-950 border border-gold-600/55 grid place-items-center shrink-0 group-hover:border-gold-500/80 transition-colors">
-            <svg viewBox="0 0 64 64" className="w-5 h-5 sm:w-6 sm:h-6" aria-hidden="true">
-              <defs>
-                <linearGradient id="nav-brass" x1="0" y1="0" x2="0.8" y2="1">
-                  <stop offset="0" stopColor="#e0c287" />
-                  <stop offset="0.55" stopColor="#c19a55" />
-                  <stop offset="1" stopColor="#856230" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M12 44L16 20L26 30L32 14L38 30L48 20L52 44H12Z"
-                fill="url(#nav-brass)"
-                stroke="#856230"
-                strokeWidth="1.6"
-                strokeLinejoin="round"
-              />
-              <rect x="12" y="46.5" width="40" height="4" rx="1" fill="#856230" />
-            </svg>
-          </span>
+          <img
+            src="/brand-logo.png"
+            alt=""
+            className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg object-cover border border-gold-600/55 shrink-0 group-hover:border-gold-500/80 transition-colors"
+          />
           <span className="min-w-0">
             <span className="flex items-center gap-2">
               <span className="font-display text-base sm:text-lg font-bold tracking-[0.13em] text-ivory-100 whitespace-nowrap">

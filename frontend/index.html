@@ -22,6 +22,7 @@
     <meta name="application-name" content="Aara Kallan" />
     <meta name="format-detection" content="telephone=no" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192x192.png" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -29,8 +30,6 @@
       href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Karla:wght@400;500;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-
     <style>
       /* Boot splash: paints before the bundle and web fonts arrive, and is removed
          by React on mount. Inline because no stylesheet is available yet. Same
@@ -53,19 +52,11 @@
         z-index: 9999;
         animation: splash-in 0.25s ease-out both;
       }
-      #app-splash .splash-crown {
-        width: 84px;
-        height: 84px;
+      #app-splash .splash-logo {
+        width: min(230px, 64vw);
+        aspect-ratio: 1;
+        object-fit: contain;
         animation: splash-float 2.6s ease-in-out infinite;
-      }
-      #app-splash .splash-name {
-        font-family: Cinzel, Georgia, 'Times New Roman', serif;
-        font-size: 25px;
-        font-weight: 800;
-        letter-spacing: 0.18em;
-        color: #f4ebdd;
-        margin: 0;
-        text-indent: 0.18em;
       }
       #app-splash .splash-rule {
         width: min(180px, 46vw);
@@ -125,7 +116,7 @@
       }
       @media (prefers-reduced-motion: reduce) {
         #app-splash,
-        #app-splash .splash-crown,
+        #app-splash .splash-logo,
         #app-splash .splash-bar::after {
           animation: none;
         }
@@ -135,25 +126,7 @@
   <body>
     <div id="root">
       <div id="app-splash">
-        <svg class="splash-crown" viewBox="0 0 64 64" aria-hidden="true">
-          <defs>
-            <linearGradient id="splash-brass" x1="0" y1="0" x2="0.8" y2="1">
-              <stop offset="0" stop-color="#e0c287" />
-              <stop offset="0.55" stop-color="#c19a55" />
-              <stop offset="1" stop-color="#856230" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M12 44L16 20L26 30L32 14L38 30L48 20L52 44H12Z"
-            fill="url(#splash-brass)"
-            stroke="#856230"
-            stroke-width="1.4"
-            stroke-linejoin="round"
-          />
-          <rect x="12" y="46.5" width="40" height="4" rx="1" fill="#856230" />
-          <circle cx="32" cy="10.5" r="2.4" fill="#e0c287" />
-        </svg>
-        <p class="splash-name">AARA KALLAN</p>
+        <img class="splash-logo" src="/brand-logo.png" alt="Aara Kallan logo" />
         <div class="splash-rule"></div>
         <p class="splash-tagline">Catch the thief if you can!</p>
         <div class="splash-bar"></div>
