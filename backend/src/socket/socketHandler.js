@@ -1,5 +1,6 @@
 import {
   GAME_PHASES,
+  MAX_PLAYERS,
   MIN_PLAYERS,
   ROLES,
   AI_THINKING_MS,
@@ -794,6 +795,25 @@ export function registerSocketHandlers(io, roomManager) {
         const roundCheck = validateRoundCount(incoming.totalRounds);
         if (!roundCheck.ok) {
           if (typeof ack === 'function') ack({ ok: false, error: roundCheck.error });
+          return;
+        }
+      }
+      if (incoming && incoming.playerCount !== undefined) {
+        const playerCount = Number(incoming.playerCount);
+        if (
+          !Number.isInteger(playerCount) ||
+          playerCount < MIN_PLAYERS ||
+          playerCount > MAX_PLAYERS
+        ) {
+          if (typeof ack === 'function') {
+            ack({ ok: false, error: `Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.` });
+          }
+          return;
+        }
+        if (playerCount < room.players.length) {
+          if (typeof ack === 'function') {
+            ack({ ok: false, error: 'Player count cannot be lower than the number of players already in the room.' });
+          }
           return;
         }
       }

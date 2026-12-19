@@ -24,6 +24,7 @@ import AvatarBadge from '../components/AvatarBadge';
 import PhaseTimerSelector from '../components/PhaseTimerSelector';
 import RoundSelector from '../components/RoundSelector';
 import ScoringPanel from '../components/ScoringPanel';
+import RoleRosterPreview from '../components/RoleRosterPreview';
 import {
   CUSTOM_ROLE_NAME_MAX,
   CUSTOM_ROLE_NAME_MIN,
@@ -31,9 +32,9 @@ import {
   CUSTOM_ROLE_POINTS_MAX,
   CUSTOM_ROLE_POINTS_MIN,
   MAX_CUSTOM_ROLES,
-  MAX_PLAYERS,
   MIN_HUMAN_PLAYERS,
   MIN_PLAYERS,
+  ROLE_COUNTS,
   RESERVED_ROLE_NAMES,
   roleUiFor,
 } from '../utils/constants';
@@ -104,7 +105,8 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
   const humanCount = room.players.filter((p) => !p.isBot).length;
   const humansStillNeeded = Math.max(0, MIN_HUMAN_PLAYERS - humanCount);
   const isSoloRoom = room.mode === 'ai';
-  const aiFillCount = Math.max(0, MIN_PLAYERS - room.players.length);
+  const targetPlayerCount = room.settings.playerCount || MIN_PLAYERS;
+  const aiFillCount = Math.max(0, targetPlayerCount - room.players.length);
   const canStart =
     isHost && isLobby && unreadyGuests.length === 0 && (isSoloRoom || humansStillNeeded === 0);
   const customRoles = room.customRoles || [];
@@ -216,7 +218,7 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
             <div className="chip text-[11px] xs:text-xs bg-gold-500/16 border-gold-600/45 text-gold-800">
               <Users className="w-3.5 h-3.5" />
-              <span>Waiting Lobby • {room.players.length}/{MAX_PLAYERS} Players</span>
+              <span>Waiting Lobby • {room.players.length}/{targetPlayerCount} Players</span>
             </div>
             <div className="chip text-[11px] xs:text-xs whitespace-nowrap">
               <span>
@@ -234,8 +236,8 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
               </>
             ) : (
               <>
-                Invite {MIN_HUMAN_PLAYERS} to {MAX_PLAYERS} players with this private room code. AI
-                seats fill up to the {MIN_PLAYERS} the ladder needs once the host starts.
+                Invite up to {targetPlayerCount} players with this private room code. AI seats
+                complete the selected court when the host starts.
               </>
             )}
           </p>
@@ -302,7 +304,7 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
                 {humansStillNeeded === 0 && aiFillCount > 0 && (
                   <p className="text-xs text-gold-800 text-center">
                     {aiFillCount} AI player{aiFillCount === 1 ? '' : 's'} will join the court to
-                    complete the {MIN_PLAYERS} seats the ladder needs.
+                    complete its {targetPlayerCount} seats.
                   </p>
                 )}
                 {unreadyGuests.length > 0 && (
@@ -342,10 +344,10 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
         <div className="order-2 lg:order-none lg:col-span-8 lg:col-start-1 lg:row-start-1 panel p-4 xs:p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <h2 className="font-display t-card font-bold text-ink flex items-center gap-2">
-              Joined Players ({room.players.length}/{MAX_PLAYERS})
+              Joined Players ({room.players.length}/{targetPlayerCount})
             </h2>
             <span className="text-[11px] xs:text-xs text-ink-muted">
-              Ladder needs {MIN_PLAYERS} seats
+              {targetPlayerCount} unique roles will be dealt
             </span>
           </div>
 
@@ -410,7 +412,7 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
               );
             })}
 
-            {Array.from({ length: Math.max(0, MIN_PLAYERS - room.players.length) }).map((_, i) => (
+            {Array.from({ length: Math.max(0, targetPlayerCount - room.players.length) }).map((_, i) => (
               <div
                 key={`empty-${i}`}
                 className="px-3 py-4 rounded-lg border border-dashed border-ink/25 bg-parchment-2/70 flex items-center justify-center text-center text-xs text-ink-muted min-h-[74px]"
@@ -442,6 +444,26 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
             </div>
 
             <div className="space-y-3 text-sm">
+              <div className="space-y-1.5">
+                <label htmlFor="lobby-player-count" className="kicker">Court Size</label>
+                <select
+                  id="lobby-player-count"
+                  value={targetPlayerCount}
+                  disabled={!isHost || !isLobby}
+                  onChange={(event) => handleSettingChange({ playerCount: Number(event.target.value) })}
+                  className="field min-h-[44px] text-sm"
+                >
+                  {ROLE_COUNTS.filter((count) => count >= room.players.length).map((count) => (
+                    <option key={count} value={count}>{count} players</option>
+                  ))}
+                </select>
+                <RoleRosterPreview
+                  playerCount={targetPlayerCount}
+                  customRoles={customRoles}
+                  rolePoints={room.settings.rolePoints}
+                />
+              </div>
+
               <RoundSelector
                 label="Rounds"
                 value={room.settings.totalRounds}
@@ -480,15 +502,14 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
             </div>
 
             <p className="text-[11px] xs:text-xs text-ink-soft leading-relaxed">
-              Extra rungs for the seats between the Rani and the Police. Each deals to at most one
-              player per round, sits on the ladder in this order, and pays its own points to whoever
-              finds the rank below it.
+              Adding custom roles opts this room into a custom roster: each custom role replaces an
+              optional role at the selected court size. Raja, Rani, Police, and Kallan always remain.
             </p>
 
             {customRoles.length === 0 ? (
               <p className="text-xs text-ink-muted">
                 {isHost
-                  ? 'No custom roles yet — the Durbar plays the five traditional roles.'
+                  ? 'No custom roles yet — the exact built-in roster is active.'
                   : 'The host has not added any custom roles to this room.'}
               </p>
             ) : (
@@ -548,10 +569,10 @@ export default function LobbyPage({ room, onRoomCleared, showToast }) {
               </ul>
             )}
 
-            {customRoles.length > 0 && room.players.length <= MIN_PLAYERS && (
+            {customRoles.length > 0 && targetPlayerCount <= MIN_PLAYERS && (
               <p className="text-[11px] text-gold-800 leading-relaxed">
-                Every seat is a core role right now — custom roles start dealing from the 5th
-                player onwards.
+                A {targetPlayerCount}-player court has no optional role slots, so custom roles are
+                not dealt at this size.
               </p>
             )}
 

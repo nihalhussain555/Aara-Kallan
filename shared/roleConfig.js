@@ -135,10 +135,7 @@ export const PLAYER_ROLE_CONFIG = Object.fromEntries(
       playerCount === 4
         ? FOUR_PLAYER_PROGRESSION
         : [...BASE_PROGRESSION.slice(0, 4), 'KALLAN', ...OPTIONAL_ROLE_IDS.slice(1, playerCount - 4)];
-    const progression =
-      playerCount === 4 || playerCount === 5
-        ? FOUR_PLAYER_PROGRESSION
-        : BASE_PROGRESSION;
+    const progression = playerCount === 4 ? FOUR_PLAYER_PROGRESSION : BASE_PROGRESSION;
     return [playerCount, { roles, progression }];
   })
 );

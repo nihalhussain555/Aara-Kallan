@@ -10,6 +10,7 @@ import { RoomManager } from './game/roomManager.js';
 import { registerSocketHandlers } from './socket/socketHandler.js';
 import {
   DEFAULT_ROLE_POINTS,
+  MAX_PLAYERS,
   MAX_ROUNDS,
   MIN_HUMAN_PLAYERS,
   MIN_PLAYERS,
@@ -20,7 +21,9 @@ import {
   ROLE_POINTS_MIN,
   ROLE_POINTS_PRESETS,
   ROUND_PRESETS,
+  AI_PLAYER_COUNTS,
 } from './game/constants.js';
+import { PLAYER_ROLE_CONFIG } from '../../shared/roleConfig.js';
 
 loadBackendEnv();
 
@@ -83,7 +86,13 @@ export function createAppServer(options = {}) {
       defaultRolePoints: DEFAULT_ROLE_POINTS,
       rolePointsPresets: ROLE_POINTS_PRESETS,
       rolePointsLimits: { min: ROLE_POINTS_MIN, max: ROLE_POINTS_MAX },
-      courtSize: { minPlayers: MIN_PLAYERS, minHumanPlayers: MIN_HUMAN_PLAYERS },
+      courtSize: {
+        minPlayers: MIN_PLAYERS,
+        maxPlayers: MAX_PLAYERS,
+        minHumanPlayers: MIN_HUMAN_PLAYERS,
+        aiPlayerCounts: AI_PLAYER_COUNTS,
+        rolesByPlayerCount: PLAYER_ROLE_CONFIG,
+      },
       phaseTimerLimits: PHASE_TIMER_LIMITS,
       roundOptions: {
         presets: ROUND_PRESETS,

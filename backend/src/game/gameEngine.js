@@ -164,12 +164,6 @@ export function roleMetaFor(roleId, customRoles = []) {
   };
 }
 
-/**
- * The discovery ladder for a room, highest rank first: Raja → Rani → the host's custom
- * roles in the order they were authored → Mantri → Police → Kallan. Nothing about it is
- * tied to a player count; a four-seat court simply has no room for the optional middle
- * rungs and deals the traditional Raja → Rani → Police → Kallan.
- */
 /** One unique role per seat; optional custom roles replace optional configured roles. */
 export function buildRoleDeck(playerCount, customRoles = []) {
   if (playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
@@ -1081,7 +1075,6 @@ export function computeStandings(players, roundHistory) {
       timesMantri: 0,
       timesPolice: 0,
       timesKallan: 0,
-      timesPraja: 0,
       kallanEscapes: 0,
       ladderRuns: 0,
       searchesMade: 0,
@@ -1108,7 +1101,6 @@ export function computeStandings(players, roundHistory) {
       if (entry.role === ROLES.RANI) s.timesRani += 1;
       if (entry.role === ROLES.MANTRI) s.timesMantri += 1;
       if (entry.role === ROLES.POLICE) s.timesPolice += 1;
-      if (entry.role === ROLES.PRAJA) s.timesPraja += 1;
       if (entry.role === ROLES.KALLAN) {
         s.timesKallan += 1;
         if (!round.caught) s.kallanEscapes += 1;

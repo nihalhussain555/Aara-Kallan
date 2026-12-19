@@ -35,6 +35,7 @@ import {
   TIMER_CRITICAL_SECONDS,
   TIMER_WARNING_SECONDS,
 } from '../src/game/constants.js';
+import { DEFAULT_ROLE_POINTS as REQUIRED_ROLE_POINTS, PLAYER_ROLE_CONFIG, ROLE_IDS } from '../../shared/roleConfig.js';
 
 function makePlayers(count) {
   return Array.from({ length: count }, (_, i) => ({
@@ -132,45 +133,60 @@ test('the deal writes one unique chit per seat, and roles ride on the chits', ()
   assert.equal(rs.cardByPlayerId[a].id, swap[1].id);
 });
 
-test('buildRoleDeck keeps one sealed citizen so the ladder is never a forced pick', () => {
-  for (const count of [4, 5, 6, 8, 10]) {
+test('every configured player count receives its exact unique role roster and progression', () => {
+  for (const count of Object.keys(PLAYER_ROLE_CONFIG).map(Number)) {
     const deck = buildRoleDeck(count);
     assert.equal(deck.length, count);
+    assert.equal(new Set(deck).size, count);
+    assert.deepEqual([...deck].sort(), [...PLAYER_ROLE_CONFIG[count].roles].sort());
     for (const role of [ROLES.RAJA, ROLES.RANI, ROLES.POLICE, ROLES.KALLAN]) {
       assert.equal(deck.filter((r) => r === role).length, 1, `${role} deals exactly once`);
     }
-    // The traditional deck tops out at five rungs; every seat above that is a sealed
-    // citizen, so a court of five or more always leaves the Police a real choice.
-    const rungs = count >= 6 ? 5 : 4;
-    assert.equal(deck.filter((r) => r === ROLES.MANTRI).length, count >= 6 ? 1 : 0);
-    const prajas = deck.filter((r) => r === ROLES.PRAJA).length;
-    assert.equal(prajas, count - rungs);
-    assert.equal(prajas >= 1 || count === 4, true, 'the court always holds a sealed decoy');
+    assert.equal(deck.includes('PRAJA'), false);
     const ladder = buildDiscoverySequence(deck, []);
     assert.equal(ladder.ok, true);
-    assert.equal(ladder.sequence.length, rungs);
-    assert.equal(ladder.sequence[0], ROLES.RAJA);
-    assert.equal(ladder.sequence[ladder.sequence.length - 1], ROLES.KALLAN);
-    assert.equal(ladder.sequence[ladder.sequence.length - 2], ROLES.POLICE);
-    assert.equal(ladder.sequence.length + prajas, count, 'every seat is either a rung or a decoy');
+    assert.deepEqual(ladder.sequence, PLAYER_ROLE_CONFIG[count].progression);
   }
 
-  // Host roles fill the middle rungs in authored order, ahead of the Mantri.
+  assert.deepEqual(REQUIRED_ROLE_POINTS, {
+    RAJA: 1600,
+    RANI: 1500,
+    MANTHRI: 1400,
+    POLICE: 1300,
+    KALLAN: 0,
+    SENATHIPATHI: 1200,
+    THALAPATHI: 1100,
+    AMAICHAR: 1000,
+    COMMANDER: 900,
+    SPY: 800,
+    MINISTER: 700,
+    GUARD: 600,
+    AMBASSADOR: 500,
+    GENERAL: 400,
+    TREASURER: 300,
+    COMMANDER_IN_CHIEF: 200,
+  });
+  assert.deepEqual(REQUIRED_ROLE_POINTS, DEFAULT_ROLE_POINTS);
+  assert.deepEqual(ROLE_IDS, Object.keys(DEFAULT_ROLE_POINTS));
+  assert.equal(new Set(ROLE_IDS.map((role) => DEFAULT_ROLE_POINTS[role])).size, ROLE_IDS.length);
+  assert.equal(DEFAULT_ROLE_POINTS[ROLES.KALLAN], 0);
+});
+
+test('custom role mode replaces optional roles without duplicating cards', () => {
   const custom = [
     { id: 'cr-a', name: 'Amachan', points: 300 },
     { id: 'cr-b', name: 'Yuvraj', points: 150 },
   ];
   const deck8 = buildRoleDeck(8, custom);
+  assert.equal(deck8.length, 8);
+  assert.equal(new Set(deck8).size, 8);
   assert.equal(deck8.filter((r) => r === 'cr-a').length, 1);
   assert.equal(deck8.filter((r) => r === 'cr-b').length, 1);
-  assert.equal(deck8.filter((r) => r === ROLES.MANTRI).length, 1);
-  assert.equal(deck8.filter((r) => r === ROLES.PRAJA).length, 1);
+  assert.equal(deck8.includes('PRAJA'), false);
   assert.deepEqual(buildDiscoverySequence(deck8, custom).sequence, [
     ROLES.RAJA,
     ROLES.RANI,
     'cr-a',
-    'cr-b',
-    ROLES.MANTRI,
     ROLES.POLICE,
     ROLES.KALLAN,
   ]);
@@ -179,7 +195,8 @@ test('buildRoleDeck keeps one sealed citizen so the ladder is never a forced pic
 test('validateRoleHierarchy refuses a court the engine could not deal', () => {
   assert.equal(validateRoleHierarchy(4).ok, true);
   assert.equal(validateRoleHierarchy(3).ok, false);
-  assert.equal(validateRoleHierarchy(11).ok, false);
+  assert.equal(validateRoleHierarchy(16).ok, true);
+  assert.equal(validateRoleHierarchy(17).ok, false);
   assert.equal(validateRoleHierarchy(2, []).error.includes('between'), true);
 });
 
@@ -346,7 +363,7 @@ test('TEST 1: a correct pick reveals the rank, pays the finder their own role, m
   assert.equal(res.award.playerId, crownSeat);
   assert.equal(res.award.roleId, ROLES.RAJA);
   assert.equal(res.award.amount, pointsForRole(ROLES.RAJA, settings));
-  assert.equal(res.award.amount, 1000);
+  assert.equal(res.award.amount, 1600);
   assert.deepEqual(ledgerKeys(rs), [`discover:1:${ROLES.RAJA}:${crownSeat}`]);
 
   // §2: the DISCOVERED player becomes the next chooser, hunting the rung below their own.
@@ -504,8 +521,6 @@ test('TEST 4: the discovered seat takes the turn and hunts the next highest conf
     ROLES.RAJA,
     ROLES.RANI,
     'cr-a',
-    'cr-b',
-    ROLES.MANTRI,
     ROLES.POLICE,
     ROLES.KALLAN,
   ]);
@@ -540,7 +555,7 @@ test('TEST 4: the discovered seat takes the turn and hunts the next highest conf
   assert.equal(second.correct, true);
   assert.equal(second.award.playerId, raniSeat);
   assert.equal(second.award.roleId, ROLES.RANI);
-  assert.equal(second.award.amount, 800);
+  assert.equal(second.award.amount, 1500);
   assert.deepEqual(
     ledgerKeys(rs),
     [
@@ -550,7 +565,7 @@ test('TEST 4: the discovered seat takes the turn and hunts the next highest conf
     'each rung pays its own finder, not one seat all the way down'
   );
   assert.equal(rs.discovery.chooserId, amachanSeat);
-  assert.equal(rs.discovery.targetRole, 'cr-b');
+  assert.equal(rs.discovery.targetRole, ROLES.POLICE);
   assert.equal(rs.rolesByPlayerId[amachanSeat], 'cr-a');
   // A seat that has been found carries a public rank and is never searched again this rung.
   for (const cleared of [raniSeat, amachanSeat]) {
@@ -621,7 +636,7 @@ function toFinalRung(rs, players, settings) {
 
 // --- The brief's worked example, dealt exactly as written: P1 Raja, P2 Police, P3 Rani,
 // P4 Kallan, then the six picks the spec plays out.
-test('the spec worked example lands P1=800, P2=400, P3=0, P4=1000', () => {
+test('four-player scoring preserves the search flow and applies the configured role values', () => {
   const players = makePlayers(4);
   const [p1, p2, p3, p4] = players.map((p) => p.id);
   const settings = settingsWith({
@@ -653,12 +668,12 @@ test('the spec worked example lands P1=800, P2=400, P3=0, P4=1000', () => {
   assert.equal(rs.discovery.chooserId, p4);
   assert.equal(rs.discovery.targetRole, ROLES.RANI, 'a miss keeps hunting the same rank');
 
-  // Pick 2 — P4 finds the Rani on P3: +1000 to P4, no chit moves, P3 takes the hunt.
+  // Pick 2 — P4 finds the Rani on P3: +1600 to P4, no chit moves, P3 takes the hunt.
   settle(rs);
   const second = submitDiscoveryPick(rs, players, p4, p3, settings);
   assert.equal(second.correct, true);
   assert.equal(second.award.playerId, p4);
-  assert.equal(second.award.amount, 1000);
+  assert.equal(second.award.amount, 1600);
   assert.equal(rs.rolesByPlayerId[p3], ROLES.RANI, 'a discovery moves no chit');
   assert.equal(rs.discovery.chooserId, p3);
   assert.equal(rs.discovery.targetRole, ROLES.POLICE);
@@ -672,12 +687,12 @@ test('the spec worked example lands P1=800, P2=400, P3=0, P4=1000', () => {
   assert.equal(rs.discovery.chooserId, p1);
   assert.equal(rs.discovery.targetRole, ROLES.POLICE);
 
-  // Pick 4 — P1 finds the Police on P2: +800 to P1, P2 takes the hunt for the Kallan.
+  // Pick 4 — P1 finds the Police on P2: +1500 to P1, P2 takes the hunt for the Kallan.
   settle(rs);
   const fourth = submitDiscoveryPick(rs, players, p1, p2, settings);
   assert.equal(fourth.correct, true);
   assert.equal(fourth.award.playerId, p1);
-  assert.equal(fourth.award.amount, 800);
+  assert.equal(fourth.award.amount, 1500);
   assert.equal(rs.discovery.chooserId, p2);
   assert.equal(rs.discovery.targetRole, ROLES.KALLAN);
 
@@ -699,7 +714,7 @@ test('the spec worked example lands P1=800, P2=400, P3=0, P4=1000', () => {
       p3: rs.roundScores[p3].totalPoints,
       p4: rs.roundScores[p4].totalPoints,
     },
-    { p1: 800, p2: 400, p3: 0, p4: 1000 }
+    { p1: 1500, p2: 1300, p3: 0, p4: 1600 }
   );
 });
 
@@ -828,7 +843,7 @@ test('TEST 6: a wrong final call ends the round with no exchange, no hand-off, a
   // The missed call itself pays no rung award to anyone.
   assert.equal(rs.scoreLedger.some((e) => e.stepIndex === 4), false);
   assert.equal(rs.roundScores[policeSeat].totalPoints, 0, 'the Police are paid only for a catch');
-  assert.equal(rs.roundScores[raniSeat].totalPoints, 800, 'the Rani banked the rung she hunted');
+  assert.equal(rs.roundScores[raniSeat].totalPoints, 1500, 'the Rani banked the rung she hunted');
   assert.equal(rs.roundScores[wrong].totalPoints, 0, 'the wrongly named seat scores nothing');
 
   // §5: one settlement only. A second pick, then the watchdog, change nothing.
@@ -1129,13 +1144,13 @@ test('a new round re-deals the ladder, clears the hunt, and leaves the running s
 
 test('pointsForRole prices a host role by its own authored value', () => {
   const settings = settingsWith({
-    rolePoints: { ...DEFAULT_ROLE_POINTS, [ROLES.MANTRI]: 600 },
+    rolePoints: { ...DEFAULT_ROLE_POINTS, [ROLES.MANTHRI]: 600 },
   });
   const custom = [{ id: 'cr-a', name: 'Amachan', points: 333 }];
-  assert.equal(pointsForRole(ROLES.RAJA, settings, custom), 1000);
+  assert.equal(pointsForRole(ROLES.RAJA, settings, custom), 1600);
   assert.equal(pointsForRole('cr-a', settings, custom), 333);
-  // A core rank outside the table falls back to the shipped default, never to a wild value.
-  assert.equal(pointsForRole(ROLES.PRAJA, settings, custom), DEFAULT_ROLE_POINTS.PRAJA);
+  assert.equal(pointsForRole(ROLES.SENATHIPATHI, settings, custom), 1200);
+  assert.equal(pointsForRole(ROLES.KALLAN, settings, custom), 0);
   assert.equal(pointsForRole(null, settings, custom), 0);
   assert.equal(pointsForRole('cr-missing', settings, custom), 0);
 });
@@ -1148,7 +1163,7 @@ test('sanitizeSettings clamps phase timers and pins the Kallan to zero', () => {
       discoverySeconds: 40,
       policeIdentifySeconds: -5,
     },
-    rolePoints: { RAJA: 99999, RANI: -4, MANTRI: 600.6, KALLAN: 250, PRAJA: 0 },
+    rolePoints: { RAJA: 99999, RANI: -4, MANTHRI: 600.6, KALLAN: 250, SPY: 0 },
   });
 
   assert.equal(settings.phaseTimers.roleAssignmentSeconds, PHASE_TIMER_LIMITS.roleAssignmentSeconds.max);
@@ -1162,24 +1177,13 @@ test('sanitizeSettings clamps phase timers and pins the Kallan to zero', () => {
   assert.equal(settings.rolePoints[ROLES.KALLAN], 0, 'a typed-in thief price never survives sanitising');
   assert.equal(sanitizeRolePoints({ [ROLES.KALLAN]: 5000 })[ROLES.KALLAN], 0);
   assert.equal(sanitizeRolePoints({ [ROLES.KALLAN]: 99999 })[ROLES.KALLAN], 0);
-  assert.equal(
-    sanitizeRolePoints({ [ROLES.PRAJA]: 700 })[ROLES.PRAJA],
-    700,
-    'only the thief is pinned — every other rank stays host-priced'
-  );
+  assert.equal(sanitizeRolePoints({ [ROLES.SPY]: 700 })[ROLES.SPY], 700);
   assert.equal(sanitizeRolePoints({ [ROLES.POLICE]: 350 })[ROLES.POLICE], 350, 'Police stays priceable');
   assert.deepEqual(
     Object.keys(sanitizePhaseTimers({})).sort(),
     Object.keys(PHASE_TIMER_LIMITS).sort()
   );
-  assert.deepEqual(Object.keys(sanitizeRolePoints({})).sort(), [
-    'KALLAN',
-    'MANTRI',
-    'POLICE',
-    'PRAJA',
-    'RAJA',
-    'RANI',
-  ]);
+  assert.deepEqual(Object.keys(sanitizeRolePoints({})).sort(), [...ROLE_IDS].sort());
   assert.equal(TIMER_WARNING_SECONDS, 10);
   assert.equal(TIMER_CRITICAL_SECONDS, 5);
   // Shipped defaults: 45s per discovery pick, 60s for the Police's final call.

@@ -6,6 +6,8 @@ import {
   roleConfigurationFor,
 } from '../../../shared/roleConfig.js';
 
+export { ROLE_IDS };
+
 export const MIN_ROUNDS = 1;
 export const MAX_ROUNDS = 50;
 export const ROUND_PRESETS = [1, 3, 5, 10];
@@ -155,7 +157,7 @@ export const ROLE_UI = {
     malayalam: 'മന്ത്രി',
     badge: 'bg-indigo-500/12 text-indigo-700 border-indigo-400/40',
     accent: '#40465e',
-    defaultPoints: DEFAULT_ROLE_POINTS.MANTRI,
+    defaultPoints: DEFAULT_ROLE_POINTS.MANTHRI,
     rewardKind: 'find',
     foundRole: ROLES.POLICE,
     description:

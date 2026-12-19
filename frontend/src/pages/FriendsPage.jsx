@@ -4,11 +4,14 @@ import { Users, PlusCircle, LogIn, Sliders, Loader2, Sparkles } from 'lucide-rea
 import AvatarBadge from '../components/AvatarBadge';
 import PhaseTimerSelector from '../components/PhaseTimerSelector';
 import RoundSelector from '../components/RoundSelector';
+import RoleRosterPreview from '../components/RoleRosterPreview';
 import {
   AVATAR_OPTIONS,
   DEFAULT_PHASE_TIMERS,
   MIN_HUMAN_PLAYERS,
   MIN_PLAYERS,
+  MAX_PLAYERS,
+  ROLE_COUNTS,
   ROLE_POINTS_PRESETS,
 } from '../utils/constants';
 import { emitAsync, saveSession } from '../utils/socket';
@@ -29,6 +32,7 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
   const [roundsError, setRoundsError] = useState('');
   const [phaseTimers, setPhaseTimers] = useState(DEFAULT_PHASE_TIMERS);
   const [presetKey, setPresetKey] = useState('classic');
+  const [playerCount, setPlayerCount] = useState(MIN_PLAYERS);
   const [loadingAction, setLoadingAction] = useState(null); // 'create' | 'join'
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -62,6 +66,7 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
       mode: 'friends',
       settings: {
         totalRounds,
+        playerCount,
         phaseTimers,
         rolePoints: ROLE_POINTS_PRESETS[presetKey].points,
       },
@@ -131,7 +136,7 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
         <span className="chip chip-felt text-[11px] xs:text-xs">
           <Users className="w-3.5 h-3.5" />
           <span>
-            Private Multiplayer • {MIN_HUMAN_PLAYERS}+ real players, AI fills to {MIN_PLAYERS}
+            Private Multiplayer • {MIN_HUMAN_PLAYERS}+ real players, AI fills to your selected court size
           </span>
         </span>
         <h1 className="t-page font-bold text-ivory-50">Play with Friends</h1>
@@ -211,6 +216,26 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
                 <h2 className="font-display t-card font-bold text-ink">Create Private Room</h2>
                 <p className="text-xs text-ink-soft">You become the host and control the match</p>
               </div>
+            </div>
+
+            <div className="pt-3 rule space-y-2.5">
+              <label htmlFor="friends-player-count" className="kicker">
+                Court Size
+              </label>
+              <select
+                id="friends-player-count"
+                value={playerCount}
+                onChange={(event) => setPlayerCount(Number(event.target.value))}
+                className="field min-h-[44px] text-sm"
+              >
+                {ROLE_COUNTS.map((count) => (
+                  <option key={count} value={count}>{count} players</option>
+                ))}
+              </select>
+              <RoleRosterPreview
+                playerCount={playerCount}
+                rolePoints={ROLE_POINTS_PRESETS[presetKey].points}
+              />
             </div>
 
             <details className="pt-3 rule group/settings">
@@ -314,7 +339,8 @@ export default function FriendsPage({ onRoomJoined, showToast }) {
                 className="field px-2 xs:px-4 py-4 text-center font-display text-[26px] xs:text-2xl sm:text-3xl font-extrabold tracking-[0.2em] sm:tracking-[0.35em] text-burgundy-700 placeholder:text-parchment-3 placeholder:tracking-[0.15em] placeholder:text-lg sm:placeholder:text-2xl uppercase"
               />
               <p className="text-xs text-ink-soft">
-                Rooms support 4 to 10 players. You can only join before the host starts the match.
+                Rooms support {MIN_PLAYERS} to {MAX_PLAYERS} players. You can only join before the
+                host starts the match.
               </p>
             </div>
           </div>

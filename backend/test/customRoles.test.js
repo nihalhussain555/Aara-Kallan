@@ -8,6 +8,7 @@ import {
   markRoleRevealed,
   roleMetaFor,
   sanitizeCustomRoles,
+  projectRoomForPlayer,
   submitDiscoveryPick,
   validateCustomRoleDraft,
 } from '../src/game/gameEngine.js';
@@ -100,7 +101,7 @@ test('validateCustomRoleDraft names the clash the host has to fix', () => {
   assert.ok(fresh.role.id.startsWith('cr-'));
 });
 
-test('buildRoleDeck seats each custom role once without dropping a royal role', () => {
+test('custom roles replace optional roster roles without creating duplicate cards', () => {
   const custom = sanitizeCustomRoles([
     { name: 'Charana', points: 300 },
     { name: 'Patwari', points: 400 },
@@ -111,12 +112,10 @@ test('buildRoleDeck seats each custom role once without dropping a royal role', 
   for (const core of [ROLES.RAJA, ROLES.RANI, ROLES.POLICE, ROLES.KALLAN]) {
     assert.equal(deck.filter((r) => r === core).length, 1);
   }
+  assert.equal(new Set(deck).size, 7);
   assert.equal(deck.filter((r) => r === custom[0].id).length, 1);
   assert.equal(deck.filter((r) => r === custom[1].id).length, 1);
-  // One seat is held back for a sealed citizen so the ladder stays a deduction, which is
-  // also why the Mantri has no room left in this court.
-  assert.equal(deck.filter((r) => r === ROLES.PRAJA).length, 1);
-  assert.equal(deck.filter((r) => r === ROLES.MANTRI).length, 0);
+  assert.equal(deck.includes('PRAJA'), false);
 
   // Four players means no spare seat, so the traditional four-rung court is dealt untouched.
   assert.deepEqual(
@@ -124,15 +123,47 @@ test('buildRoleDeck seats each custom role once without dropping a royal role', 
     [ROLES.KALLAN, ROLES.POLICE, ROLES.RAJA, ROLES.RANI].sort()
   );
 
-  // A wider court seats the Mantri again; the seats beyond the ladder are all citizens.
+  // A wider court fills remaining slots from the unique configured roster.
   const deck10 = buildRoleDeck(10, custom);
-  assert.equal(deck10.filter((r) => r === ROLES.MANTRI).length, 1);
-  assert.equal(deck10.filter((r) => r === ROLES.PRAJA).length, 3);
+  assert.equal(deck10.length, 10);
+  assert.equal(new Set(deck10).size, 10);
+  assert.equal(deck10.includes('PRAJA'), false);
 
-  // The regression guard: a room without custom roles keeps one decoy above the minimum.
-  for (const count of [4, 6, 8, 10]) {
-    const prajas = buildRoleDeck(count, []).filter((r) => r === ROLES.PRAJA).length;
-    assert.equal(prajas, count === 4 ? 0 : count - 5);
+  for (let count = 4; count <= 16; count += 1) {
+    const roster = buildRoleDeck(count, []);
+    assert.equal(roster.length, count);
+    assert.equal(new Set(roster).size, count);
+    assert.equal(roster.includes('PRAJA'), false);
+  }
+});
+
+test('AI rooms fill the selected 4–16 seats and deal one unique role per player', () => {
+  for (let count = 4; count <= 16; count += 1) {
+    const manager = new RoomManager();
+    const created = manager.createRoom({
+      playerName: 'Solo Player',
+      settings: DEFAULT_SETTINGS,
+      mode: 'ai',
+      aiConfig: { playerCount: count, difficulty: 'medium' },
+    });
+    assert.equal(created.ok, true);
+    assert.equal(created.room.settings.playerCount, count);
+    assert.equal(created.room.players.length, count);
+
+    const round = createNewRound(created.room.players, 1, created.room.settings);
+    assert.equal(round.cards.length, count);
+    assert.equal(new Set(round.cards.map((card) => card.role)).size, count);
+    assert.equal(new Set(round.cards.map((card) => card.holderId)).size, count);
+    assert.equal(Object.values(round.rolesByPlayerId).filter((role) => role === ROLES.KALLAN).length, 1);
+    assert.equal(Object.values(round.rolesByPlayerId).filter((role) => role === ROLES.RAJA).length, 1);
+    assert.equal(Object.values(round.rolesByPlayerId).filter((role) => role === ROLES.RANI).length, 1);
+
+    const projected = projectRoomForPlayer(
+      { ...created.room, status: 'IN_GAME', roundState: round, roundHistory: [] },
+      created.player.id
+    );
+    assert.equal(projected.players.find((player) => player.id !== created.player.id).role, null);
+    manager.destroyRoom(created.room.code);
   }
 });
 
@@ -177,15 +208,15 @@ test('custom role points settle into the round scores beside the royal roles', (
   const hunter = rs.roundScores[crownSeat];
   assert.deepEqual(
     hunter.discoveries.map((e) => e.amount),
-    [1000],
+    [1600],
     'the crown only ever hunted the Rani before the turn passed down'
   );
   assert.deepEqual(
     rs.scoreLedger.map((e) => e.amount).sort((a, b) => a - b),
-    [320, 400, 800, 1000],
+    [320, 1300, 1500, 1600],
     'the three rung awards plus the final call, the Charana price included'
   );
-  assert.equal(hunter.totalPoints, 1000);
+  assert.equal(hunter.totalPoints, 1600);
   const charanaPay = rs.scoreLedger.find((e) => e.roleId === custom[0].id);
   assert.equal(charanaPay.amount, 320);
   assert.equal(charanaPay.roleName, 'Charana');
@@ -200,11 +231,11 @@ test('custom role points settle into the round scores beside the royal roles', (
   // Each rung paid its own hunter: crown → Rani seat → Charana seat.
   const raniSeat = rs.cards.find((c) => c.role === ROLES.RANI).holderId;
   const charanaSeat = rs.cards.find((c) => c.role === custom[0].id).holderId;
-  assert.equal(rs.roundScores[raniSeat].totalPoints, 800, 'the Rani banked the Charana rung');
+  assert.equal(rs.roundScores[raniSeat].totalPoints, 1500, 'the Rani banked the Charana rung');
   assert.equal(rs.roundScores[charanaSeat].totalPoints, 320, 'the Charana banked the Police rung');
   // The sealed citizen never scores: it was only ever a decoy.
-  const praja = players.find((p) => rs.rolesByPlayerId[p.id] === ROLES.PRAJA);
-  assert.equal(rs.roundScores[praja.id].totalPoints, 0);
+  const kallan = players.find((p) => rs.rolesByPlayerId[p.id] === ROLES.KALLAN);
+  assert.equal(rs.roundScores[kallan.id].totalPoints, 0);
 });
 
 test('a room without custom roles scores from the configured rank table only', () => {
@@ -229,7 +260,7 @@ test('a room without custom roles scores from the configured rank table only', (
   rs.discovery.lockedUntil = 0;
   const policeSeat = rs.discovery.chooserId;
   submitDiscoveryPick(rs, players, policeSeat, rs.kallanId, settings);
-  assert.equal(rs.roundScores[crownSeat].totalPoints, 1000);
+  assert.equal(rs.roundScores[crownSeat].totalPoints, 1600);
   assert.equal(
     rs.roundScores[policeSeat].totalPoints,
     111,

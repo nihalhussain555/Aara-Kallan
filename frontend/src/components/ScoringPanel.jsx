@@ -4,22 +4,22 @@ import {
   ROLE_POINTS_MAX,
   ROLE_POINTS_MIN,
   ROLE_UI,
+  ROLE_IDS,
   ROLES,
   rolePointsFor,
 } from '../utils/constants';
 
 /**
- * The ladder ranks a host can price. PRAJA never chooses, so it is off this list, and KALLAN
- * is off it too: the thief is not a rank that can be bought.
+ * Every role has a configurable value except Kallan, whose score is always fixed at zero.
  */
-const PRICEABLE_ROLES = [ROLES.RAJA, ROLES.RANI, ROLES.MANTRI, ROLES.POLICE];
+const PRICEABLE_ROLES = ROLE_IDS.filter((role) => role !== ROLES.KALLAN);
 /** Shown as a fixed row so the table still accounts for every rank on the ladder. */
 const FIXED_ZERO_ROLES = [ROLES.KALLAN];
 
 const RANK_HINT = {
   [ROLES.RAJA]: 'Paid to the crown for finding the Rani',
-  [ROLES.RANI]: 'Paid to the Rani for finding the rank below',
-  [ROLES.MANTRI]: 'Paid to the Mantri for finding the Police',
+  [ROLES.RANI]: 'Paid to the Rani for a correct search',
+  [ROLES.MANTRI]: 'Paid to the Manthri for a correct search',
   [ROLES.POLICE]: 'Paid to the Police for naming the Kallan on the final call',
   [ROLES.KALLAN]: 'Always 0 — the thief never scores, caught or free',
 };
@@ -81,13 +81,13 @@ export default function ScoringPanel({
       </summary>
 
       <div className="px-3 pb-3 space-y-3.5">
-        <div className="space-y-1.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {PRICEABLE_ROLES.map((role) => {
             const value = rolePointsFor(role, points, customRoles);
             return (
               <div key={role} className="flex items-center gap-2">
                 <span
-                  className={`chip w-[74px] justify-center shrink-0 ${ROLE_UI[role].badge}`}
+                  className={`chip w-[112px] justify-center shrink-0 ${ROLE_UI[role].badge}`}
                 >
                   {ROLE_UI[role].name}
                 </span>
@@ -111,14 +111,16 @@ export default function ScoringPanel({
                     }}
                     className="field text-sm min-h-[40px] px-2.5 py-1.5"
                   />
-                  <p className="text-[10px] text-ink-muted mt-0.5 leading-snug">{RANK_HINT[role]}</p>
+                  <p className="text-[10px] text-ink-muted mt-0.5 leading-snug">
+                    {RANK_HINT[role] || 'Paid to this role for a correct search'}
+                  </p>
                 </div>
               </div>
             );
           })}
           {FIXED_ZERO_ROLES.map((role) => (
             <div key={role} className="flex items-center gap-2">
-              <span className={`chip w-[74px] justify-center shrink-0 ${ROLE_UI[role].badge}`}>
+              <span className={`chip w-[112px] justify-center shrink-0 ${ROLE_UI[role].badge}`}>
                 {ROLE_UI[role].name}
               </span>
               <div className="min-w-0 flex-1">

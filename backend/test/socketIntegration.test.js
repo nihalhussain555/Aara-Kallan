@@ -286,7 +286,7 @@ async function friendsCourt(app, count, settings = {}, { autoOpen = true, before
     playerName: 'Host',
     avatar: 'crown',
     mode: 'friends',
-    settings,
+    settings: { ...settings, playerCount: settings.playerCount ?? Math.max(4, count) },
   });
   assert.equal(createRes.ok, true, createRes.error);
   const ids = [createRes.playerId];
@@ -780,10 +780,11 @@ test('eight seats: a missed final call closes the round with no payout to anyone
       ROLES.POLICE,
       ROLES.KALLAN,
     ]);
+    const activeRoles = new Set(court.gameStart.sequence);
     assert.equal(
-      court.assigned.filter((a) => a.role === ROLES.PRAJA).length,
+      court.assigned.filter((a) => !activeRoles.has(a.role)).length,
       3,
-      'three seats sit outside the ladder'
+      'three unique roles remain sealed outside the configured progression'
     );
 
     const firstRung = await summonCourt(court);
@@ -1572,7 +1573,7 @@ test('custom roles ride the ladder over sockets and price themselves', async () 
     assert.ok(holderIdx >= 0, 'the custom role was dealt to exactly one seat');
     assert.equal(court.assigned[holderIdx].roleMeta.name, 'Charana');
     assert.equal(court.assigned.filter((a) => a.role === ROLES.MANTRI).length, 0);
-    assert.equal(court.assigned.filter((a) => a.role === ROLES.PRAJA).length, 1);
+    assert.equal(court.assigned.filter((a) => !court.gameStart.sequence.includes(a.role)).length, 1);
     assert.match(
       (await emitAck(court.sockets[0], 'custom_role_save', { name: 'Bhecari', points: 500 })).error,
       /locked/

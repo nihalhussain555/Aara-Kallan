@@ -731,7 +731,7 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
                 <p className="text-[13px] text-ink-soft leading-relaxed max-w-sm">
                   {customRoles.length > 0
                     ? 'Sealed under silver foil. Scratch the card above — this Durbar also deals the host’s custom roles.'
-                    : 'Sealed under silver foil. Scratch the card above to find out whether you are the Raja, Rani, Mantri, Police, Kallan or a plain Praja.'}
+                    : 'Sealed under silver foil. Scratch the card above to reveal your unique role in this court.'}
                 </p>
                 <p className="text-[11px] uppercase tracking-[0.18em] font-bold text-gold-700">
                   {rs.roleRevealCount || 0} / {rs.roleRevealRequired || players.length} chits opened
@@ -1056,7 +1056,15 @@ export default function GamePage({ room, onRoomCleared, showToast }) {
 
       {/* Quick-access sheets */}
       <BottomSheet open={sheet === 'scores'} onClose={() => setSheet(null)} title="Standings" subtitle={`Round ${rs.roundNumber} · highest total wins`} icon={<Trophy className="w-5 h-5 text-gold-700" />}>
-        <ScoreboardPanel players={players} roundHistory={room.roundHistory || []} currentViewerId={room.viewerId} />
+        <ScoreboardPanel
+          players={players}
+          roundHistory={room.roundHistory || []}
+          currentViewerId={room.viewerId}
+          currentRoundScores={rs?.roundScores}
+          currentRoundNumber={rs?.roundNumber}
+          customRoles={customRoles}
+          rolePoints={rolePoints}
+        />
       </BottomSheet>
 
       <BottomSheet open={sheet === 'feed'} onClose={() => setSheet(null)} title="Durbar Activity" subtitle="This round, newest first" icon={<MessageSquare className="w-5 h-5 text-gold-700" />}>

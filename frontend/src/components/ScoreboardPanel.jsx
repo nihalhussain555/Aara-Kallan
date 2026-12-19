@@ -1,8 +1,18 @@
 import React from 'react';
 import { Trophy, Crown, History } from 'lucide-react';
 import AvatarBadge from './AvatarBadge';
+import { roleUiFor } from '../utils/constants';
 
-export default function ScoreboardPanel({ players = [], roundHistory = [], currentViewerId, ...props }) {
+export default function ScoreboardPanel({
+  players = [],
+  roundHistory = [],
+  currentViewerId,
+  currentRoundScores = null,
+  currentRoundNumber = null,
+  customRoles = [],
+  rolePoints = null,
+  ...props
+}) {
   const sorted = [...players].sort((a, b) => (b.score || 0) - (a.score || 0));
 
   return (
@@ -45,9 +55,21 @@ export default function ScoreboardPanel({ players = [], roundHistory = [], curre
                     {isMe && <span className="chip chip-felt text-[9px] shrink-0">You</span>}
                   </div>
                 </div>
-                <span className="font-display font-bold text-gold-300 text-sm tnum shrink-0">
-                  {p.score ?? 0}
-                </span>
+                <div className="text-right shrink-0">
+                  {p.role && (
+                    <span className="block text-[10px] text-ivory-300/70">
+                      {roleUiFor(p.role, customRoles, rolePoints)?.name || p.role}
+                    </span>
+                  )}
+                  <span className="font-display font-bold text-gold-300 text-sm tnum">
+                    {p.score ?? 0} total
+                  </span>
+                  {currentRoundScores?.[p.id] && (
+                    <span className="block text-[10px] text-ivory-300/60 tnum">
+                      Round {currentRoundNumber}: +{currentRoundScores[p.id].totalPoints}
+                    </span>
+                  )}
+                </div>
               </div>
             );
           })}

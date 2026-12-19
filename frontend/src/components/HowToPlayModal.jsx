@@ -1,20 +1,25 @@
 import React from 'react';
 import { X, Target, ArrowDown, Repeat2, Trophy, Siren } from 'lucide-react';
-import { ROLES, DEFAULT_ROLE_POINTS, roleUiFor } from '../utils/constants';
+import {
+  ROLES,
+  DEFAULT_ROLE_POINTS,
+  roleConfigForPlayerCount,
+  roleUiFor,
+} from '../utils/constants';
 import { RoleIllustration } from './RoleCard';
 
-function taskFor(role, ui) {
+function taskFor(role, ui, selectionRoles) {
   if (role === ROLES.RAJA) return 'Lead the round. Pick a sealed player seat and search for the Rani.';
   if (role === ROLES.POLICE) return 'Make one final choice: name the player you believe is Kallan.';
   if (role === ROLES.KALLAN) return 'Stay hidden. The Police gets one final guess; the round ends after it.';
-  if (role === ROLES.PRAJA) return 'You are a decoy outside the search ladder. Keep your role secret.';
+  if (!selectionRoles.has(role)) return 'Keep your role secret while the active search roles investigate.';
   return `When you take the turn, search for the next rank below ${ui.name}.`;
 }
-function earnsFor(role, ui) {
+function earnsFor(role, ui, selectionRoles) {
   if (role === ROLES.KALLAN) return 'Never any points, caught or free — the thief is not a rank that can score.';
   if (role === ROLES.POLICE)
     return `Name the Kallan on the final call to bank ${ui.points} points. Name the wrong seat, or run out of time, and nobody is paid.`;
-  if (role === ROLES.PRAJA) return 'No points. Praja is a decoy outside the search ladder.';
+  if (!selectionRoles.has(role)) return 'A unique sealed role in this court; it does not take a search turn in the configured progression.';
   return `Find the next rank to earn ${ui.points} points. A wrong pick earns nothing.`;
 }
 
@@ -22,7 +27,16 @@ export default function HowToPlayModal({ open, onClose, room }) {
   if (!open) return null;
   const customRoles = room?.customRoles || [];
   const rolePoints = room?.settings?.rolePoints || DEFAULT_ROLE_POINTS;
-  const roles = [ROLES.RAJA, ROLES.RANI, ...customRoles.map((role) => role.id), ROLES.MANTRI, ROLES.POLICE, ROLES.KALLAN, ROLES.PRAJA];
+  const playerCount = room?.settings?.playerCount || 4;
+  const roleConfig = roleConfigForPlayerCount(playerCount, customRoles);
+  const roles = roleConfig?.roles || roleConfigForPlayerCount(4)?.roles || [];
+  const selectionRoles = new Set(
+    room?.roundState?.discovery?.sequence || roleConfig?.progression || []
+  );
+  const selectionNames = [...selectionRoles]
+    .map((role) => roleUiFor(role, customRoles, rolePoints)?.name)
+    .filter(Boolean)
+    .join(' → ');
 
   return (
     <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-forest-950/80" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
@@ -36,7 +50,7 @@ export default function HowToPlayModal({ open, onClose, room }) {
 
         <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-3">
           <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><Target className="w-4 h-4 text-gold-700"/>The goal</h3><p className="text-sm text-ink-soft mt-1.5">The Raja starts the hunt. Players search the rank ladder one seat at a time. Earn the most points across all rounds to win.</p></article>
-          <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><ArrowDown className="w-4 h-4 text-gold-700"/>The rank ladder</h3><p className="text-sm text-ink-soft mt-1.5">Raja → Rani → {customRoles.length ? `${customRoles.map((role) => role.name).join(' → ')} → ` : ''}Mantri (larger rooms) → Police → Kallan. Praja is a decoy outside the ladder.</p></article>
+          <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><ArrowDown className="w-4 h-4 text-gold-700"/>The rank ladder</h3><p className="text-sm text-ink-soft mt-1.5">This {playerCount}-player court searches: {selectionNames}. Other unique roles stay sealed as possible decoys.</p></article>
           <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><Repeat2 className="w-4 h-4 text-gold-700"/>Choose a player</h3><p className="text-sm text-ink-soft mt-1.5">On your turn, tap an eligible sealed seat, then press Search to confirm. A correct choice reveals that rank, awards the points your own rank is worth, and hands the turn to the player you found. A wrong choice earns no points: your cards exchange and the selected player takes the same turn.</p></article>
           <article className="panel-inset p-4"><h3 className="font-bold text-ink flex gap-2 items-center"><Siren className="w-4 h-4 text-gold-700"/>Police and the final call</h3><p className="text-sm text-ink-soft mt-1.5">Police gets one final guess at Kallan, and no cards exchange on it. Name the thief and the Police bank their own rank value — “Police Caught Kallan!”. Name the wrong seat, or let the clock run out, and nobody is paid. Either way the Kallan scores 0, the round ends there, and every role is revealed.</p></article>
         </div>
@@ -52,7 +66,7 @@ export default function HowToPlayModal({ open, onClose, room }) {
                   <span className="font-display text-[11px] font-bold text-ink mt-1">{ui.name}</span>
                   <span className="text-[9px] text-ink-muted">{ui.rewardKind === 'none' ? 'No points' : `${ui.points} pts`}</span>
                 </div>
-                <div className="min-w-0"><h4 className="font-display font-bold text-ink">{ui.name}</h4><p className="text-xs text-ink-soft mt-1 leading-relaxed">{ui.description}</p><p className="text-xs text-ink mt-2"><strong>What to do:</strong> {taskFor(role, ui)}</p><p className="text-xs text-gold-800 mt-1"><strong>Points:</strong> {earnsFor(role, ui)}</p></div>
+                <div className="min-w-0"><h4 className="font-display font-bold text-ink">{ui.name}</h4><p className="text-xs text-ink-soft mt-1 leading-relaxed">{ui.description}</p><p className="text-xs text-ink mt-2"><strong>What to do:</strong> {taskFor(role, ui, selectionRoles)}</p><p className="text-xs text-gold-800 mt-1"><strong>Points:</strong> {earnsFor(role, ui, selectionRoles)}</p></div>
               </article>;
             })}
           </div>

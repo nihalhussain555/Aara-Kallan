@@ -3,7 +3,6 @@ import rani from '../assets/cards/rani.webp';
 import manthri from '../assets/cards/manthri.webp';
 import police from '../assets/cards/police.webp';
 import kallan from '../assets/cards/kallan.webp';
-import praja from '../assets/cards/praja.webp';
 
 /**
  * The painted faces of the pack, one portrait per rank. A host-authored role has no
@@ -14,10 +13,9 @@ import praja from '../assets/cards/praja.webp';
 const CARD_ART = {
   RAJA: raja,
   RANI: rani,
-  MANTRI: manthri,
+  MANTHRI: manthri,
   POLICE: police,
   KALLAN: kallan,
-  PRAJA: praja,
 };
 
 export function cardArtFor(role) {

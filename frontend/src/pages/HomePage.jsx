@@ -13,7 +13,7 @@ import {
   Download,
 } from 'lucide-react';
 import RoleCard from '../components/RoleCard';
-import { ROLES, ROLE_UI, roleUiFor } from '../utils/constants';
+import { ROLES, ROLE_IDS, ROLE_UI, roleUiFor } from '../utils/constants';
 
 const STEPS = [
   {
@@ -43,7 +43,7 @@ const STEPS = [
 ];
 
 const FACTS = [
-  { value: '4–10', label: 'Players per room' },
+  { value: '4–16', label: 'Players per room' },
   { value: 'Real-Time', label: '6-char private codes' },
   { value: 'Zero Login', label: 'Instant guest play' },
 ];
@@ -52,7 +52,7 @@ export default function HomePage({ canInstall = false, onInstall }) {
   const [previewRole, setPreviewRole] = useState(ROLES.KALLAN);
   const [cardFlipped, setCardFlipped] = useState(true);
 
-  const roleKeys = [ROLES.RAJA, ROLES.RANI, ROLES.MANTRI, ROLES.POLICE, ROLES.KALLAN, ROLES.PRAJA];
+  const roleKeys = ROLE_IDS;
 
   return (
     <div className="pb-16 sm:pb-20">
@@ -212,15 +212,14 @@ export default function HomePage({ canInstall = false, onInstall }) {
                 Official Court Rules
               </p>
               <h2 className="font-display text-xl xs:text-2xl lg:text-[1.75rem] font-bold text-ink leading-snug">
-                Balanced for 4 to 10 Players
+                Unique roles for 4 to 16 players
               </h2>
               <p className="text-sm text-ink-soft leading-relaxed">
-                With 4 players, every round deals one <strong className="text-ink">Raja</strong>, one{' '}
-                <strong className="text-ink">Rani</strong>, one <strong className="text-ink">Police</strong>,
-                and one <strong className="text-ink">Kallan</strong>. Larger rooms (5–10 players) add a{' '}
-                <strong className="text-ink">Mantri</strong>, sealed <strong className="text-ink">Praja</strong>{' '}
-                decoys and any custom ranks the host writes, plus a Police patrol warrant so deduction
-                stays sharp and fair.
+                Every player receives a different role card. Four-player courts use Raja, Rani,
+                Police, and Kallan; larger courts add the exact roles for that table size. The
+                Raja and Rani lead the hunt, Manthri joins the search from five players, and the
+                Police makes the final Kallan call. Additional roles stay sealed as possible
+                decoys. Hosts can also opt into a custom roster.
               </p>
               <div className="panel-inset p-3.5 space-y-1.5 border-l-2 border-l-gold-600/70">
                 <p className="kicker">Fair Play Guarantee</p>

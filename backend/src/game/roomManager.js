@@ -57,6 +57,29 @@ export class RoomManager {
         return { ok: false, error: roundCheck.error };
       }
     }
+    if (settings?.playerCount !== undefined) {
+      const requestedCount = Number(settings.playerCount);
+      if (
+        !Number.isInteger(requestedCount) ||
+        requestedCount < MIN_PLAYERS ||
+        requestedCount > MAX_PLAYERS
+      ) {
+        return {
+          ok: false,
+          error: `Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`,
+        };
+      }
+    }
+    if (
+      mode === 'ai' &&
+      aiConfig?.playerCount !== undefined &&
+      !AI_PLAYER_COUNTS.includes(Number(aiConfig.playerCount))
+    ) {
+      return {
+        ok: false,
+        error: `AI court size must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`,
+      };
+    }
 
     const code = this.generateRoomCode();
     const playerId = `p-${crypto.randomUUID().slice(0, 12)}`;
@@ -79,11 +102,13 @@ export class RoomManager {
 
     const players = [hostPlayer];
     let difficulty = null;
+    let targetPlayerCount = Number(settings?.playerCount);
 
     if (mode === 'ai') {
       const targetCount = AI_PLAYER_COUNTS.includes(Number(aiConfig?.playerCount))
         ? Number(aiConfig.playerCount)
         : 4;
+      targetPlayerCount = targetCount;
       difficulty = AI_DIFFICULTIES.includes(aiConfig?.difficulty)
         ? aiConfig.difficulty
         : 'medium';
@@ -102,7 +127,7 @@ export class RoomManager {
       difficulty,
       hostId: playerId,
       status: 'LOBBY', // LOBBY | IN_GAME | GAME_OVER
-      settings: sanitizeSettings(settings),
+      settings: sanitizeSettings({ ...settings, playerCount: targetPlayerCount }),
       players,
       scores,
       // Host-authored roles, keyed to this room. Empty list = the traditional court deck.
@@ -145,8 +170,8 @@ export class RoomManager {
     if (room.status !== 'LOBBY') {
       return { ok: false, error: 'This game has already started. You cannot join mid-game.' };
     }
-    if (room.players.length >= MAX_PLAYERS) {
-      return { ok: false, error: `Room is full (maximum ${MAX_PLAYERS} players).` };
+    if (room.players.length >= room.settings.playerCount) {
+      return { ok: false, error: `Room is full (maximum ${room.settings.playerCount} players).` };
     }
 
     const cleanName = this.sanitizePlayerName(playerName);
@@ -403,7 +428,8 @@ export class RoomManager {
   ensureMinimumPlayers(room) {
     const humans = room.players.filter((p) => !p.isBot);
     if (humans.length === 0) return [];
-    const missing = Math.min(MIN_PLAYERS, MAX_PLAYERS) - room.players.length;
+    const targetCount = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, room.settings.playerCount));
+    const missing = targetCount - room.players.length;
     if (missing <= 0) return [];
 
     const bots = createBotPlayers(

@@ -1,5 +1,17 @@
 import React from 'react';
-import { ROLE_UI, roleUiFor } from '../utils/constants';
+import {
+  BadgeCheck,
+  Coins,
+  Eye,
+  Flag,
+  Handshake,
+  Landmark,
+  Medal,
+  ScrollText,
+  Shield,
+  Swords,
+} from 'lucide-react';
+import { roleUiFor } from '../utils/constants';
 import { cardArtFor } from '../utils/cardArt';
 
 /**
@@ -12,7 +24,38 @@ import { cardArtFor } from '../utils/cardArt';
  */
 
 /** Corner index letters, the way a deck labels a rank in the corner. */
-const RANK_INITIAL = { RAJA: 'R', RANI: 'Q', MANTRI: 'M', POLICE: 'P', KALLAN: 'K', PRAJA: 'C' };
+const RANK_INITIAL = {
+  RAJA: 'R',
+  RANI: 'Q',
+  MANTHRI: 'M',
+  POLICE: 'P',
+  KALLAN: 'K',
+  SENATHIPATHI: 'S',
+  THALAPATHI: 'T',
+  AMAICHAR: 'A',
+  COMMANDER: 'C',
+  SPY: 'S',
+  MINISTER: 'M',
+  GUARD: 'G',
+  AMBASSADOR: 'A',
+  GENERAL: 'G',
+  TREASURER: 'T',
+  COMMANDER_IN_CHIEF: 'C',
+};
+
+const ROLE_ICONS = {
+  SENATHIPATHI: Swords,
+  THALAPATHI: Flag,
+  AMAICHAR: ScrollText,
+  COMMANDER: Shield,
+  SPY: Eye,
+  MINISTER: Landmark,
+  GUARD: BadgeCheck,
+  AMBASSADOR: Handshake,
+  GENERAL: Medal,
+  TREASURER: Coins,
+  COMMANDER_IN_CHIEF: BadgeCheck,
+};
 
 /** Tiny identifying mark under the corner initial. */
 function Pip({ role, className = 'h-3.5 w-3.5' }) {
@@ -22,11 +65,10 @@ function Pip({ role, className = 'h-3.5 w-3.5' }) {
   const marks = {
     RAJA: 'M3.6 5.4 6.6 8 8 3.6l1.4 4.4 3-2.6 1 7.2H2.6Z',
     RANI: 'M4 4.6h8l2.4 3.4L8 13.4 1.6 8Z',
-    MANTRI: 'M3.4 3.4h9.2v9.2H3.4Z M5.4 6h5.2v1.1H5.4Z M5.4 8.6h5.2v1.1H5.4Z M5.4 11.2h3.4v1.1H5.4Z',
+    MANTHRI: 'M3.4 3.4h9.2v9.2H3.4Z M5.4 6h5.2v1.1H5.4Z M5.4 8.6h5.2v1.1H5.4Z M5.4 11.2h3.4v1.1H5.4Z',
     POLICE: 'M8 2.2l5.2 2.2v4.2C13.2 12 8 13.8 8 13.8S2.8 12 2.8 8.6V4.4Z',
     KALLAN:
       'M2.6 5.2h10.8v3.6c0 3.2-2.6 4.8-5.4 4.8s-5.4-1.6-5.4-4.8Z M4.4 6.9 7.2 7.7 4.4 8.5Z M11.6 6.9 8.8 7.7 11.6 8.5Z',
-    PRAJA: 'M8 3.2a2.2 2.2 0 110 4.4 2.2 2.2 0 010-4.4Z M3.6 13.2c0-2.8 2-4.2 4.4-4.2s4.4 1.4 4.4 4.2Z',
     // Host-authored ranks share one mark and are told apart by their ink and initial.
     CUSTOM: 'M8 1.6 14.4 8 8 14.4 1.6 8Z M8 5.4 10.6 8 8 10.6 5.4 8Z',
   };
@@ -93,7 +135,7 @@ export function RoleIllustration({ role, className = 'w-20 h-20', customRoles = 
           </g>
         </svg>
       );
-    case 'MANTRI':
+    case 'MANTHRI':
       return (
         <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
           <g {...common}>
@@ -133,18 +175,15 @@ export function RoleIllustration({ role, className = 'w-20 h-20', customRoles = 
           </g>
         </svg>
       );
-    case 'PRAJA':
-      return (
-        <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
-          <g {...common}>
-            <circle cx="48" cy="34" r="12" fill={accent} fillOpacity="0.12" />
-            <path d="M27 76c0-14 9-23 21-23s21 9 21 23" fill={accent} fillOpacity="0.08" />
-            <path d="M48 22c3-4 8-5 8-5s0 6-4 8" strokeOpacity="0.7" strokeWidth="1.8" />
-          </g>
-          <path d="M22 76h52" stroke={accent} strokeOpacity="0.45" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
-      );
     default:
+      if (ROLE_ICONS[role]) {
+        const Icon = ROLE_ICONS[role];
+        return (
+          <div className={`grid place-items-center ${className}`} style={{ color: accent }}>
+            <Icon className="w-3/5 h-3/5" strokeWidth={1.6} aria-hidden="true" />
+          </div>
+        );
+      }
       return <CustomRoleSeal className={className} accent={accent} />;
   }
 }
@@ -164,7 +203,12 @@ export function RoleCardFace({
   customRoles = [],
   rolePoints = null,
 }) {
-  const ui = roleUiFor(role, customRoles, rolePoints) || ROLE_UI.PRAJA;
+  const ui = roleUiFor(role, customRoles, rolePoints) || {
+    name: role || 'Role',
+    accent: '#856230',
+    points: 0,
+    malayalam: null,
+  };
   const initial = RANK_INITIAL[role] || (ui.name || '?').charAt(0).toUpperCase();
   const prize = ui.rewardKind === 'none' ? 'No prize' : `${ui.points ?? 0} pts`;
   const art = cardArtFor(role);
@@ -178,7 +222,11 @@ export function RoleCardFace({
            painting would be indistinguishable on the table. It carries the royal seal
            in its own ink instead. */
         <div className="card-custom" aria-hidden="true">
-          <CustomRoleSeal className="card-custom-seal" accent={ui.accent} />
+          {ui.isCustom ? (
+            <CustomRoleSeal className="card-custom-seal" accent={ui.accent} />
+          ) : (
+            <RoleIllustration role={role} customRoles={customRoles} className="card-custom-seal" />
+          )}
         </div>
       )}
       <div className="card-edge" aria-hidden="true" />
@@ -190,7 +238,7 @@ export function RoleCardFace({
 
       <div className="card-plate">
         <p className="card-plate-name">{ui.name}</p>
-        <p className="card-plate-ml">{ui.isCustom ? 'Host role' : ui.malayalam}</p>
+        <p className="card-plate-ml">{ui.isCustom ? 'Host role' : ui.malayalam || ui.title || 'Court role'}</p>
         <p className="card-plate-pts">{prize}</p>
       </div>
     </div>
@@ -214,7 +262,10 @@ export function RoleCardThumb({ role, customRoles = [], rolePoints = null, class
       />
     );
   }
-  const ui = roleUiFor(role, customRoles, rolePoints) || ROLE_UI.PRAJA;
+  const ui = roleUiFor(role, customRoles, rolePoints) || {
+    name: role || 'Role',
+    accent: '#856230',
+  };
   return (
     <span
       aria-hidden="true"

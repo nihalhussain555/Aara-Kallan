@@ -4,9 +4,11 @@ import { Bot, Play, Shield, Cpu, Zap, Loader2 } from 'lucide-react';
 import AvatarBadge from '../components/AvatarBadge';
 import PhaseTimerSelector from '../components/PhaseTimerSelector';
 import RoundSelector from '../components/RoundSelector';
+import RoleRosterPreview from '../components/RoleRosterPreview';
 import {
   AVATAR_OPTIONS,
   DEFAULT_PHASE_TIMERS,
+  ROLE_COUNTS,
   ROLE_POINTS_PRESETS,
 } from '../utils/constants';
 import { emitAsync, saveSession } from '../utils/socket';
@@ -19,7 +21,7 @@ const DIFFICULTIES = [
     label: 'Easy',
     badge: 'Casual',
     icon: Shield,
-    desc: 'AI choosers pick any sealed chit at random and waste plenty of searches on the Praja.',
+    desc: 'AI choosers search sealed roles at random, including roles outside the active ladder.',
   },
   {
     id: 'medium',
@@ -172,29 +174,23 @@ export default function PlayAIPage({ onRoomJoined, showToast }) {
 
         {/* Player Count */}
         <div className="space-y-2.5 pt-4 rule">
-          <span className="kicker">Table Size (You + AI Opponents)</span>
-          <div className="grid grid-cols-2 xs:grid-cols-4 gap-2 sm:gap-3">
-            {[4, 6, 8, 10].map((count) => (
-              <button
-                key={count}
-                type="button"
-                onClick={() => setPlayerCount(count)}
-                aria-pressed={playerCount === count}
-                className={`seat p-2.5 xs:p-3 text-left ${
-                  playerCount === count
-                    ? 'bg-gold-500/20 border-gold-600/70'
-                    : 'seat-quiet hover:border-gold-600/45'
-                }`}
-              >
-                <div className="font-display text-[15px] xs:text-base sm:text-lg font-bold text-ink whitespace-nowrap tnum">
-                  {count} Players
-                </div>
-                <div className="text-[11px] xs:text-xs text-ink-soft mt-0.5 leading-snug">
-                  {count === 4 ? 'Raja · Rani · Police · Kallan' : `Ladder + ${count - 5} sealed decoy${count - 5 === 1 ? '' : 's'}`}
-                </div>
-              </button>
+          <label htmlFor="ai-player-count" className="kicker">
+            Table Size (You + AI Opponents)
+          </label>
+          <select
+            id="ai-player-count"
+            value={playerCount}
+            onChange={(event) => setPlayerCount(Number(event.target.value))}
+            className="field min-h-[44px] text-sm"
+          >
+            {ROLE_COUNTS.map((count) => (
+              <option key={count} value={count}>{count} players</option>
             ))}
-          </div>
+          </select>
+          <RoleRosterPreview
+            playerCount={playerCount}
+            rolePoints={ROLE_POINTS_PRESETS[presetKey].points}
+          />
         </div>
 
         {/* AI Difficulty */}

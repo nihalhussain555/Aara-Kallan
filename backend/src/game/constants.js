@@ -73,9 +73,7 @@ export const TIMER_WARNING_SECONDS = 10;
 export const TIMER_CRITICAL_SECONDS = 5;
 
 /**
- * The discovery ladder, highest rank first. The host's custom roles slot in below the
- * Rani and above the Mantri in the order they were authored, so the sequence is derived
- * from the room's configuration instead of being hardcoded per player count.
+ * The discovery progression is selected from the shared player-count configuration.
  */
 export const TOP_OF_THE_LADDER = ROLES.RAJA;
 /** Every ladder step ends here: the Police is always the final chooser. */
@@ -93,7 +91,7 @@ export const ALWAYS_DEALT_ROLES = [ROLES.RAJA, ROLES.RANI, ROLES.POLICE, ROLES.K
  * `rolePoints.RAJA`. The POLICE value is the exception: it is what the Police earns for
  * naming the Kallan on the final call. The Kallan is pinned to 0 and is never a paid rank —
  * see `sanitizeRolePoints`.
- * Custom roles carry their own `points` on the role definition and are not listed here.
+ * Custom roles carry their own `points` on the role definition.
  */
 export const CORE_ROLE_IDS = ROLE_IDS;
 

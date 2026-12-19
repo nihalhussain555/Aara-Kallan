@@ -54,7 +54,7 @@ function openRound(room, settings = DEFAULT_SETTINGS) {
   return rs;
 }
 
-test('createBotPlayers produces distinct bots up to 10 players', () => {
+test('createBotPlayers produces distinct bots for a 16-player court', () => {
   const small = createBotPlayers(4, 'hard', ['Host'], ['crown']);
   assert.equal(small.length, 4);
   assert.ok(small.every((b) => b.isBot && b.ready && b.reconnectToken === null));
@@ -66,6 +66,11 @@ test('createBotPlayers produces distinct bots up to 10 players', () => {
   assert.equal(new Set(bots.map((b) => b.name)).size, 9);
   assert.equal(new Set(bots.map((b) => b.id)).size, 9);
   assert.equal(new Set(bots.map((b) => b.avatar)).size, 9, 'a full court never repeats an avatar');
+
+  const maximumCourtBots = createBotPlayers(15, 'hard', ['Host'], ['crown']);
+  assert.equal(maximumCourtBots.length, 15);
+  assert.equal(new Set(maximumCourtBots.map((b) => b.name.toLowerCase())).size, 15);
+  assert.equal(new Set(maximumCourtBots.map((b) => b.id)).size, 15);
 });
 
 test('a human wearing a profile avatar still gets the whole AI roster seated', () => {
