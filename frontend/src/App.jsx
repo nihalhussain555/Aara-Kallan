@@ -321,16 +321,12 @@ function AppShell() {
         </Routes>
       </main>
 
-      <footer className="border-t border-white/10 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] text-center text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>
-            <strong className="text-amber-300 font-display tracking-wider">AARA KALLAN</strong> •{' '}
-            <span className="font-ml text-amber-300/80">ആരാ കള്ളൻ?</span>
-          </span>
-          <span className="text-center sm:text-right">
-            Catch the thief if you can! • Traditional Malayalam Kallan Police Online
-          </span>
-        </div>
+      <footer className="border-t border-white/10 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] text-center text-[11px] xs:text-xs leading-5 text-slate-500">
+        <p>
+          Built &amp; Developed by{' '}
+          <span className="font-semibold text-amber-300/80">Nihal Hussain</span>{' '}
+          <span aria-label="love">❤️</span>
+        </p>
       </footer>
 
       <HowToPlayModal open={rulesOpen} onClose={() => setRulesOpen(false)} room={room} />
