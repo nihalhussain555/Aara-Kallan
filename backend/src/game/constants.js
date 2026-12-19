@@ -1,11 +1,12 @@
-export const ROLES = {
-  RAJA: 'RAJA',
-  RANI: 'RANI',
-  MANTRI: 'MANTRI',
-  POLICE: 'POLICE',
-  KALLAN: 'KALLAN',
-  PRAJA: 'PRAJA',
-};
+import {
+  DEFAULT_ROLE_POINTS as SHARED_DEFAULT_ROLE_POINTS,
+  PLAYER_ROLE_CONFIG,
+  ROLE_DEFINITIONS,
+  ROLE_IDS,
+} from '../../../shared/roleConfig.js';
+
+export const ROLES = Object.fromEntries(ROLE_IDS.map((roleId) => [roleId, roleId]));
+ROLES.MANTRI = ROLES.MANTHRI;
 
 export const ROLE_META = {
   [ROLES.RAJA]: {
@@ -24,7 +25,7 @@ export const ROLE_META = {
   },
   [ROLES.MANTRI]: {
     id: ROLES.MANTRI,
-    name: 'Mantri',
+    name: 'Manthri',
     malayalam: 'മന്ത്രി',
     title: 'The Royal Minister',
     description: 'A mid-court rank in the ladder: found by the player above, then searches below.',
@@ -43,14 +44,10 @@ export const ROLE_META = {
     title: 'The Phantom Thief',
     description: 'Sits at the bottom of the ladder, hidden among the sealed chits. The thief never scores: the whole round hangs on whether the Police names them.',
   },
-  [ROLES.PRAJA]: {
-    id: ROLES.PRAJA,
-    name: 'Praja',
-    malayalam: 'പ്രജ',
-    title: 'The Loyal Citizen',
-    description: 'Not on the ladder at all — an innocent citizen whose sealed chit misleads every chooser.',
-  },
 };
+for (const role of ROLE_DEFINITIONS) {
+  ROLE_META[role.id] ||= { ...role };
+}
 
 export const GAME_PHASES = {
   LOBBY: 'LOBBY',
@@ -98,14 +95,7 @@ export const ALWAYS_DEALT_ROLES = [ROLES.RAJA, ROLES.RANI, ROLES.POLICE, ROLES.K
  * see `sanitizeRolePoints`.
  * Custom roles carry their own `points` on the role definition and are not listed here.
  */
-export const CORE_ROLE_IDS = [
-  ROLES.RAJA,
-  ROLES.RANI,
-  ROLES.MANTRI,
-  ROLES.POLICE,
-  ROLES.KALLAN,
-  ROLES.PRAJA,
-];
+export const CORE_ROLE_IDS = ROLE_IDS;
 
 /** Ranks the scoring rules refuse to pay, whatever the host types into the pricing table. */
 export const ALWAYS_ZERO_ROLES = [ROLES.KALLAN];
@@ -113,16 +103,7 @@ export const ALWAYS_ZERO_ROLES = [ROLES.KALLAN];
 export const ROLE_POINTS_MIN = 0;
 export const ROLE_POINTS_MAX = 5000;
 
-export const DEFAULT_ROLE_POINTS = {
-  [ROLES.RAJA]: 1000,
-  [ROLES.RANI]: 800,
-  [ROLES.MANTRI]: 600,
-  // Paid to the Police for naming the thief on the final call.
-  [ROLES.POLICE]: 400,
-  // The thief never scores. Pinned here and in sanitizeRolePoints.
-  [ROLES.KALLAN]: 0,
-  [ROLES.PRAJA]: 0,
-};
+export const DEFAULT_ROLE_POINTS = { ...SHARED_DEFAULT_ROLE_POINTS };
 
 export const ROLE_POINTS_PRESETS = {
   classic: {
@@ -131,25 +112,18 @@ export const ROLE_POINTS_PRESETS = {
   },
   highStakes: {
     label: 'High Stakes',
-    points: {
-      [ROLES.RAJA]: 1200,
-      [ROLES.RANI]: 900,
-      [ROLES.MANTRI]: 700,
-      [ROLES.POLICE]: 500,
-      [ROLES.KALLAN]: 0,
-      [ROLES.PRAJA]: 0,
-    },
+    points: Object.fromEntries(
+      ROLE_DEFINITIONS.map((role) => [
+        role.id,
+        role.id === ROLES.KALLAN ? 0 : role.points + 400,
+      ])
+    ),
   },
   friendly: {
     label: 'Friendly Court',
-    points: {
-      [ROLES.RAJA]: 1000,
-      [ROLES.RANI]: 700,
-      [ROLES.MANTRI]: 500,
-      [ROLES.POLICE]: 300,
-      [ROLES.KALLAN]: 0,
-      [ROLES.PRAJA]: 100,
-    },
+    points: Object.fromEntries(
+      ROLE_DEFINITIONS.map((role) => [role.id, Math.round(role.points / 2)])
+    ),
   },
 };
 
@@ -193,6 +167,7 @@ export const DEFAULT_SETTINGS = {
     Object.entries(PHASE_TIMER_LIMITS).map(([k, v]) => [k, v.default])
   ),
   rolePoints: { ...DEFAULT_ROLE_POINTS },
+  playerCount: 4,
 };
 
 /**
@@ -206,17 +181,14 @@ export const MIN_PLAYERS = 4;
  * host cannot start until this many real players have joined. Solo play is a separate mode.
  */
 export const MIN_HUMAN_PLAYERS = 2;
-export const MAX_PLAYERS = 10;
-export const AI_PLAYER_COUNTS = [4, 6, 8, 10];
+export const MAX_PLAYERS = Object.keys(PLAYER_ROLE_CONFIG).length + 3;
+export const AI_PLAYER_COUNTS = Object.keys(PLAYER_ROLE_CONFIG).map(Number);
 export const AI_DIFFICULTIES = ['easy', 'medium', 'hard'];
 
 /**
- * Host-authored roles for a friends room. Only the seats between the Rani and the Police
- * can ever hold one — Raja, Rani, Police and Kallan are the ladder's fixed rungs — and a
- * full court still keeps one sealed Praja so the final search is a deduction, so the
- * largest ladder any room can deal is five rungs wide below its fixed four.
+ * Host-authored roles replace optional roster roles when a room opts into custom roles.
  */
-export const MAX_CUSTOM_ROLES = MAX_PLAYERS - 5;
+export const MAX_CUSTOM_ROLES = MAX_PLAYERS - 4;
 export const CUSTOM_ROLE_ID_PREFIX = 'cr';
 export const CUSTOM_ROLE_NAME_MIN = 2;
 export const CUSTOM_ROLE_NAME_MAX = 16;

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { roleConfigurationFor } from '../../../shared/roleConfig.js';
 import {
   ROLES,
   ROLE_META,
@@ -66,6 +67,7 @@ export function sanitizeCustomRoles(input) {
   if (!Array.isArray(input)) return [];
   const usedNames = new Set();
   const usedPoints = new Set();
+  const usedIds = new Set();
   const roles = [];
   for (const raw of input) {
     if (roles.length >= MAX_CUSTOM_ROLES) break;
@@ -86,8 +88,11 @@ export function sanitizeCustomRoles(input) {
     const description = typeof raw?.description === 'string'
       ? raw.description.trim().replace(/\s+/g, ' ').slice(0, CUSTOM_ROLE_DESCRIPTION_MAX)
       : '';
+    let id = isCustomRoleId(raw?.id) ? raw.id : newCustomRoleId();
+    if (usedIds.has(id)) id = newCustomRoleId();
+    usedIds.add(id);
     roles.push({
-      id: isCustomRoleId(raw?.id) ? raw.id : newCustomRoleId(),
+      id,
       name,
       ...(description ? { description } : {}),
       points,
@@ -165,51 +170,28 @@ export function roleMetaFor(roleId, customRoles = []) {
  * tied to a player count; a four-seat court simply has no room for the optional middle
  * rungs and deals the traditional Raja → Rani → Police → Kallan.
  */
-export function buildRoleHierarchy(customRoles = []) {
-  const custom = sanitizeCustomRoles(customRoles).map((r) => r.id);
-  return [
-    ROLES.RAJA,
-    ROLES.RANI,
-    ...custom,
-    ROLES.MANTRI,
-    ROLES.POLICE,
-    ROLES.KALLAN,
-  ];
-}
-
-/**
- * Deal one chit per seat by walking the ladder. The four fixed rungs (Raja, Rani, Police,
- * Kallan) always ride, and the remaining seats go to the ladder's optional middle — the
- * host's custom roles first, then the Mantri — in hierarchy order. Any seat left over is
- * a Praja, which sits outside the ladder entirely.
- *
- * Above the minimum court size one seat is always held back for a Praja. A ladder that
- * fills every seat would make each search a forced pick — the deduction *is* the game, so
- * the court needs at least one sealed chit that can never be the hunted rank.
- */
+/** One unique role per seat; optional custom roles replace optional configured roles. */
 export function buildRoleDeck(playerCount, customRoles = []) {
   if (playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
     throw new Error(`Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`);
   }
-  const hierarchy = buildRoleHierarchy(customRoles);
-  const fixed = hierarchy.filter((role) => ALWAYS_DEALT_ROLES.includes(role));
-  const optional = hierarchy.filter((role) => !ALWAYS_DEALT_ROLES.includes(role));
-  const decoys = playerCount > fixed.length ? 1 : 0;
-  const middleSlots = Math.max(0, playerCount - fixed.length - decoys);
-  const chosen = [...fixed, ...optional.slice(0, middleSlots)];
-  while (chosen.length < playerCount) chosen.push(ROLES.PRAJA);
+  const config = roleConfigurationFor(playerCount, sanitizeCustomRoles(customRoles));
+  const chosen = config?.roles || [];
+  if (chosen.length !== playerCount || new Set(chosen).size !== playerCount) {
+    throw new Error(`Role configuration for ${playerCount} players must contain ${playerCount} unique roles.`);
+  }
   return shuffleArray(chosen);
 }
 
 /**
- * The order the court searches for roles, derived from the seats actually dealt. Validates
- * the ladder before a round is allowed to start: it must open at the top, close at the
- * Kallan, hold the Police directly above the Kallan, and never repeat a rank.
+ * The configured progression contains only the roles that get a search turn. Other unique
+ * roles remain sealed as deduction seats; the Police always stays directly above Kallan.
  */
 export function buildDiscoverySequence(dealtRoles, customRoles = []) {
-  const hierarchy = buildRoleHierarchy(customRoles);
+  const config = roleConfigurationFor(dealtRoles.length, sanitizeCustomRoles(customRoles));
+  if (!config) return { ok: false, error: 'The player count has no configured role progression.' };
   const dealt = new Set(dealtRoles);
-  const sequence = hierarchy.filter((role) => dealt.has(role));
+  const sequence = config.progression.filter((role) => dealt.has(role));
   if (sequence[0] !== ROLES.RAJA || sequence[sequence.length - 1] !== ROLES.KALLAN) {
     return { ok: false, error: 'The role ladder must run from the Raja down to the Kallan.' };
   }
@@ -319,6 +301,12 @@ export function sanitizeSettings(input = {}) {
         : DEFAULT_SETTINGS.totalRounds,
     phaseTimers,
     rolePoints: sanitizeRolePoints(input.rolePoints || {}),
+    playerCount:
+      Number.isInteger(Number(input.playerCount)) &&
+      Number(input.playerCount) >= MIN_PLAYERS &&
+      Number(input.playerCount) <= MAX_PLAYERS
+        ? Number(input.playerCount)
+        : DEFAULT_SETTINGS.playerCount,
   };
 }
 
@@ -665,6 +653,7 @@ function exchangeCards(roundState, chooserId, searchedId, now = Date.now()) {
  * the same event twice.
  */
 function awardScore(roundState, { playerId, roleId, amount, kind, stepIndex = null, reason }) {
+  if (roleId === ROLES.KALLAN) return null;
   if (!playerId || !Number.isFinite(amount) || amount <= 0) return null;
   const key = `${kind}:${stepIndex ?? '-'}:${roleId}:${playerId}`;
   if (roundState.scoreLedger.some((entry) => entry.key === key)) return null;
@@ -1029,6 +1018,7 @@ export function calculateRoundScores(roundState, players, settings = {}) {
     const bonusPoints = extras.reduce((sum, entry) => sum + entry.amount, 0);
     const card = roundState.cardByPlayerId?.[player.id];
     const rung = ladder.indexOf(role);
+    const kallan = role === ROLES.KALLAN;
 
     scores[player.id] = {
       playerId: player.id,
@@ -1036,10 +1026,10 @@ export function calculateRoundScores(roundState, players, settings = {}) {
       roleName: roleMetaFor(role, roundState.customRoles)?.name || role,
       cardId: card?.id ?? null,
       ladderRung: rung >= 0 ? rung + 1 : null,
-      discoveries: discovery.map((entry) => ({ ...entry })),
-      basePoints,
-      bonusPoints,
-      totalPoints: basePoints + bonusPoints,
+      discoveries: kallan ? [] : discovery.map((entry) => ({ ...entry })),
+      basePoints: kallan ? 0 : basePoints,
+      bonusPoints: kallan ? 0 : bonusPoints,
+      totalPoints: kallan ? 0 : basePoints + bonusPoints,
       reason:
         mine.map((entry) => entry.reason).join(' · ') ||
         fallbackReason(role, rung, roundState),

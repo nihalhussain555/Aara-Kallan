@@ -1,16 +1,18 @@
+import {
+  DEFAULT_ROLE_POINTS as SHARED_DEFAULT_ROLE_POINTS,
+  PLAYER_ROLE_CONFIG,
+  ROLE_DEFINITIONS,
+  ROLE_IDS,
+  roleConfigurationFor,
+} from '../../../shared/roleConfig.js';
+
 export const MIN_ROUNDS = 1;
 export const MAX_ROUNDS = 50;
 export const ROUND_PRESETS = [1, 3, 5, 10];
 
 /** Mirrors backend/src/game/constants.js — the ids the engine deals and scores against. */
-export const ROLES = {
-  RAJA: 'RAJA',
-  RANI: 'RANI',
-  MANTRI: 'MANTRI',
-  POLICE: 'POLICE',
-  KALLAN: 'KALLAN',
-  PRAJA: 'PRAJA',
-};
+export const ROLES = Object.fromEntries(ROLE_IDS.map((roleId) => [roleId, roleId]));
+ROLES.MANTRI = ROLES.MANTHRI;
 
 export const GAME_PHASES = {
   LOBBY: 'LOBBY',
@@ -54,20 +56,13 @@ export const TIMER_CHOICES = [10, 15, 20, 30, 45, 60];
 export const MIN_PLAYERS = 4;
 /** Real players a friends room needs before the host may start. Mirrors the server's gate. */
 export const MIN_HUMAN_PLAYERS = 2;
-export const MAX_PLAYERS = 10;
+export const MAX_PLAYERS = Object.keys(PLAYER_ROLE_CONFIG).length + 3;
 
-export const DEFAULT_ROLE_POINTS = {
-  RAJA: 1000,
-  RANI: 800,
-  MANTRI: 600,
-  // Paid to the Police for naming the thief on the final call.
-  POLICE: 400,
-  // The thief never scores. Mirrors the server, which pins this to 0 whatever the host sends.
-  KALLAN: 0,
-  PRAJA: 0,
-};
+export const DEFAULT_ROLE_POINTS = { ...SHARED_DEFAULT_ROLE_POINTS };
 export const ROLE_POINTS_MIN = 0;
 export const ROLE_POINTS_MAX = 5000;
+export const ROLE_COUNTS = Object.keys(PLAYER_ROLE_CONFIG).map(Number);
+export const roleConfigForPlayerCount = roleConfigurationFor;
 
 /**
  * Points are what a rung pays its finder: the Raja who uncovers the Rani banks RAJA's value.
@@ -85,13 +80,20 @@ export const ROLE_POINTS_PRESETS = {
     key: 'highStakes',
     label: 'High Stakes',
     description: 'Every rung pays more, and so does the catch',
-    points: { RAJA: 1200, RANI: 900, MANTRI: 700, POLICE: 500, KALLAN: 0, PRAJA: 0 },
+    points: Object.fromEntries(
+      ROLE_DEFINITIONS.map((role) => [
+        role.id,
+        role.id === ROLES.KALLAN ? 0 : role.points + 400,
+      ])
+    ),
   },
   friendly: {
     key: 'friendly',
     label: 'Friendly Court',
-    description: 'A gentler ladder, and the citizens earn a living too',
-    points: { RAJA: 1000, RANI: 700, MANTRI: 500, POLICE: 300, KALLAN: 0, PRAJA: 100 },
+    description: 'A gentler ladder with lower, distinct rewards',
+    points: Object.fromEntries(
+      ROLE_DEFINITIONS.map((role) => [role.id, Math.round(role.points / 2)])
+    ),
   },
 };
 
@@ -143,13 +145,13 @@ export const ROLE_UI = {
     accent: '#702f38',
     defaultPoints: DEFAULT_ROLE_POINTS.RANI,
     rewardKind: 'find',
-    foundRole: ROLES.MANTRI,
+    foundRole: ROLES.POLICE,
     description:
       'Found by the hunter above. The chit never moves when it is uncovered: the seat that was found takes the turn and hunts the next rung down.',
   },
-  MANTRI: {
+  MANTHRI: {
     id: ROLES.MANTRI,
-    name: 'Mantri',
+    name: 'Manthri',
     malayalam: 'മന്ത്രി',
     badge: 'bg-indigo-500/12 text-indigo-700 border-indigo-400/40',
     accent: '#40465e',
@@ -157,7 +159,7 @@ export const ROLE_UI = {
     rewardKind: 'find',
     foundRole: ROLES.POLICE,
     description:
-      'A middle rung when the court is large enough to seat one: a wrong search moves the hunter chit onto the seat that was named, and that player takes the turn.',
+      'A middle rung in larger courts: a wrong search moves the hunter chit onto the seat that was named, and that player takes the turn.',
   },
   POLICE: {
     id: ROLES.POLICE,
@@ -182,21 +184,39 @@ export const ROLE_UI = {
     description:
       'Sits at the bottom of the ladder, sealed among the chits. The Police names one seat and the round ends there. The thief never scores — caught or not, the Kallan sits on 0.',
   },
-  PRAJA: {
-    id: ROLES.PRAJA,
-    name: 'Praja',
-    malayalam: 'പ്രജ',
-    badge: 'bg-forest-500/12 text-forest-700 border-forest-500/40',
-    accent: '#2f5c48',
-    defaultPoints: DEFAULT_ROLE_POINTS.PRAJA,
-    rewardKind: 'none',
-    description:
-      'Not on the ladder at all — an innocent citizen whose sealed chit misleads every chooser.',
-  },
 };
 
+const ADDITIONAL_ROLE_SKINS = [
+  ['bg-brown-500/12 text-brown-700 border-brown-500/40', '#79583f'],
+  ['bg-violet-500/12 text-violet-700 border-violet-400/40', '#57414c'],
+  ['bg-lime-500/14 text-lime-600 border-lime-500/40', '#5d6740'],
+  ['bg-sky-500/12 text-sky-700 border-sky-500/40', '#38505f'],
+  ['bg-orange-400/14 text-orange-600 border-orange-400/40', '#866345'],
+  ['bg-teal-500/12 text-teal-700 border-teal-500/40', '#2a444b'],
+  ['bg-rose-500/12 text-rose-700 border-rose-500/40', '#702f38'],
+  ['bg-emerald-500/12 text-emerald-700 border-emerald-500/40', '#24463a'],
+  ['bg-indigo-500/12 text-indigo-700 border-indigo-400/40', '#40465e'],
+  ['bg-gold-500/12 text-gold-800 border-gold-500/40', '#856230'],
+  ['bg-charcoal-500/12 text-charcoal-700 border-charcoal-500/40', '#292a27'],
+];
+
+let additionalSkinIndex = 0;
+for (const role of ROLE_DEFINITIONS) {
+  if (ROLE_UI[role.id]) continue;
+  const [badge, accent] = ADDITIONAL_ROLE_SKINS[additionalSkinIndex % ADDITIONAL_ROLE_SKINS.length];
+  ROLE_UI[role.id] = {
+    ...role,
+    badge,
+    accent,
+    defaultPoints: role.points,
+    rewardKind: role.id === ROLES.KALLAN ? 'thief' : 'find',
+    description: role.description,
+  };
+  additionalSkinIndex += 1;
+}
+
 /** Mirrors the backend's roomManager / gameEngine limits for host-authored roles. */
-export const MAX_CUSTOM_ROLES = MAX_PLAYERS - 5;
+export const MAX_CUSTOM_ROLES = MAX_PLAYERS - 4;
 export const CUSTOM_ROLE_NAME_MIN = 2;
 export const CUSTOM_ROLE_NAME_MAX = 16;
 export const CUSTOM_ROLE_DESCRIPTION_MAX = 180;
@@ -205,7 +225,7 @@ export const CUSTOM_ROLE_POINTS_MAX = 5000;
 
 /** The royal roles the rules are written around — a custom role may not reuse them. */
 export const RESERVED_ROLE_NAMES = new Set([
-  ...Object.keys(ROLE_UI),
+  ...ROLE_IDS,
   ...Object.values(ROLE_UI).map((ui) => ui.name),
 ].map((value) => value.toLowerCase()));
 
@@ -238,6 +258,7 @@ const CUSTOM_ROLE_SKINS = [
 
 /** The room's configured value for a role id, falling back to the classic table. */
 export function rolePointsFor(roleId, rolePoints = null, customRoles = []) {
+  if (roleId === ROLES.KALLAN) return 0;
   const custom = customRoles.find((r) => r.id === roleId);
   if (custom) return custom.points;
   const table = rolePoints || DEFAULT_ROLE_POINTS;
@@ -245,9 +266,7 @@ export function rolePointsFor(roleId, rolePoints = null, customRoles = []) {
 }
 
 /**
- * Role artwork/pill styling for any dealt role id. Custom ids resolve against the room's
- * own list; anything unknown falls back to the Praja styling so no screen can crash on a
- * role it has never seen.
+ * Role artwork/pill styling for any configured or host-authored role id.
  *
  * `rolePoints` is the room's own configuration, so a card always quotes the value the
  * host actually set rather than the classic default baked into the artwork.
@@ -272,13 +291,13 @@ export function roleUiFor(roleId, customRoles = [], rolePoints = null) {
     };
   }
   const ui = ROLE_UI[roleId];
-  if (!ui) return { ...ROLE_UI.PRAJA, pointsLabel: 'No reward' };
+  if (!ui) return null;
   const label =
     ui.rewardKind === 'thief'
       ? 'Never scores — 0 pts, caught or free'
-      : ui.rewardKind === 'none'
-      ? 'Off the ladder'
-      : `${points} pts for finding ${ui.foundRole ? ROLE_UI[ui.foundRole]?.name || 'the next rank' : 'the next rank'}`;
+      : roleId === ROLES.POLICE
+        ? `${points} pts for correctly naming the Kallan`
+        : `${points} pts for a correct search`;
   return { ...ui, points: points, pointsLabel: label };
 }
 
