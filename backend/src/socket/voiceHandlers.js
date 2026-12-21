@@ -11,6 +11,7 @@ const SIGNAL_TYPES = new Set(['offer', 'answer', 'candidate']);
 /** An SDP blob for an audio-only session stays well below this; anything larger is abuse. */
 const MAX_SIGNAL_BYTES = 64 * 1024;
 
+
 function signalLooksValid(data) {
   if (!data || typeof data !== 'object') return false;
   if (!SIGNAL_TYPES.has(data.type)) return false;
@@ -20,6 +21,7 @@ function signalLooksValid(data) {
   return typeof data.sdp === 'string' && data.sdp.length > 0 && data.sdp.length < MAX_SIGNAL_BYTES;
 }
 
+
 export function attachVoiceHandlers({ socket, io, roomManager, emitRoomState }) {
   const voiceSeat = () => {
     const ctx = roomManager.getBySocket(socket.id);
@@ -28,6 +30,7 @@ export function attachVoiceHandlers({ socket, io, roomManager, emitRoomState }) 
     return ctx;
   };
 
+  
   socket.on('voice_enable', (payload = {}, ack) => {
     const ctx = voiceSeat();
     if (ctx.error) {
