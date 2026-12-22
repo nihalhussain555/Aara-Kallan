@@ -202,7 +202,7 @@ because the deployed frontend lives on Vercel, not on the backend host.
 Aara Kallan is installable and partially playable offline. The game itself is untouched — the PWA
 layer only adds an app shell, an install path, and clear offline behaviour.
 
-**What is wired up**
+**What is wired up **
 
 | Concern | Behaviour |
 | --- | --- |
