@@ -186,6 +186,7 @@ is never decided by the browser.
 ### 5. Production Build & Start
 
 ```bash
+cd backend
 npm run build
 npm start
 ```
